@@ -21,21 +21,45 @@ import {
 } from "@/components/ui/sidebar";
 import { startLogin } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  Boxes,
+  FileBarChart,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Network,
+  PanelLeft,
+  Printer,
+  Router,
+  SearchCheck,
+  Settings2,
+  Users,
+} from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
+import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
 
 const menuItems = [
-  { icon: LayoutDashboard, label: "Page 1", path: "/" },
-  { icon: Users, label: "Page 2", path: "/some-path" },
+  { icon: LayoutDashboard, label: "Dashboard", path: "/" },
+  { icon: Boxes, label: "Dispositivos", path: "/dispositivos" },
+  { icon: Printer, label: "Impressoras", path: "/impressoras" },
+  { icon: Network, label: "Equipamentos de rede", path: "/rede" },
+  { icon: SearchCheck, label: "Descoberta", path: "/descoberta" },
+  { icon: Bell, label: "Alertas", path: "/alertas" },
+  { icon: History, label: "Histórico", path: "/historico" },
+  { icon: FileBarChart, label: "Relatórios", path: "/relatorios" },
+  { icon: Router, label: "Grupos e setores", path: "/grupos" },
+  { icon: Settings2, label: "Configurações", path: "/configuracoes" },
+  { icon: Users, label: "Usuários", path: "/usuarios" },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
-const DEFAULT_WIDTH = 280;
-const MIN_WIDTH = 200;
-const MAX_WIDTH = 480;
+const DEFAULT_WIDTH = 264;
+const MIN_WIDTH = 220;
+const MAX_WIDTH = 420;
 
 export default function DashboardLayout({
   children,
@@ -52,28 +76,36 @@ export default function DashboardLayout({
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
   }, [sidebarWidth]);
 
-  if (loading) {
-    return <DashboardLayoutSkeleton />
-  }
+  if (loading) return <DashboardLayoutSkeleton />;
 
   if (!user) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
-          <div className="flex flex-col items-center gap-6">
-            <h1 className="text-2xl font-semibold tracking-tight text-center">
-              Sign in to continue
-            </h1>
-            <p className="text-sm text-muted-foreground text-center max-w-sm">
-              Access to this dashboard requires authentication. Continue to launch the login flow.
-            </p>
+      <div className="min-h-screen bg-[#f5f4f0] flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-[#dce0d9] bg-white p-9 shadow-[0_20px_60px_rgba(28,46,49,0.08)]">
+          <div className="mb-8 flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0e5a63] text-white">
+              <Activity className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-[#0e5a63]">
+                SNMPWatch
+              </p>
+              <p className="text-sm text-[#6d7975]">
+                Monitoramento de infraestrutura
+              </p>
+            </div>
           </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#203033]">
+            Acesso operacional
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-[#6d7975]">
+            Entre para acompanhar os equipamentos autorizados da sua rede.
+          </p>
           <Button
             onClick={() => startLogin()}
-            size="lg"
-            className="w-full shadow-lg hover:shadow-xl transition-all"
+            className="mt-8 h-11 w-full rounded-xl bg-[#0e5a63] text-white hover:bg-[#0a4750]"
           >
-            Sign in
+            Entrar no SNMPWatch
           </Button>
         </div>
       </div>
@@ -82,11 +114,7 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider
-      style={
-        {
-          "--sidebar-width": `${sidebarWidth}px`,
-        } as CSSProperties
-      }
+      style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
     >
       <DashboardLayoutContent setSidebarWidth={setSidebarWidth}>
         {children}
@@ -114,33 +142,24 @@ function DashboardLayoutContent({
   const isMobile = useIsMobile();
 
   useEffect(() => {
-    if (isCollapsed) {
-      setIsResizing(false);
-    }
+    if (isCollapsed) setIsResizing(false);
   }, [isCollapsed]);
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
+    const handleMouseMove = (event: MouseEvent) => {
       if (!isResizing) return;
-
       const sidebarLeft = sidebarRef.current?.getBoundingClientRect().left ?? 0;
-      const newWidth = e.clientX - sidebarLeft;
-      if (newWidth >= MIN_WIDTH && newWidth <= MAX_WIDTH) {
+      const newWidth = event.clientX - sidebarLeft;
+      if (newWidth >= MIN_WIDTH && newWidth <= MAX_WIDTH)
         setSidebarWidth(newWidth);
-      }
     };
-
-    const handleMouseUp = () => {
-      setIsResizing(false);
-    };
-
+    const handleMouseUp = () => setIsResizing(false);
     if (isResizing) {
       document.addEventListener("mousemove", handleMouseMove);
       document.addEventListener("mouseup", handleMouseUp);
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
     }
-
     return () => {
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
@@ -154,30 +173,32 @@ function DashboardLayoutContent({
       <div className="relative" ref={sidebarRef}>
         <Sidebar
           collapsible="icon"
-          className="border-r-0"
+          className="border-r border-[#dce0d9] bg-[#f8f8f5]"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="h-16 justify-center">
-            <div className="flex items-center gap-3 px-2 transition-all w-full">
+          <SidebarHeader className="h-[78px] justify-center border-b border-[#e5e8e3]">
+            <div className="flex w-full items-center gap-3 px-2">
               <button
                 onClick={toggleSidebar}
-                className="h-8 w-8 flex items-center justify-center hover:bg-accent rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
-                aria-label="Toggle navigation"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0e5a63] text-white transition hover:bg-[#0a4750]"
+                aria-label="Alternar navegação"
               >
-                <PanelLeft className="h-4 w-4 text-muted-foreground" />
+                <Activity className="h-4 w-4" />
               </button>
-              {!isCollapsed ? (
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-semibold tracking-tight truncate">
-                    Navigation
-                  </span>
+              {!isCollapsed && (
+                <div className="min-w-0">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#0e5a63]">
+                    SNMPWatch
+                  </p>
+                  <p className="truncate text-xs text-[#7b8581]">
+                    Operational console
+                  </p>
                 </div>
-              ) : null}
+              )}
             </div>
           </SidebarHeader>
-
-          <SidebarContent className="gap-0">
-            <SidebarMenu className="px-2 py-1">
+          <SidebarContent className="gap-0 py-3">
+            <SidebarMenu className="px-2">
               {menuItems.map(item => {
                 const isActive = location === item.path;
                 return (
@@ -186,10 +207,10 @@ function DashboardLayoutContent({
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
                       tooltip={item.label}
-                      className={`h-10 transition-all font-normal`}
+                      className={`mb-1 h-10 rounded-xl font-normal transition ${isActive ? "bg-[#e2efed] text-[#0e5a63]" : "text-[#65716d] hover:bg-[#edf0eb] hover:text-[#203033]"}`}
                     >
                       <item.icon
-                        className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
+                        className={`h-[17px] w-[17px] ${isActive ? "text-[#0e5a63]" : ""}`}
                       />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
@@ -198,64 +219,52 @@ function DashboardLayoutContent({
               })}
             </SidebarMenu>
           </SidebarContent>
-
-          <SidebarFooter className="p-3">
+          <SidebarFooter className="border-t border-[#e5e8e3] p-3">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-3 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <Avatar className="h-9 w-9 border shrink-0">
-                    <AvatarFallback className="text-xs font-medium">
-                      {user?.name?.charAt(0).toUpperCase()}
+                <button className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-[#edf0eb] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a63] group-data-[collapsible=icon]:justify-center">
+                  <Avatar className="h-9 w-9 shrink-0 border border-[#cbd4d0] bg-white">
+                    <AvatarFallback className="bg-[#e2efed] text-xs font-semibold text-[#0e5a63]">
+                      {user?.name?.charAt(0).toUpperCase() || "U"}
                     </AvatarFallback>
                   </Avatar>
-                  <div className="flex-1 min-w-0 group-data-[collapsible=icon]:hidden">
-                    <p className="text-sm font-medium truncate leading-none">
-                      {user?.name || "-"}
+                  <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+                    <p className="truncate text-sm font-medium text-[#203033]">
+                      {user?.name || "Usuário"}
                     </p>
-                    <p className="text-xs text-muted-foreground truncate mt-1.5">
-                      {user?.email || "-"}
+                    <p className="mt-0.5 truncate text-xs text-[#7b8581]">
+                      {user?.email || "Sessão ativa"}
                     </p>
                   </div>
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem
                   onClick={logout}
-                  className="cursor-pointer text-destructive focus:text-destructive"
+                  className="cursor-pointer text-red-700 focus:text-red-700"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
-                  <span>Sign out</span>
+                  Sair da sessão
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarFooter>
         </Sidebar>
         <div
-          className={`absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/20 transition-colors ${isCollapsed ? "hidden" : ""}`}
-          onMouseDown={() => {
-            if (isCollapsed) return;
-            setIsResizing(true);
-          }}
-          style={{ zIndex: 50 }}
+          className={`absolute right-0 top-0 z-50 h-full w-1 cursor-col-resize hover:bg-[#0e5a63]/20 ${isCollapsed ? "hidden" : ""}`}
+          onMouseDown={() => !isCollapsed && setIsResizing(true)}
         />
       </div>
-
-      <SidebarInset>
+      <SidebarInset className="bg-[#f5f4f0]">
         {isMobile && (
-          <div className="flex border-b h-14 items-center justify-between bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:backdrop-blur sticky top-0 z-40">
-            <div className="flex items-center gap-2">
-              <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
-              <div className="flex items-center gap-3">
-                <div className="flex flex-col gap-1">
-                  <span className="tracking-tight text-foreground">
-                    {activeMenuItem?.label ?? "Menu"}
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[#dce0d9] bg-[#f8f8f5]/95 px-3 backdrop-blur">
+            <SidebarTrigger className="h-9 w-9 rounded-lg" />
+            <span className="text-sm font-medium text-[#203033]">
+              {activeMenuItem?.label ?? "Menu"}
+            </span>
           </div>
         )}
-        <main className="flex-1 p-4">{children}</main>
+        <main className="min-h-screen flex-1">{children}</main>
       </SidebarInset>
     </>
   );

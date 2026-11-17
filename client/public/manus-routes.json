@@ -1,0 +1,16 @@
+{
+  "routes": [
+    { "path": "/", "title": "Dashboard" },
+    { "path": "/dispositivos", "title": "Dispositivos" },
+    { "path": "/impressoras", "title": "Impressoras" },
+    { "path": "/rede", "title": "Equipamentos de rede" },
+    { "path": "/descoberta", "title": "Descoberta" },
+    { "path": "/alertas", "title": "Alertas" },
+    { "path": "/historico", "title": "Histórico" },
+    { "path": "/relatorios", "title": "Relatórios" },
+    { "path": "/grupos", "title": "Grupos e setores" },
+    { "path": "/configuracoes", "title": "Configurações" },
+    { "path": "/usuarios", "title": "Usuários" },
+    { "path": "/404", "title": "Não encontrado" }
+  ]
+}
