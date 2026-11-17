@@ -1,7 +1,7 @@
 // Only these public values may reach the browser. Never serialize process.env.
 export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
-    authMode: env.AUTH_MODE === "none" ? "none" : "manus",
+    authMode: env.AUTH_MODE === "manus" ? "manus" : "none",
     projectId: env.MANUS_PROJECT_ID ?? "",
     oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
     apiUrl: env.MANUS_API_URL ?? "",
