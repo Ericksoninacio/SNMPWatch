@@ -4,6 +4,7 @@ import NotFound from "@/pages/NotFound";
 import Devices from "@/pages/Devices";
 import Home from "@/pages/Home";
 import ModulePage from "@/pages/ModulePage";
+import NetworkRanges from "@/pages/NetworkRanges";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -13,6 +14,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/dispositivos" component={Devices} />
+      <Route path="/redes" component={NetworkRanges} />
       <Route path="/impressoras">
         <ModulePage
           eyebrow="Módulo de impressão"

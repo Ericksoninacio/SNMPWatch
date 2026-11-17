@@ -3,7 +3,13 @@ import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { createDevice, getOverview, listDevices } from "./db";
+import {
+  createDevice,
+  createNetworkRange,
+  getOverview,
+  listDevices,
+  listNetworkRanges,
+} from "./db";
 import { isAuthDisabled } from "./_core/authMode";
 
 const deviceTypeSchema = z.enum([
@@ -16,6 +22,20 @@ const deviceTypeSchema = z.enum([
   "other",
 ]);
 const snmpVersionSchema = z.enum(["v1", "v2c", "v3"]);
+const ipv4CidrSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^(?:\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/,
+    "Use o formato IPv4/CIDR, como 192.168.1.0/24"
+  )
+  .refine(value => {
+    const [ip, prefix] = value.split("/");
+    const octets = ip.split(".").map(Number);
+    return (
+      octets.every(octet => octet >= 0 && octet <= 255) && Number(prefix) <= 32
+    );
+  }, "Informe uma rede IPv4 válida com prefixo entre /0 e /32");
 const localProcedure = isAuthDisabled ? publicProcedure : protectedProcedure;
 
 export const appRouter = router({
@@ -70,6 +90,25 @@ export const appRouter = router({
         });
         return device;
       }),
+  }),
+
+  networkRanges: router({
+    list: localProcedure.query(async () => (await listNetworkRanges()) ?? []),
+    create: localProcedure
+      .input(
+        z.object({
+          cidr: ipv4CidrSchema,
+          name: z.string().trim().max(120).optional(),
+          description: z.string().trim().max(500).optional(),
+        })
+      )
+      .mutation(async ({ input }) =>
+        createNetworkRange({
+          cidr: input.cidr,
+          name: input.name || null,
+          description: input.description || null,
+        })
+      ),
   }),
 });
 

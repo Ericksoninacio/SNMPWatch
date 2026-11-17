@@ -2,6 +2,7 @@
   "routes": [
     { "path": "/", "title": "Dashboard" },
     { "path": "/dispositivos", "title": "Dispositivos" },
+    { "path": "/redes", "title": "Redes monitoradas" },
     { "path": "/impressoras", "title": "Impressoras" },
     { "path": "/rede", "title": "Equipamentos de rede" },
     { "path": "/descoberta", "title": "Descoberta" },

@@ -1,0 +1,235 @@
+import DashboardLayout from "@/components/DashboardLayout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { trpc } from "@/lib/trpc";
+import { Cable, CheckCircle2, Plus, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+
+const examples = [
+  "192.168.1.0/24",
+  "172.15.30.0/24",
+  "172.15.20.0/24",
+  "172.15.10.0/24",
+  "172.5.10.0/24",
+];
+
+export default function NetworkRanges() {
+  const rangesQuery = trpc.networkRanges.list.useQuery();
+  const utils = trpc.useUtils();
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  return (
+    <DashboardLayout>
+      <div className="mx-auto max-w-[1200px] px-5 py-7 lg:px-9 lg:py-9">
+        <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div>
+            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />
+              Configuração de monitoramento
+            </div>
+            <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
+              Redes monitoradas
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
+              Cadastre manualmente as redes autorizadas para que a descoberta
+              SNMP possa verificar os endereços dessas faixas.
+            </p>
+          </div>
+          <Button
+            onClick={() => setDialogOpen(true)}
+            className="h-11 rounded-xl bg-[#0e5a63] px-5 text-white hover:bg-[#0a4750]"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Adicionar rede
+          </Button>
+        </header>
+
+        <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <CardHeader className="flex-row items-center justify-between border-b border-[#edf0eb] px-6 py-5">
+            <div>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
+                Faixas autorizadas
+              </p>
+              <CardTitle className="mt-2 text-lg text-[#203033]">
+                Redes cadastradas{" "}
+                <span className="ml-2 font-mono text-sm font-normal text-[#87918d]">
+                  {rangesQuery.data?.length ?? 0}
+                </span>
+              </CardTitle>
+            </div>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => rangesQuery.refetch()}
+              className="h-9 w-9 rounded-lg border-[#dce0d9] text-[#6d7975]"
+              aria-label="Atualizar redes"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${rangesQuery.isFetching ? "animate-spin" : ""}`}
+              />
+            </Button>
+          </CardHeader>
+          <CardContent className="p-0">
+            {rangesQuery.isLoading ? (
+              <div className="px-6 py-14 text-center text-sm text-[#87918d]">
+                Carregando redes…
+              </div>
+            ) : rangesQuery.data?.length ? (
+              <div className="divide-y divide-[#edf0eb]">
+                {rangesQuery.data.map(range => (
+                  <div
+                    key={range.id}
+                    className="flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e7f1ef] text-[#0e5a63]">
+                        <Cable className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className="font-mono text-sm font-semibold text-[#203033]">
+                          {range.cidr}
+                        </p>
+                        <p className="mt-1 text-xs text-[#87918d]">
+                          {range.name || "Rede sem identificação"}
+                          {range.description ? ` · ${range.description}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="w-fit rounded-full border-[#b8ddc1] bg-[#edf8ef] px-2.5 py-1 text-[11px] text-[#2d7a45]"
+                    >
+                      <CheckCircle2 className="mr-1 h-3 w-3" /> Ativa
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center px-6 py-16 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e7f1ef] text-[#0e5a63]">
+                  <Cable className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold text-[#203033]">
+                  Nenhuma rede cadastrada
+                </p>
+                <p className="mt-2 max-w-md text-sm leading-6 text-[#87918d]">
+                  Adicione as faixas CIDR autorizadas antes de ativar a
+                  descoberta automática.
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        <p className="mt-5 text-xs leading-5 text-[#87918d]">
+          Apenas redes inseridas por você serão consideradas na descoberta. O
+          cadastro desta tela não inicia varredura automaticamente.
+        </p>
+      </div>
+      <NetworkRangeDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        onCreated={() => void utils.networkRanges.list.invalidate()}
+      />
+    </DashboardLayout>
+  );
+}
+
+function NetworkRangeDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: () => void;
+}) {
+  const [cidr, setCidr] = useState("");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const createMutation = trpc.networkRanges.create.useMutation({
+    onSuccess: () => {
+      toast.success("Rede cadastrada");
+      onCreated();
+      onOpenChange(false);
+      setCidr("");
+      setName("");
+      setDescription("");
+    },
+    onError: error =>
+      toast.error(error.message || "Não foi possível cadastrar a rede"),
+  });
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    createMutation.mutate({
+      cidr,
+      name: name || undefined,
+      description: description || undefined,
+    });
+  };
+  return (
+    <div
+      className={`fixed inset-0 z-50 ${open ? "flex" : "hidden"} items-center justify-center bg-[#203033]/30 p-5`}
+    >
+      <div className="w-full max-w-lg rounded-2xl border border-[#dce0d9] bg-[#fbfbf9] p-6 shadow-2xl">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#0e5a63]">
+          Cadastro manual
+        </p>
+        <h2 className="mt-2 text-xl font-semibold text-[#203033]">
+          Adicionar rede monitorada
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-[#6d7975]">
+          Informe uma rede IPv4 em formato CIDR. Exemplos:{" "}
+          {examples.slice(0, 2).join(" e ")}.
+        </p>
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <div className="space-y-2">
+            <Label>Rede CIDR *</Label>
+            <Input
+              value={cidr}
+              onChange={event => setCidr(event.target.value)}
+              placeholder="192.168.1.0/24"
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Nome da rede</Label>
+            <Input
+              value={name}
+              onChange={event => setName(event.target.value)}
+              placeholder="Ex.: Matriz - Administrativo"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Descrição</Label>
+            <Input
+              value={description}
+              onChange={event => setDescription(event.target.value)}
+              placeholder="Ex.: VLAN dos escritórios"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="rounded-xl"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              disabled={createMutation.isPending}
+              className="rounded-xl bg-[#0e5a63] text-white hover:bg-[#0a4750]"
+            >
+              {createMutation.isPending ? "Salvando…" : "Salvar rede"}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

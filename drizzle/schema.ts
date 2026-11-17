@@ -72,8 +72,21 @@ export const alerts = mysqlTable("alerts", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+export const networkRanges = mysqlTable("networkRanges", {
+  id: int("id").autoincrement().primaryKey(),
+  cidr: varchar("cidr", { length: 18 }).notNull().unique(),
+  name: varchar("name", { length: 120 }),
+  description: text("description"),
+  enabled: int("enabled").default(1).notNull(),
+  lastDiscoveryAt: timestamp("lastDiscoveryAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Device = typeof devices.$inferSelect;
 export type InsertDevice = typeof devices.$inferInsert;
 export type Alert = typeof alerts.$inferSelect;
+export type NetworkRange = typeof networkRanges.$inferSelect;
+export type InsertNetworkRange = typeof networkRanges.$inferInsert;

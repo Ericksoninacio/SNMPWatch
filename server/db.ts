@@ -4,7 +4,9 @@ import {
   alerts,
   devices,
   InsertDevice,
+  InsertNetworkRange,
   InsertUser,
+  networkRanges,
   users,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -85,6 +87,25 @@ export async function listDevices() {
   const db = await getDb();
   if (!db) return null;
   return db.select().from(devices).orderBy(desc(devices.updatedAt));
+}
+
+export async function listNetworkRanges() {
+  const db = await getDb();
+  if (!db) return null;
+  return db.select().from(networkRanges).orderBy(desc(networkRanges.updatedAt));
+}
+
+export async function createNetworkRange(input: InsertNetworkRange) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const result = await db.insert(networkRanges).values(input);
+  const insertedId = Number(result[0].insertId);
+  const rows = await db
+    .select()
+    .from(networkRanges)
+    .where(eq(networkRanges.id, insertedId))
+    .limit(1);
+  return rows[0];
 }
 
 export async function getDeviceById(id: number) {
