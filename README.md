@@ -13,6 +13,8 @@ Copie `.env.example` para `.env` e suba a aplicação com `docker compose up --b
 
 Na inicialização, o container da aplicação executa automaticamente `pnpm db:migrate` antes de abrir o servidor. Assim, as tabelas de dispositivos, alertas e usuários são criadas no MySQL local antes do primeiro cadastro.
 
+Para verificar a conexão com o banco, use `http://localhost:3000/api/health/db`. O retorno esperado é `{"status":"ok","database":"connected"}`. O endpoint `http://localhost:3000/api/health` verifica somente se o servidor HTTP está ativo.
+
 O modo local não possui autenticação e deve ser usado somente em uma rede protegida. Para ativar o login Manus em outro ambiente, defina `AUTH_MODE=manus` e preencha as variáveis OAuth correspondentes.
 
 Start with the Webdev skill's default-template guide. Platform login, storage, payments and service contracts live in its shared references; read the relevant capability before extending its helper.
