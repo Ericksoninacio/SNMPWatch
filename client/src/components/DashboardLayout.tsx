@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { startLogin } from "@/const";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -19,7 +20,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { startLogin } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   Activity,
@@ -71,14 +71,15 @@ export default function DashboardLayout({
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
   const { loading, user } = useAuth();
+  const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
   }, [sidebarWidth]);
 
-  if (loading) return <DashboardLayoutSkeleton />;
+  if (loading && !authDisabled) return <DashboardLayoutSkeleton />;
 
-  if (!user) {
+  if (!user && !authDisabled) {
     return (
       <div className="min-h-screen bg-[#f5f4f0] flex items-center justify-center p-6">
         <div className="w-full max-w-md rounded-2xl border border-[#dce0d9] bg-white p-9 shadow-[0_20px_60px_rgba(28,46,49,0.08)]">

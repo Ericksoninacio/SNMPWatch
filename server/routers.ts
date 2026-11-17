@@ -4,6 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { createDevice, getOverview, listDevices } from "./db";
+import { isAuthDisabled } from "./_core/authMode";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -15,6 +16,7 @@ const deviceTypeSchema = z.enum([
   "other",
 ]);
 const snmpVersionSchema = z.enum(["v1", "v2c", "v3"]);
+const localProcedure = isAuthDisabled ? publicProcedure : protectedProcedure;
 
 export const appRouter = router({
   system: systemRouter,
@@ -28,15 +30,15 @@ export const appRouter = router({
   }),
 
   overview: router({
-    summary: protectedProcedure.query(() => getOverview()),
+    summary: localProcedure.query(() => getOverview()),
   }),
 
   devices: router({
-    list: protectedProcedure.query(async () => {
+    list: localProcedure.query(async () => {
       const result = await listDevices();
       return result ?? [];
     }),
-    create: protectedProcedure
+    create: localProcedure
       .input(
         z.object({
           name: z.string().trim().min(2).max(160),

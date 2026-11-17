@@ -32,10 +32,11 @@ const typeLabels = Object.fromEntries(typeOptions);
 
 export default function Devices() {
   const { user } = useAuth();
+  const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const devicesQuery = trpc.devices.list.useQuery(undefined, {
-    enabled: Boolean(user),
+    enabled: authDisabled || Boolean(user),
     refetchInterval: 30_000,
   });
   const utils = trpc.useUtils();

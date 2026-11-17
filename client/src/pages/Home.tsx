@@ -31,13 +31,14 @@ const deviceTypeLabel: Record<string, string> = {
 
 export default function Home() {
   const { user } = useAuth();
+  const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
   const [, setLocation] = useLocation();
   const summaryQuery = trpc.overview.summary.useQuery(undefined, {
-    enabled: Boolean(user),
+    enabled: authDisabled || Boolean(user),
     refetchInterval: 30_000,
   });
   const devicesQuery = trpc.devices.list.useQuery(undefined, {
-    enabled: Boolean(user),
+    enabled: authDisabled || Boolean(user),
     refetchInterval: 30_000,
   });
   const summary = summaryQuery.data;
