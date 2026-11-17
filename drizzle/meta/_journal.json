@@ -15,6 +15,13 @@
       "when": 1794887743811,
       "tag": "0001_wise_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1794942890170,
+      "tag": "0002_freezing_gamora",
+      "breakpoints": true
     }
   ]
 }
