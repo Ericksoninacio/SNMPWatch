@@ -33,7 +33,9 @@ export default function Discovery() {
   });
   const register = trpc.discovery.register.useMutation({
     onSuccess: data => {
-      toast.success(`${data.count} dispositivo(s) cadastrado(s)`);
+      toast.success(
+        `${data.count} dispositivo(s) cadastrado(s)${data.skipped ? ` · ${data.skipped} duplicado(s) ignorado(s)` : ""}`
+      );
       setSelected([]);
       discovery.reset();
     },
@@ -105,11 +107,32 @@ export default function Discovery() {
                   </select>
                 </Field>
                 <Field label="Comunidade SNMP">
-                  <Input
-                    value={community}
-                    onChange={e => setCommunity(e.target.value)}
-                    required
-                  />
+                  <select
+                    value={
+                      community === "public" || community === "zabbix"
+                        ? community
+                        : "custom"
+                    }
+                    onChange={e =>
+                      setCommunity(
+                        e.target.value === "custom" ? "" : e.target.value
+                      )
+                    }
+                    className="h-9 w-full rounded-md border border-[#dce0d9] bg-white px-3 text-sm"
+                  >
+                    <option value="public">public</option>
+                    <option value="zabbix">zabbix</option>
+                    <option value="custom">Outra comunidade…</option>
+                  </select>
+                  {community !== "public" && community !== "zabbix" && (
+                    <Input
+                      value={community}
+                      onChange={e => setCommunity(e.target.value)}
+                      placeholder="Digite a comunidade SNMP"
+                      className="mt-2"
+                      required
+                    />
+                  )}
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Versão">
@@ -164,7 +187,8 @@ export default function Discovery() {
               </form>
               <p className="mt-4 text-xs leading-5 text-[#87918d]">
                 A descoberta ignora rede, broadcast e hosts fora da faixa
-                cadastrada. O limite por varredura é de 4.096 endereços.
+                cadastrada e não exibe IPs já cadastrados. O limite por
+                varredura é de 4.096 endereços.
               </p>
             </CardContent>
           </Card>

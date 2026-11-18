@@ -196,6 +196,9 @@ export const appRouter = router({
           throw new Error(
             "A rede selecionada não está cadastrada ou está desativada"
           );
+        const existingIps = new Set(
+          ((await listDevices()) ?? []).map(device => device.ipAddress)
+        );
         const ips = expandIpv4Cidr(range.cidr);
         const results: Awaited<ReturnType<typeof discoverHost>>[] = [];
         const concurrency = 16;
@@ -215,12 +218,22 @@ export const appRouter = router({
           results.push(...batch);
         }
         await updateNetworkRangeDiscovery(range.id);
+        const uniqueResults = Array.from(
+          new Map(
+            results
+              .filter((item): item is NonNullable<typeof item> => Boolean(item))
+              .filter(item => !existingIps.has(item.ipAddress))
+              .map(item => [item.ipAddress, item])
+          ).values()
+        );
         return {
           cidr: range.cidr,
           scanned: ips.length,
-          results: results.filter((item): item is NonNullable<typeof item> =>
-            Boolean(item)
-          ),
+          skippedExisting: results.filter(
+            (item): item is NonNullable<typeof item> =>
+              item !== null && existingIps.has(item.ipAddress)
+          ).length,
+          results: uniqueResults,
         };
       }),
     register: localProcedure
@@ -247,8 +260,21 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
+        const existingIps = new Set(
+          ((await listDevices()) ?? []).map(device => device.ipAddress)
+        );
+        const submittedIps = new Set<string>();
         let count = 0;
+        let skipped = 0;
         for (const item of input.devices) {
+          if (
+            existingIps.has(item.ipAddress) ||
+            submittedIps.has(item.ipAddress)
+          ) {
+            skipped += 1;
+            continue;
+          }
+          submittedIps.add(item.ipAddress);
           await createDevice({
             name: item.name,
             ipAddress: item.ipAddress,
@@ -266,7 +292,7 @@ export const appRouter = router({
           });
           count += 1;
         }
-        return { count };
+        return { count, skipped };
       }),
   }),
 });
