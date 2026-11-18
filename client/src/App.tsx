@@ -13,21 +13,15 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
-      <Route path="/dispositivos" component={Devices} />
+      <Route path="/dispositivos">
+        <Devices />
+      </Route>
       <Route path="/redes" component={NetworkRanges} />
       <Route path="/impressoras">
-        <ModulePage
-          eyebrow="Módulo de impressão"
-          title="Impressoras"
-          description="As métricas Printer-MIB aparecem nos detalhes de cada impressora cadastrada: suprimentos, identificação e bandejas disponíveis."
-        />
+        <Devices deviceTypeFilter="printer" />
       </Route>
       <Route path="/rede">
-        <ModulePage
-          eyebrow="Módulo de rede"
-          title="Equipamentos de rede"
-          description="Interfaces, tráfego, portas, PoE e disponibilidade serão conectados às leituras da IF-MIB e perfis específicos."
-        />
+        <Devices deviceTypeFilter="network" />
       </Route>
       <Route path="/descoberta">
         <ModulePage

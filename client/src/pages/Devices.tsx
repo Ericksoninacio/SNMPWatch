@@ -64,7 +64,13 @@ const blankForm = (): FormState => ({
   monitoringIntervalSec: "300",
 });
 
-export default function Devices() {
+type DeviceTypeFilter = "all" | "printer" | "network";
+
+export default function Devices({
+  deviceTypeFilter = "all",
+}: {
+  deviceTypeFilter?: DeviceTypeFilter;
+}) {
   const query = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 15000,
   });
@@ -73,7 +79,17 @@ export default function Devices() {
     null
   );
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  const devices = query.data ?? [];
+  const allDevices = query.data ?? [];
+  const devices =
+    deviceTypeFilter === "all"
+      ? allDevices
+      : allDevices.filter(device =>
+          deviceTypeFilter === "printer"
+            ? device.deviceType === "printer"
+            : ["network", "router", "access_point"].includes(device.deviceType)
+        );
+  const isPrinterModule = deviceTypeFilter === "printer";
+  const isNetworkModule = deviceTypeFilter === "network";
   const openEdit = (device: (typeof devices)[number]) =>
     setDialog({
       id: device.id,
@@ -98,22 +114,48 @@ export default function Devices() {
           <div>
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />{" "}
-              Inventário operacional
+              {isPrinterModule
+                ? "Módulo de impressão"
+                : isNetworkModule
+                  ? "Módulo de rede"
+                  : "Inventário operacional"}
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
-              Dispositivos
+              {isPrinterModule
+                ? "Impressoras"
+                : isNetworkModule
+                  ? "Equipamentos de rede"
+                  : "Dispositivos"}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
-              Teste o SNMP antes de salvar e edite o equipamento quando a
-              configuração mudar.
+              {isPrinterModule
+                ? "Acompanhe suprimentos e informações das impressoras cadastradas."
+                : isNetworkModule
+                  ? "Acompanhe switches, roteadores e access points cadastrados."
+                  : "Teste o SNMP antes de salvar e edite o equipamento quando a configuração mudar."}
             </p>
           </div>
           <Button
-            onClick={() => setDialog({ form: blankForm() })}
+            onClick={() =>
+              setDialog({
+                form: {
+                  ...blankForm(),
+                  deviceType: isPrinterModule
+                    ? "printer"
+                    : isNetworkModule
+                      ? "network"
+                      : "ups",
+                },
+              })
+            }
             className="h-11 rounded-xl bg-[#0e5a63] px-5 text-white hover:bg-[#0a4750]"
           >
             <Plus className="mr-2 h-4 w-4" />
-            Novo dispositivo
+            {isPrinterModule
+              ? "Nova impressora"
+              : isNetworkModule
+                ? "Novo equipamento"
+                : "Novo dispositivo"}
           </Button>
         </header>
         <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
@@ -123,7 +165,11 @@ export default function Devices() {
                 Inventário persistido
               </p>
               <CardTitle className="mt-2 text-lg text-[#203033]">
-                Equipamentos cadastrados{" "}
+                {isPrinterModule
+                  ? "Impressoras cadastradas"
+                  : isNetworkModule
+                    ? "Equipamentos de rede cadastrados"
+                    : "Equipamentos cadastrados"}{" "}
                 <span className="ml-2 font-mono text-sm font-normal text-[#87918d]">
                   {devices.length}
                 </span>
@@ -152,8 +198,11 @@ export default function Devices() {
                   O inventário está vazio
                 </p>
                 <p className="mt-2 text-sm text-[#87918d]">
-                  Adicione um equipamento e teste a resposta SNMP antes de
-                  salvar.
+                  {isPrinterModule
+                    ? "Cadastre uma impressora e aguarde a coleta da Printer-MIB."
+                    : isNetworkModule
+                      ? "Cadastre um switch, roteador ou access point para iniciar o monitoramento."
+                      : "Adicione um equipamento e teste a resposta SNMP antes de salvar."}
                 </p>
               </div>
             ) : (
