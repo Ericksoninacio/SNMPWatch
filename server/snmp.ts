@@ -90,7 +90,7 @@ function readSubtree(
       version,
       port
     ) as unknown as {
-      subtree: (
+      walk: (
         oid: string,
         maxRepetitions: number,
         feed: (varbinds: RawVarbind[]) => void,
@@ -99,7 +99,7 @@ function readSubtree(
       close: () => void;
     };
     const rows: RawVarbind[] = [];
-    session.subtree(
+    session.walk(
       oid,
       20,
       varbinds =>
