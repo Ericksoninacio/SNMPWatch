@@ -6,6 +6,7 @@ import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import {
   createDevice,
   createNetworkRange,
+  getDeviceById,
   getOverview,
   listDeviceMetrics,
   listDevices,
@@ -64,6 +65,17 @@ export const appRouter = router({
     metrics: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),
+    config: localProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .query(async ({ input }) => {
+        const device = await getDeviceById(input.id);
+        if (!device) throw new Error("Dispositivo não encontrado");
+        return {
+          id: device.id,
+          snmpVersion: device.snmpVersion,
+          snmpCommunity: device.snmpCommunity,
+        };
+      }),
     create: localProcedure
       .input(
         z.object({

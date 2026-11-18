@@ -24,7 +24,7 @@ import {
   ServerCog,
   TestTube2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 const typeOptions = [
@@ -56,7 +56,7 @@ const blankForm = (): FormState => ({
   port: "161",
   deviceType: "ups",
   snmpVersion: "v2c",
-  snmpCommunity: "zabbix",
+  snmpCommunity: "public",
   manufacturer: "",
   model: "",
   location: "",
@@ -83,7 +83,7 @@ export default function Devices() {
         port: String(device.port),
         deviceType: device.deviceType,
         snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
-        snmpCommunity: "",
+        snmpCommunity: "public",
         manufacturer: device.manufacturer ?? "",
         model: device.model ?? "",
         location: device.location ?? "",
@@ -392,6 +392,18 @@ function DeviceDialog({
 }) {
   const [form, setForm] = useState(state.form);
   const [result, setResult] = useState<string | null>(null);
+  const configQuery = trpc.devices.config.useQuery(
+    { id: state.id ?? 0 },
+    { enabled: Boolean(state.id) }
+  );
+  useEffect(() => {
+    if (configQuery.data?.snmpCommunity) {
+      setForm(current => ({
+        ...current,
+        snmpCommunity: configQuery.data.snmpCommunity,
+      }));
+    }
+  }, [configQuery.data]);
   const update = (key: keyof FormState, value: string) =>
     setForm(current => ({ ...current, [key]: value }));
   const test = trpc.devices.test.useMutation({
@@ -505,10 +517,10 @@ function DeviceDialog({
             </Field>
             <Field label="Comunidade SNMP" required>
               <Input
-                type="password"
+                type="text"
                 value={form.snmpCommunity}
                 onChange={e => update("snmpCommunity", e.target.value)}
-                placeholder="zabbix"
+                placeholder="public"
                 required
               />
             </Field>

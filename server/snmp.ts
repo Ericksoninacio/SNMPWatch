@@ -118,6 +118,56 @@ function readSubtree(
   });
 }
 
+function readOids(
+  target: string,
+  community: string,
+  version: "v1" | "v2c",
+  port: number,
+  oids: string[]
+): Promise<RawVarbind[]> {
+  return new Promise((resolve, reject) => {
+    const session = makeSession(target, community, version, port);
+    session.get(oids, (error, varbinds) => {
+      session.close();
+      if (error) return reject(error);
+      const isVarbindError = (
+        snmp as unknown as {
+          isVarbindError: (varbind: unknown) => boolean;
+        }
+      ).isVarbindError;
+      resolve(
+        varbinds
+          .filter(varbind => !isVarbindError(varbind))
+          .map(varbind => ({
+            oid: normalizeOid(varbind.oid),
+            value: varbind.value,
+          }))
+      );
+    });
+  });
+}
+
+async function readOidsSafely(
+  target: string,
+  community: string,
+  version: "v1" | "v2c",
+  port: number,
+  oids: string[],
+  label: string
+) {
+  try {
+    const rows = await readOids(target, community, version, port, oids);
+    console.log(`[SNMP] Printer-MIB ${label}: ${rows.length} OIDs`);
+    return rows;
+  } catch (error) {
+    console.warn(
+      `[SNMP] Printer-MIB indisponível em ${target} (${label}):`,
+      error instanceof Error ? error.message : error
+    );
+    return [] as RawVarbind[];
+  }
+}
+
 async function readSubtreeSafely(
   target: string,
   community: string,
@@ -179,34 +229,47 @@ export async function collectPrinterMetrics(input: {
   snmpVersion: "v1" | "v2c";
   community: string;
 }) {
+  const indexes = Array.from({ length: 5 }, (_, index) => index + 1);
   const [general, supplies, colors, trays] = await Promise.all([
-    readSubtreeSafely(
+    readOidsSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
-      "1.3.6.1.2.1.43.5"
+      [PRINTER_OIDS.model, PRINTER_OIDS.serial],
+      "identificação"
     ),
-    readSubtreeSafely(
+    readOidsSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
-      "1.3.6.1.2.1.43.11"
+      indexes.flatMap(index => [
+        `${PRINTER_OIDS.supplyName}.${index}`,
+        `${PRINTER_OIDS.supplyUnit}.${index}`,
+        `${PRINTER_OIDS.supplyMax}.${index}`,
+        `${PRINTER_OIDS.supplyLevel}.${index}`,
+      ]),
+      "suprimentos"
     ),
-    readSubtreeSafely(
+    readOidsSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
-      "1.3.6.1.2.1.43.12"
+      indexes.map(index => `${PRINTER_OIDS.colorName}.${index}`),
+      "cores"
     ),
-    readSubtreeSafely(
+    readOidsSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
-      "1.3.6.1.2.1.43.8"
+      indexes.flatMap(index => [
+        `${PRINTER_OIDS.trayMedia}.${index}`,
+        `${PRINTER_OIDS.trayName}.${index}`,
+      ]),
+      "bandejas"
     ),
   ]);
   const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
