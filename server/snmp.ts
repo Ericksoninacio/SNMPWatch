@@ -38,13 +38,15 @@ function makeSession(
   target: string,
   community: string,
   version: "v1" | "v2c",
-  port: number
+  port: number,
+  timeout = 3000,
+  retries = 0
 ) {
   return snmp.createSession(target, community, {
     port,
     version: version === "v1" ? snmp.Version1 : snmp.Version2c,
-    timeout: 3000,
-    retries: 0,
+    timeout,
+    retries,
   });
 }
 
@@ -52,10 +54,19 @@ function readSession(
   target: string,
   community: string,
   version: "v1" | "v2c",
-  port: number
+  port: number,
+  timeout = 3000,
+  retries = 0
 ): Promise<Omit<SnmpResult, "printerMetrics">> {
   return new Promise((resolve, reject) => {
-    const session = makeSession(target, community, version, port);
+    const session = makeSession(
+      target,
+      community,
+      version,
+      port,
+      timeout,
+      retries
+    );
     session.get(Object.values(SYS_OIDS), (error, varbinds) => {
       session.close();
       if (error) return reject(error);
@@ -360,14 +371,141 @@ export async function testSnmpConnection(input: {
   port: number;
   snmpVersion: "v1" | "v2c";
   community: string;
+  timeoutMs?: number;
+  retries?: number;
 }) {
   const result = await readSession(
     input.ipAddress,
     input.community,
     input.snmpVersion,
-    input.port
+    input.port,
+    input.timeoutMs,
+    input.retries
   );
   return { ...result, reachable: true };
+}
+
+export type DiscoveryResult = {
+  ipAddress: string;
+  name: string;
+  sysName: string | null;
+  sysDescr: string | null;
+  sysLocation: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  deviceType:
+    | "printer"
+    | "network"
+    | "router"
+    | "access_point"
+    | "ups"
+    | "server"
+    | "other";
+};
+
+function classifyDevice(result: Pick<SnmpResult, "sysDescr" | "sysName">) {
+  const text = `${result.sysDescr ?? ""} ${result.sysName ?? ""}`.toLowerCase();
+  if (
+    /printer|impressora|laserjet|deskjet|inkjet|canon|xerox|brother|epson|lexmark|kyocera|ricoh/.test(
+      text
+    )
+  )
+    return "printer" as const;
+  if (/ups|nobreak|no-break|uninterruptible|apc|eaton|nhs|sms/.test(text))
+    return "ups" as const;
+  if (/access.?point|wireless|wi-?fi|aruba|unifi|cisco aironet/.test(text))
+    return "access_point" as const;
+  if (/router|roteador|gateway|mikrotik|fortigate|firewall/.test(text))
+    return "router" as const;
+  if (/switch|bridge|ethernet|catalyst|procurve|aruba cx/.test(text))
+    return "network" as const;
+  if (/windows|linux|unix|server|servidor|vmware|hyper-v|proxmox/.test(text))
+    return "server" as const;
+  return "other" as const;
+}
+
+function inferManufacturer(text: string) {
+  const brands = [
+    "Canon",
+    "Xerox",
+    "Brother",
+    "Epson",
+    "Lexmark",
+    "Kyocera",
+    "Ricoh",
+    "HP",
+    "Hewlett-Packard",
+    "Cisco",
+    "Aruba",
+    "MikroTik",
+    "Fortinet",
+    "APC",
+    "Eaton",
+    "NHS",
+    "SMS",
+    "Dell",
+    "Lenovo",
+    "Windows",
+    "Linux",
+  ];
+  return (
+    brands.find(brand => text.toLowerCase().includes(brand.toLowerCase())) ??
+    null
+  );
+}
+
+export async function discoverHost(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+  timeoutMs: number;
+  retries: number;
+}): Promise<DiscoveryResult | null> {
+  try {
+    const result = await readSession(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      input.timeoutMs,
+      input.retries
+    );
+    const text = `${result.sysDescr ?? ""} ${result.sysName ?? ""}`;
+    const deviceType = classifyDevice(result);
+    return {
+      ipAddress: input.ipAddress,
+      name: result.sysName || result.sysDescr?.slice(0, 80) || input.ipAddress,
+      sysName: result.sysName,
+      sysDescr: result.sysDescr,
+      sysLocation: result.sysLocation,
+      manufacturer: inferManufacturer(text),
+      model: result.sysDescr?.slice(0, 160) || null,
+      deviceType,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function expandIpv4Cidr(cidr: string, maxHosts = 4096) {
+  const [address, prefixText] = cidr.split("/");
+  const prefix = Number(prefixText);
+  const octets = address.split(".").map(Number);
+  const base =
+    ((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>>
+    0;
+  const size = 2 ** (32 - prefix);
+  if (size > maxHosts + 2)
+    throw new Error(
+      `A rede possui ${size - 2} endereços; o limite da descoberta é ${maxHosts}.`
+    );
+  const first = prefix >= 31 ? base : base + 1;
+  const last = prefix >= 31 ? base + size - 1 : base + size - 2;
+  return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => {
+    const value = first + index;
+    return `${value >>> 24}.${(value >>> 16) & 255}.${(value >>> 8) & 255}.${value & 255}`;
+  });
 }
 
 export async function pollDevice(

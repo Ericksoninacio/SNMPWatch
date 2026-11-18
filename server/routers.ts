@@ -12,9 +12,10 @@ import {
   listDevices,
   listNetworkRanges,
   updateDevice,
+  updateNetworkRangeDiscovery,
 } from "./db";
 import { isAuthDisabled } from "./_core/authMode";
-import { testSnmpConnection } from "./snmp";
+import { discoverHost, expandIpv4Cidr, testSnmpConnection } from "./snmp";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -168,6 +169,101 @@ export const appRouter = router({
           description: input.description || null,
         })
       ),
+  }),
+
+  discovery: router({
+    scan: localProcedure
+      .input(
+        z.object({
+          networkRangeId: z.number().int().positive(),
+          community: z.string().trim().min(1).max(160),
+          snmpVersion: z.enum(["v1", "v2c"]),
+          port: z.number().int().min(1).max(65535),
+          timeoutMs: z.number().int().min(250).max(10000).default(1200),
+          retries: z.number().int().min(0).max(3).default(0),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const ranges = (await listNetworkRanges()) ?? [];
+        const range = ranges.find(
+          item => item.id === input.networkRangeId && item.enabled === 1
+        );
+        if (!range)
+          throw new Error(
+            "A rede selecionada não está cadastrada ou está desativada"
+          );
+        const ips = expandIpv4Cidr(range.cidr);
+        const results: Awaited<ReturnType<typeof discoverHost>>[] = [];
+        const concurrency = 16;
+        for (let index = 0; index < ips.length; index += concurrency) {
+          const batch = await Promise.all(
+            ips.slice(index, index + concurrency).map(ip =>
+              discoverHost({
+                ipAddress: ip,
+                port: input.port,
+                snmpVersion: input.snmpVersion,
+                community: input.community,
+                timeoutMs: input.timeoutMs,
+                retries: input.retries,
+              })
+            )
+          );
+          results.push(...batch);
+        }
+        await updateNetworkRangeDiscovery(range.id);
+        return {
+          cidr: range.cidr,
+          scanned: ips.length,
+          results: results.filter((item): item is NonNullable<typeof item> =>
+            Boolean(item)
+          ),
+        };
+      }),
+    register: localProcedure
+      .input(
+        z.object({
+          devices: z
+            .array(
+              z.object({
+                ipAddress: z
+                  .string()
+                  .regex(/^(?:\d{1,3}\.){3}\d{1,3}$/, "IP IPv4 inválido"),
+                name: z.string().trim().min(1).max(160),
+                deviceType: deviceTypeSchema,
+                manufacturer: z.string().max(120).nullable(),
+                model: z.string().max(160).nullable(),
+                port: z.number().int().min(1).max(65535),
+                snmpVersion: z.enum(["v1", "v2c"]),
+                snmpCommunity: z.string().min(1).max(160),
+                location: z.string().max(200).nullable().optional(),
+              })
+            )
+            .min(1)
+            .max(4096),
+        })
+      )
+      .mutation(async ({ input }) => {
+        let count = 0;
+        for (const item of input.devices) {
+          await createDevice({
+            name: item.name,
+            ipAddress: item.ipAddress,
+            port: item.port,
+            deviceType: item.deviceType,
+            manufacturer: item.manufacturer,
+            model: item.model,
+            location: item.location ?? null,
+            department: null,
+            groupName: null,
+            snmpVersion: item.snmpVersion,
+            snmpCommunity: item.snmpCommunity,
+            monitoringIntervalSec: 300,
+            status: "online",
+          });
+          count += 1;
+        }
+        return { count };
+      }),
   }),
 });
 

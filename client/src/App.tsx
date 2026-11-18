@@ -5,6 +5,7 @@ import Devices from "@/pages/Devices";
 import Home from "@/pages/Home";
 import ModulePage from "@/pages/ModulePage";
 import NetworkRanges from "@/pages/NetworkRanges";
+import Discovery from "@/pages/Discovery";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -33,11 +34,7 @@ function Router() {
         <Devices deviceTypeFilter="other" />
       </Route>
       <Route path="/descoberta">
-        <ModulePage
-          eyebrow="Descoberta autorizada"
-          title="Descoberta de dispositivos"
-          description="A varredura por CIDR ou faixa de IP será ativada com limites de velocidade e validação de redes autorizadas."
-        />
+        <Discovery />
       </Route>
       <Route path="/alertas">
         <ModulePage

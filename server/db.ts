@@ -248,3 +248,12 @@ export async function getOverview() {
     knownStatuses: printers,
   };
 }
+
+export async function updateNetworkRangeDiscovery(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db
+    .update(networkRanges)
+    .set({ lastDiscoveryAt: new Date() })
+    .where(eq(networkRanges.id, id));
+}
