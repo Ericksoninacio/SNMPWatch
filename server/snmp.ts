@@ -118,6 +118,26 @@ function readSubtree(
   });
 }
 
+async function readSubtreeSafely(
+  target: string,
+  community: string,
+  version: "v1" | "v2c",
+  port: number,
+  oid: string
+) {
+  try {
+    const rows = await readSubtree(target, community, version, port, oid);
+    console.log(`[SNMP] Printer-MIB ${oid}: ${rows.length} OIDs`);
+    return rows;
+  } catch (error) {
+    console.warn(
+      `[SNMP] Printer-MIB indisponível em ${target} (${oid}):`,
+      error instanceof Error ? error.message : error
+    );
+    return [] as RawVarbind[];
+  }
+}
+
 function indexFromOid(oid: string) {
   const last = oid.split(".").at(-1);
   return last ? Number(last) : NaN;
@@ -160,28 +180,28 @@ export async function collectPrinterMetrics(input: {
   community: string;
 }) {
   const [general, supplies, colors, trays] = await Promise.all([
-    readSubtree(
+    readSubtreeSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
       "1.3.6.1.2.1.43.5"
     ),
-    readSubtree(
+    readSubtreeSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
       "1.3.6.1.2.1.43.11"
     ),
-    readSubtree(
+    readSubtreeSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
       "1.3.6.1.2.1.43.12"
     ),
-    readSubtree(
+    readSubtreeSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
