@@ -5,6 +5,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import {
   createDevice,
+  deleteDevice,
   createNetworkRange,
   getDeviceById,
   getOverview,
@@ -138,6 +139,9 @@ export const appRouter = router({
         });
         return { id };
       }),
+    delete: localProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => deleteDevice(input.id)),
     test: localProcedure
       .input(
         z.object({

@@ -23,6 +23,7 @@ import {
   RefreshCw,
   ServerCog,
   TestTube2,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -85,6 +86,15 @@ export default function Devices({
     null
   );
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const remove = trpc.devices.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Dispositivo removido");
+      void query.refetch();
+      void utils.overview.summary.invalidate();
+    },
+    onError: error =>
+      toast.error(error.message || "Não foi possível remover o dispositivo"),
+  });
   const allDevices = query.data ?? [];
   const devices =
     deviceTypeFilter === "all"
@@ -247,6 +257,15 @@ export default function Devices({
                       )
                     }
                     onEdit={() => openEdit(device)}
+                    onDelete={() => {
+                      if (
+                        window.confirm(
+                          `Excluir o dispositivo “${device.name}” do inventário?`
+                        )
+                      ) {
+                        remove.mutate({ id: device.id });
+                      }
+                    }}
                   />
                 ))}
               </div>
@@ -278,6 +297,7 @@ function DeviceRow({
   expanded,
   onToggle,
   onEdit,
+  onDelete,
 }: {
   device: {
     id: number;
@@ -293,6 +313,7 @@ function DeviceRow({
   expanded: boolean;
   onToggle: () => void;
   onEdit: () => void;
+  onDelete: () => void;
 }) {
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
@@ -363,6 +384,16 @@ function DeviceRow({
           >
             <Pencil className="mr-2 h-3.5 w-3.5" />
             Editar
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onDelete}
+            className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+            aria-label={`Excluir ${device.name}`}
+          >
+            <Trash2 className="mr-2 h-3.5 w-3.5" />
+            Excluir
           </Button>
         </div>
       </div>

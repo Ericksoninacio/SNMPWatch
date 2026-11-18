@@ -165,6 +165,14 @@ export async function updateDevice(id: number, input: Partial<InsertDevice>) {
   return { id };
 }
 
+export async function deleteDevice(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, id));
+  await db.delete(devices).where(eq(devices.id, id));
+  return { id };
+}
+
 export async function getDeviceForPolling(id: number) {
   const db = await getDb();
   if (!db) return undefined;
