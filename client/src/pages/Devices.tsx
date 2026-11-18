@@ -17,10 +17,13 @@ import {
   ChevronDown,
   ChevronUp,
   Droplets,
+  ArrowDownAZ,
+  ArrowUpAZ,
   Pencil,
   Plus,
   RadioTower,
   RefreshCw,
+  Search,
   ServerCog,
   TestTube2,
   Trash2,
@@ -73,6 +76,18 @@ type DeviceTypeFilter =
   | "server"
   | "other";
 
+function compareIpv4(left: string, right: string) {
+  const toNumber = (value: string) =>
+    value
+      .split(".")
+      .map(Number)
+      .reduce(
+        (total, octet) => total * 256 + (Number.isFinite(octet) ? octet : 0),
+        0
+      );
+  return toNumber(left) - toNumber(right);
+}
+
 export default function Devices({
   deviceTypeFilter = "all",
 }: {
@@ -86,6 +101,8 @@ export default function Devices({
     null
   );
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const remove = trpc.devices.delete.useMutation({
     onSuccess: () => {
       toast.success("Dispositivo removido");
@@ -96,7 +113,7 @@ export default function Devices({
       toast.error(error.message || "Não foi possível remover o dispositivo"),
   });
   const allDevices = query.data ?? [];
-  const devices =
+  const moduleDevices =
     deviceTypeFilter === "all"
       ? allDevices
       : allDevices.filter(device => {
@@ -109,6 +126,29 @@ export default function Devices({
           }
           return device.deviceType === deviceTypeFilter;
         });
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
+  const devices = [...moduleDevices]
+    .filter(device => {
+      if (!normalizedSearch) return true;
+      const searchableText = [
+        device.ipAddress,
+        device.name,
+        device.manufacturer,
+        device.model,
+        device.location,
+        device.department,
+        device.groupName,
+        device.lastError,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase();
+      return searchableText.includes(normalizedSearch);
+    })
+    .sort((left, right) => {
+      const comparison = compareIpv4(left.ipAddress, right.ipAddress);
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
   const isPrinterModule = deviceTypeFilter === "printer";
   const isNetworkModule = deviceTypeFilter === "network";
   const moduleTitle = isPrinterModule
@@ -201,6 +241,33 @@ export default function Devices({
                   : "Novo dispositivo"}
           </Button>
         </header>
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dce0d9] bg-white p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87918d]" />
+            <Input
+              value={searchTerm}
+              onChange={event => setSearchTerm(event.target.value)}
+              placeholder="Pesquisar por IP ou descrição..."
+              className="h-10 rounded-xl border-[#dce0d9] pl-9"
+              aria-label="Pesquisar dispositivos por IP ou descrição"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              setSortDirection(current => (current === "asc" ? "desc" : "asc"))
+            }
+            className="h-10 shrink-0 rounded-xl border-[#bcd2cf] text-[#0e5a63]"
+          >
+            {sortDirection === "asc" ? (
+              <ArrowDownAZ className="mr-2 h-4 w-4" />
+            ) : (
+              <ArrowUpAZ className="mr-2 h-4 w-4" />
+            )}
+            IP {sortDirection === "asc" ? "menor → maior" : "maior → menor"}
+          </Button>
+        </div>
         <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
           <CardHeader className="flex-row items-center justify-between border-b border-[#edf0eb] px-6 py-5">
             <div>
