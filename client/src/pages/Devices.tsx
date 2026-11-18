@@ -64,7 +64,13 @@ const blankForm = (): FormState => ({
   monitoringIntervalSec: "300",
 });
 
-type DeviceTypeFilter = "all" | "printer" | "network";
+type DeviceTypeFilter =
+  | "all"
+  | "printer"
+  | "network"
+  | "ups"
+  | "server"
+  | "other";
 
 export default function Devices({
   deviceTypeFilter = "all",
@@ -83,13 +89,52 @@ export default function Devices({
   const devices =
     deviceTypeFilter === "all"
       ? allDevices
-      : allDevices.filter(device =>
-          deviceTypeFilter === "printer"
-            ? device.deviceType === "printer"
-            : ["network", "router", "access_point"].includes(device.deviceType)
-        );
+      : allDevices.filter(device => {
+          if (deviceTypeFilter === "printer")
+            return device.deviceType === "printer";
+          if (deviceTypeFilter === "network") {
+            return ["network", "router", "access_point"].includes(
+              device.deviceType
+            );
+          }
+          return device.deviceType === deviceTypeFilter;
+        });
   const isPrinterModule = deviceTypeFilter === "printer";
   const isNetworkModule = deviceTypeFilter === "network";
+  const moduleTitle = isPrinterModule
+    ? "Impressoras"
+    : isNetworkModule
+      ? "Equipamentos de rede"
+      : deviceTypeFilter === "ups"
+        ? "Nobreaks"
+        : deviceTypeFilter === "server"
+          ? "Servidores"
+          : deviceTypeFilter === "other"
+            ? "Outros dispositivos"
+            : "Dispositivos";
+  const moduleDescription = isPrinterModule
+    ? "Acompanhe suprimentos e informações das impressoras cadastradas."
+    : isNetworkModule
+      ? "Acompanhe switches, roteadores e access points cadastrados."
+      : deviceTypeFilter === "ups"
+        ? "Acompanhe nobreaks e, nesta próxima etapa, suas métricas de energia."
+        : deviceTypeFilter === "server"
+          ? "Acompanhe os servidores cadastrados no inventário SNMP."
+          : deviceTypeFilter === "other"
+            ? "Acompanhe equipamentos que ainda não possuem um módulo específico."
+            : "Teste o SNMP antes de salvar e edite o equipamento quando a configuração mudar.";
+  const newDeviceType =
+    deviceTypeFilter === "printer"
+      ? "printer"
+      : deviceTypeFilter === "network"
+        ? "network"
+        : deviceTypeFilter === "ups"
+          ? "ups"
+          : deviceTypeFilter === "server"
+            ? "server"
+            : deviceTypeFilter === "other"
+              ? "other"
+              : "ups";
   const openEdit = (device: (typeof devices)[number]) =>
     setDialog({
       id: device.id,
@@ -114,25 +159,15 @@ export default function Devices({
           <div>
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />{" "}
-              {isPrinterModule
-                ? "Módulo de impressão"
-                : isNetworkModule
-                  ? "Módulo de rede"
-                  : "Inventário operacional"}
+              {deviceTypeFilter === "all"
+                ? "Inventário operacional"
+                : "Módulo especializado"}
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
-              {isPrinterModule
-                ? "Impressoras"
-                : isNetworkModule
-                  ? "Equipamentos de rede"
-                  : "Dispositivos"}
+              {moduleTitle}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
-              {isPrinterModule
-                ? "Acompanhe suprimentos e informações das impressoras cadastradas."
-                : isNetworkModule
-                  ? "Acompanhe switches, roteadores e access points cadastrados."
-                  : "Teste o SNMP antes de salvar e edite o equipamento quando a configuração mudar."}
+              {moduleDescription}
             </p>
           </div>
           <Button
@@ -140,22 +175,20 @@ export default function Devices({
               setDialog({
                 form: {
                   ...blankForm(),
-                  deviceType: isPrinterModule
-                    ? "printer"
-                    : isNetworkModule
-                      ? "network"
-                      : "ups",
+                  deviceType: newDeviceType,
                 },
               })
             }
             className="h-11 rounded-xl bg-[#0e5a63] px-5 text-white hover:bg-[#0a4750]"
           >
             <Plus className="mr-2 h-4 w-4" />
-            {isPrinterModule
+            {deviceTypeFilter === "printer"
               ? "Nova impressora"
-              : isNetworkModule
-                ? "Novo equipamento"
-                : "Novo dispositivo"}
+              : deviceTypeFilter === "ups"
+                ? "Novo nobreak"
+                : deviceTypeFilter === "server"
+                  ? "Novo servidor"
+                  : "Novo dispositivo"}
           </Button>
         </header>
         <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
@@ -165,11 +198,7 @@ export default function Devices({
                 Inventário persistido
               </p>
               <CardTitle className="mt-2 text-lg text-[#203033]">
-                {isPrinterModule
-                  ? "Impressoras cadastradas"
-                  : isNetworkModule
-                    ? "Equipamentos de rede cadastrados"
-                    : "Equipamentos cadastrados"}{" "}
+                {moduleTitle} cadastrados{" "}
                 <span className="ml-2 font-mono text-sm font-normal text-[#87918d]">
                   {devices.length}
                 </span>
@@ -202,7 +231,7 @@ export default function Devices({
                     ? "Cadastre uma impressora e aguarde a coleta da Printer-MIB."
                     : isNetworkModule
                       ? "Cadastre um switch, roteador ou access point para iniciar o monitoramento."
-                      : "Adicione um equipamento e teste a resposta SNMP antes de salvar."}
+                      : `Adicione ${moduleTitle.toLowerCase()} e teste a resposta SNMP antes de salvar.`}
                 </p>
               </div>
             ) : (

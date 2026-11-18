@@ -23,6 +23,7 @@ import {
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   Activity,
+  Battery,
   Bell,
   Boxes,
   Cable,
@@ -35,6 +36,7 @@ import {
   Printer,
   Router,
   SearchCheck,
+  Server,
   Settings2,
   Users,
 } from "lucide-react";
@@ -48,6 +50,9 @@ const menuItems = [
   { icon: Boxes, label: "Dispositivos", path: "/dispositivos" },
   { icon: Printer, label: "Impressoras", path: "/impressoras" },
   { icon: Network, label: "Equipamentos de rede", path: "/rede" },
+  { icon: Battery, label: "Nobreaks", path: "/nobreaks" },
+  { icon: Server, label: "Servidores", path: "/servidores" },
+  { icon: Boxes, label: "Outros dispositivos", path: "/outros" },
   { icon: SearchCheck, label: "Descoberta", path: "/descoberta" },
   { icon: Cable, label: "Redes monitoradas", path: "/redes" },
   { icon: Bell, label: "Alertas", path: "/alertas" },

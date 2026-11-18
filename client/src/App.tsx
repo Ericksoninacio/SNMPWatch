@@ -23,6 +23,15 @@ function Router() {
       <Route path="/rede">
         <Devices deviceTypeFilter="network" />
       </Route>
+      <Route path="/nobreaks">
+        <Devices deviceTypeFilter="ups" />
+      </Route>
+      <Route path="/servidores">
+        <Devices deviceTypeFilter="server" />
+      </Route>
+      <Route path="/outros">
+        <Devices deviceTypeFilter="other" />
+      </Route>
       <Route path="/descoberta">
         <ModulePage
           eyebrow="Descoberta autorizada"
