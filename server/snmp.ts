@@ -22,6 +22,10 @@ const PRINTER_OIDS = {
 
 type RawVarbind = { oid: string; value: unknown };
 
+function normalizeOid(oid: string) {
+  return oid.replace(/^\.+/, "");
+}
+
 export type SnmpResult = {
   sysName: string | null;
   sysDescr: string | null;
@@ -56,7 +60,7 @@ function readSession(
       session.close();
       if (error) return reject(error);
       const values = new Map(
-        varbinds.map(varbind => [varbind.oid, varbind.value])
+        varbinds.map(varbind => [normalizeOid(varbind.oid), varbind.value])
       );
       const value = (oid: string) => {
         const result = values.get(oid);
@@ -101,7 +105,7 @@ function readSubtree(
       varbinds =>
         rows.push(
           ...varbinds.map(varbind => ({
-            oid: varbind.oid,
+            oid: normalizeOid(varbind.oid),
             value: varbind.value,
           }))
         ),
@@ -201,12 +205,14 @@ export async function collectPrinterMetrics(input: {
     const entry = supplyRows.get(index) ?? {};
     if (row.oid.startsWith(PRINTER_OIDS.supplyName + "."))
       entry.name = row.value;
-    if (row.oid.startsWith(PRINTER_OIDS.supplyUnit + "."))
+    else if (row.oid.startsWith(PRINTER_OIDS.supplyUnit + "."))
       entry.unit = row.value;
-    if (row.oid.startsWith(PRINTER_OIDS.supplyMax + ".")) entry.max = row.value;
-    if (row.oid.startsWith(PRINTER_OIDS.supplyLevel + "."))
+    else if (row.oid.startsWith(PRINTER_OIDS.supplyMax + "."))
+      entry.max = row.value;
+    else if (row.oid.startsWith(PRINTER_OIDS.supplyLevel + "."))
       entry.level = row.value;
-    supplyRows.set(index, entry);
+    else continue;
+    if (Number.isInteger(index) && index > 0) supplyRows.set(index, entry);
   }
   for (const row of trays) {
     const index = indexFromOid(row.oid);
