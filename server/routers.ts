@@ -9,8 +9,10 @@ import {
   getOverview,
   listDevices,
   listNetworkRanges,
+  updateDevice,
 } from "./db";
 import { isAuthDisabled } from "./_core/authMode";
+import { testSnmpConnection } from "./snmp";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -66,6 +68,7 @@ export const appRouter = router({
           port: z.number().int().min(1).max(65535).default(161),
           deviceType: deviceTypeSchema,
           snmpVersion: snmpVersionSchema,
+          snmpCommunity: z.string().trim().min(1).max(160),
           manufacturer: z.string().trim().max(120).optional(),
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),
@@ -90,6 +93,46 @@ export const appRouter = router({
         });
         return device;
       }),
+    update: localProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          name: z.string().trim().min(2).max(160),
+          ipAddress: z.string().trim().min(1).max(45),
+          port: z.number().int().min(1).max(65535),
+          deviceType: deviceTypeSchema,
+          snmpVersion: z.enum(["v1", "v2c"]),
+          snmpCommunity: z.string().trim().min(1).max(160),
+          manufacturer: z.string().trim().max(120).optional(),
+          model: z.string().trim().max(160).optional(),
+          location: z.string().trim().max(200).optional(),
+          department: z.string().trim().max(120).optional(),
+          monitoringIntervalSec: z.number().int().min(30).max(86400),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { id, ...values } = input;
+        await updateDevice(id, {
+          ...values,
+          manufacturer: values.manufacturer || null,
+          model: values.model || null,
+          location: values.location || null,
+          department: values.department || null,
+        });
+        return { id };
+      }),
+    test: localProcedure
+      .input(
+        z.object({
+          ipAddress: z.string().trim().min(1).max(45),
+          port: z.number().int().min(1).max(65535),
+          snmpVersion: z.enum(["v1", "v2c"]),
+          snmpCommunity: z.string().trim().min(1).max(160),
+        })
+      )
+      .mutation(({ input }) =>
+        testSnmpConnection({ ...input, community: input.snmpCommunity })
+      ),
   }),
 
   networkRanges: router({

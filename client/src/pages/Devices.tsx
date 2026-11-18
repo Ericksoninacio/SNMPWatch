@@ -12,10 +12,16 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
-import { Plus, RadioTower, RefreshCw, Search, ServerCog } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  Pencil,
+  Plus,
+  RadioTower,
+  RefreshCw,
+  ServerCog,
+  TestTube2,
+} from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 const typeOptions = [
@@ -27,57 +33,87 @@ const typeOptions = [
   ["server", "Servidor"],
   ["other", "Outro dispositivo"],
 ] as const;
-
 const typeLabels = Object.fromEntries(typeOptions);
+type FormState = {
+  name: string;
+  ipAddress: string;
+  port: string;
+  deviceType: string;
+  snmpVersion: "v1" | "v2c";
+  snmpCommunity: string;
+  manufacturer: string;
+  model: string;
+  location: string;
+  department: string;
+  monitoringIntervalSec: string;
+};
+const blankForm = (): FormState => ({
+  name: "",
+  ipAddress: "",
+  port: "161",
+  deviceType: "ups",
+  snmpVersion: "v2c",
+  snmpCommunity: "zabbix",
+  manufacturer: "",
+  model: "",
+  location: "",
+  department: "",
+  monitoringIntervalSec: "300",
+});
 
 export default function Devices() {
-  const { user } = useAuth();
-  const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
-  const [search, setSearch] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const devicesQuery = trpc.devices.list.useQuery(undefined, {
-    enabled: authDisabled || Boolean(user),
-    refetchInterval: 30_000,
+  const query = trpc.devices.list.useQuery(undefined, {
+    refetchInterval: 15000,
   });
   const utils = trpc.useUtils();
-  const devices = devicesQuery.data ?? [];
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return devices;
-    return devices.filter(device =>
-      `${device.name} ${device.ipAddress} ${device.manufacturer || ""} ${device.model || ""}`
-        .toLowerCase()
-        .includes(term)
-    );
-  }, [devices, search]);
-
+  const [dialog, setDialog] = useState<{ id?: number; form: FormState } | null>(
+    null
+  );
+  const devices = query.data ?? [];
+  const openEdit = (device: (typeof devices)[number]) =>
+    setDialog({
+      id: device.id,
+      form: {
+        name: device.name,
+        ipAddress: device.ipAddress,
+        port: String(device.port),
+        deviceType: device.deviceType,
+        snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+        snmpCommunity: "",
+        manufacturer: device.manufacturer ?? "",
+        model: device.model ?? "",
+        location: device.location ?? "",
+        department: device.department ?? "",
+        monitoringIntervalSec: String(device.monitoringIntervalSec),
+      },
+    });
   return (
     <DashboardLayout>
       <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
         <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />{" "}
               Inventário operacional
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
               Dispositivos
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
-              Cadastre equipamentos autorizados e prepare a infraestrutura para
-              a coleta SNMP.
+              Teste o SNMP antes de salvar e edite o equipamento quando a
+              configuração mudar.
             </p>
           </div>
           <Button
-            onClick={() => setDialogOpen(true)}
-            className="h-11 rounded-xl bg-[#0e5a63] px-5 text-white shadow-sm hover:bg-[#0a4750]"
+            onClick={() => setDialog({ form: blankForm() })}
+            className="h-11 rounded-xl bg-[#0e5a63] px-5 text-white hover:bg-[#0a4750]"
           >
             <Plus className="mr-2 h-4 w-4" />
             Novo dispositivo
           </Button>
         </header>
         <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-          <CardHeader className="flex-row items-center justify-between gap-4 border-b border-[#edf0eb] px-6 py-5">
+          <CardHeader className="flex-row items-center justify-between border-b border-[#edf0eb] px-6 py-5">
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
                 Inventário persistido
@@ -89,69 +125,42 @@ export default function Devices() {
                 </span>
               </CardTitle>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="relative hidden sm:block">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9aa39f]" />
-                <Input
-                  value={search}
-                  onChange={event => setSearch(event.target.value)}
-                  placeholder="Buscar por nome ou IP"
-                  className="h-9 w-56 rounded-lg border-[#dce0d9] pl-9 text-sm"
-                />
-              </div>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => devicesQuery.refetch()}
-                className="h-9 w-9 rounded-lg border-[#dce0d9] text-[#6d7975]"
-                aria-label="Atualizar lista"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${devicesQuery.isFetching ? "animate-spin" : ""}`}
-                />
-              </Button>
-            </div>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => query.refetch()}
+              className="h-9 w-9 rounded-lg border-[#dce0d9] text-[#6d7975]"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`}
+              />
+            </Button>
           </CardHeader>
           <CardContent className="p-0">
-            {devicesQuery.isLoading ? (
+            {query.isLoading ? (
               <div className="px-6 py-14 text-center text-sm text-[#87918d]">
                 Carregando dispositivos…
               </div>
-            ) : filtered.length === 0 ? (
+            ) : devices.length === 0 ? (
               <div className="flex flex-col items-center px-6 py-16 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e7f1ef] text-[#0e5a63]">
-                  <ServerCog className="h-5 w-5" />
-                </div>
+                <ServerCog className="h-8 w-8 text-[#0e5a63]" />
                 <p className="mt-4 text-sm font-semibold text-[#203033]">
-                  {devices.length === 0
-                    ? "O inventário está vazio"
-                    : "Nenhum dispositivo encontrado"}
+                  O inventário está vazio
                 </p>
-                <p className="mt-2 max-w-sm text-sm leading-6 text-[#87918d]">
-                  {devices.length === 0
-                    ? "Adicione o primeiro equipamento autorizado. O status ficará como Sem coleta até o coletor SNMP ser ativado."
-                    : "Ajuste a busca para localizar outro equipamento."}
+                <p className="mt-2 text-sm text-[#87918d]">
+                  Adicione um equipamento e teste a resposta SNMP antes de
+                  salvar.
                 </p>
-                {devices.length === 0 && (
-                  <Button
-                    onClick={() => setDialogOpen(true)}
-                    variant="outline"
-                    className="mt-5 rounded-xl border-[#bcd2cf] text-[#0e5a63] hover:bg-[#eaf2f0]"
-                  >
-                    <Plus className="mr-2 h-4 w-4" />
-                    Cadastrar dispositivo
-                  </Button>
-                )}
               </div>
             ) : (
               <div className="divide-y divide-[#edf0eb]">
-                {filtered.map(device => (
+                {devices.map(device => (
                   <div
                     key={device.id}
-                    className="grid gap-4 px-6 py-5 md:grid-cols-[1.5fr_1fr_0.8fr_0.8fr] md:items-center"
+                    className="grid gap-4 px-6 py-5 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
                         <RadioTower className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
@@ -178,137 +187,144 @@ export default function Devices() {
                         {typeLabels[device.deviceType] || "Dispositivo"}
                       </p>
                     </div>
-                    <div className="md:justify-self-end">
-                      <StatusBadge status={device.status} />
-                    </div>
+                    <StatusBadge status={device.status} />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openEdit(device)}
+                      className="rounded-lg border-[#dce0d9]"
+                    >
+                      <Pencil className="mr-2 h-3.5 w-3.5" />
+                      Editar
+                    </Button>
                   </div>
                 ))}
               </div>
             )}
           </CardContent>
         </Card>
-        <div className="mt-5 flex items-center gap-2 text-xs text-[#87918d]">
-          <RadioTower className="h-3.5 w-3.5 text-[#0e5a63]" />
-          As credenciais SNMP não são solicitadas nem exibidas nesta etapa de
-          fundação.
-        </div>
+        <p className="mt-5 text-xs leading-5 text-[#87918d]">
+          A comunidade SNMP fica protegida no backend e nunca é exibida na
+          lista.
+        </p>
       </div>
-      <NewDeviceDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onCreated={() => {
-          void utils.devices.list.invalidate();
-          void utils.overview.summary.invalidate();
-        }}
-      />
+      {dialog && (
+        <DeviceDialog
+          state={dialog}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            void utils.devices.list.invalidate();
+            void utils.overview.summary.invalidate();
+          }}
+        />
+      )}
     </DashboardLayout>
   );
 }
 
-function NewDeviceDialog({
-  open,
-  onOpenChange,
-  onCreated,
+function DeviceDialog({
+  state,
+  onClose,
+  onSaved,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCreated: () => void;
+  state: { id?: number; form: FormState };
+  onClose: () => void;
+  onSaved: () => void;
 }) {
-  const [form, setForm] = useState({
-    name: "",
-    ipAddress: "",
-    port: "161",
-    deviceType: "printer",
-    snmpVersion: "v2c",
-    manufacturer: "",
-    model: "",
-    location: "",
-    department: "",
-    monitoringIntervalSec: "300",
+  const [form, setForm] = useState(state.form);
+  const [result, setResult] = useState<string | null>(null);
+  const update = (key: keyof FormState, value: string) =>
+    setForm(current => ({ ...current, [key]: value }));
+  const test = trpc.devices.test.useMutation({
+    onSuccess: data =>
+      setResult(`Resposta recebida${data.sysName ? ` · ${data.sysName}` : ""}`),
+    onError: error => setResult(`Falha: ${error.message}`),
   });
-  const createMutation = trpc.devices.create.useMutation({
-    onSuccess: () => {
-      toast.success("Dispositivo cadastrado");
-      onCreated();
-      onOpenChange(false);
-      setForm({
-        name: "",
-        ipAddress: "",
-        port: "161",
-        deviceType: "printer",
-        snmpVersion: "v2c",
-        manufacturer: "",
-        model: "",
-        location: "",
-        department: "",
-        monitoringIntervalSec: "300",
-      });
-    },
-    onError: error =>
-      toast.error(error.message || "Não foi possível cadastrar o dispositivo"),
+  const create = trpc.devices.create.useMutation({
+    onSuccess: onSaved,
+    onError: error => toast.error(error.message),
   });
-  const update = (field: string, value: string) =>
-    setForm(current => ({ ...current, [field]: value }));
+  const edit = trpc.devices.update.useMutation({
+    onSuccess: onSaved,
+    onError: error => toast.error(error.message),
+  });
+  const payload = {
+    name: form.name,
+    ipAddress: form.ipAddress,
+    port: Number(form.port),
+    deviceType: form.deviceType as
+      | "printer"
+      | "network"
+      | "router"
+      | "access_point"
+      | "ups"
+      | "server"
+      | "other",
+    snmpVersion: form.snmpVersion,
+    snmpCommunity: form.snmpCommunity,
+    manufacturer: form.manufacturer || undefined,
+    model: form.model || undefined,
+    location: form.location || undefined,
+    department: form.department || undefined,
+    monitoringIntervalSec: Number(form.monitoringIntervalSec),
+  };
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    createMutation.mutate({
-      name: form.name,
-      ipAddress: form.ipAddress,
-      port: Number(form.port),
-      deviceType: form.deviceType as
-        | "printer"
-        | "network"
-        | "router"
-        | "access_point"
-        | "ups"
-        | "server"
-        | "other",
-      snmpVersion: form.snmpVersion as "v1" | "v2c" | "v3",
-      manufacturer: form.manufacturer || undefined,
-      model: form.model || undefined,
-      location: form.location || undefined,
-      department: form.department || undefined,
-      monitoringIntervalSec: Number(form.monitoringIntervalSec),
-    });
+    if (state.id) edit.mutate({ id: state.id, ...payload });
+    else create.mutate(payload);
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-[#dce0d9] bg-[#fbfbf9] sm:max-w-2xl">
         <DialogHeader>
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#0e5a63]">
-            Cadastro manual
+            {state.id ? "Editar dispositivo" : "Cadastro com teste"}
           </p>
           <DialogTitle className="text-xl text-[#203033]">
-            Novo dispositivo
+            {state.id ? "Ajustar equipamento" : "Novo dispositivo"}
           </DialogTitle>
-          <DialogDescription className="text-[#6d7975]">
-            Registre o equipamento autorizado. A primeira coleta definirá o
-            status operacional.
+          <DialogDescription>
+            Teste a resposta SNMP antes de salvar. Para um equipamento Zabbix,
+            use a comunidade zabbix.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nome do dispositivo" required>
+            <Field label="Nome" required>
               <Input
                 value={form.name}
-                onChange={event => update("name", event.target.value)}
-                placeholder="Ex.: Impressora Financeiro"
+                onChange={e => update("name", e.target.value)}
                 required
               />
             </Field>
-            <Field label="Endereço IP" required>
+            <Field label="IP ou hostname" required>
               <Input
                 value={form.ipAddress}
-                onChange={event => update("ipAddress", event.target.value)}
-                placeholder="192.168.1.50"
+                onChange={e => update("ipAddress", e.target.value)}
+                placeholder="172.15.20.2"
                 required
               />
             </Field>
-            <Field label="Tipo" required>
+            <Field label="Porta UDP">
+              <Input
+                type="number"
+                min="1"
+                max="65535"
+                value={form.port}
+                onChange={e => update("port", e.target.value)}
+              />
+            </Field>
+            <Field label="Tipo">
               <select
                 value={form.deviceType}
-                onChange={event => update("deviceType", event.target.value)}
-                className="h-9 w-full rounded-md border border-[#dce0d9] bg-transparent px-3 text-sm text-[#203033] outline-none focus:border-[#0e5a63]"
+                onChange={e => update("deviceType", e.target.value)}
+                className="h-9 w-full rounded-md border border-[#dce0d9] bg-transparent px-3 text-sm"
               >
                 {typeOptions.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -317,24 +333,25 @@ function NewDeviceDialog({
                 ))}
               </select>
             </Field>
-            <Field label="Versão SNMP" required>
+            <Field label="Versão SNMP">
               <select
                 value={form.snmpVersion}
-                onChange={event => update("snmpVersion", event.target.value)}
-                className="h-9 w-full rounded-md border border-[#dce0d9] bg-transparent px-3 text-sm text-[#203033] outline-none focus:border-[#0e5a63]"
+                onChange={e =>
+                  update("snmpVersion", e.target.value as "v1" | "v2c")
+                }
+                className="h-9 w-full rounded-md border border-[#dce0d9] bg-transparent px-3 text-sm"
               >
-                <option value="v1">SNMP v1</option>
-                <option value="v2c">SNMP v2c</option>
-                <option value="v3">SNMP v3</option>
+                <option value="v1">SNMPv1</option>
+                <option value="v2c">SNMPv2c</option>
               </select>
             </Field>
-            <Field label="Porta de consulta">
+            <Field label="Comunidade SNMP" required>
               <Input
-                type="number"
-                min="1"
-                max="65535"
-                value={form.port}
-                onChange={event => update("port", event.target.value)}
+                type="password"
+                value={form.snmpCommunity}
+                onChange={e => update("snmpCommunity", e.target.value)}
+                placeholder="zabbix"
+                required
               />
             </Field>
             <Field label="Intervalo (segundos)">
@@ -343,62 +360,80 @@ function NewDeviceDialog({
                 min="30"
                 max="86400"
                 value={form.monitoringIntervalSec}
-                onChange={event =>
-                  update("monitoringIntervalSec", event.target.value)
-                }
+                onChange={e => update("monitoringIntervalSec", e.target.value)}
               />
             </Field>
           </div>
-          <div className="border-t border-[#edf0eb] pt-5">
-            <p className="mb-4 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
-              Identificação opcional
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Fabricante">
-                <Input
-                  value={form.manufacturer}
-                  onChange={event => update("manufacturer", event.target.value)}
-                  placeholder="Ex.: HP"
-                />
-              </Field>
-              <Field label="Modelo">
-                <Input
-                  value={form.model}
-                  onChange={event => update("model", event.target.value)}
-                  placeholder="Ex.: LaserJet Pro"
-                />
-              </Field>
-              <Field label="Localização">
-                <Input
-                  value={form.location}
-                  onChange={event => update("location", event.target.value)}
-                  placeholder="Ex.: 2º andar"
-                />
-              </Field>
-              <Field label="Setor">
-                <Input
-                  value={form.department}
-                  onChange={event => update("department", event.target.value)}
-                  placeholder="Ex.: Financeiro"
-                />
-              </Field>
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Fabricante">
+              <Input
+                value={form.manufacturer}
+                onChange={e => update("manufacturer", e.target.value)}
+              />
+            </Field>
+            <Field label="Modelo">
+              <Input
+                value={form.model}
+                onChange={e => update("model", e.target.value)}
+              />
+            </Field>
+            <Field label="Localização">
+              <Input
+                value={form.location}
+                onChange={e => update("location", e.target.value)}
+              />
+            </Field>
+            <Field label="Setor">
+              <Input
+                value={form.department}
+                onChange={e => update("department", e.target.value)}
+              />
+            </Field>
           </div>
+          {result && (
+            <div
+              className={`rounded-xl border px-4 py-3 text-sm ${result.startsWith("Falha") ? "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]" : "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]"}`}
+            >
+              {result}
+            </div>
+          )}
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
-              className="rounded-xl border-[#dce0d9]"
+              onClick={onClose}
+              className="rounded-xl"
             >
               Cancelar
             </Button>
             <Button
+              type="button"
+              variant="outline"
+              disabled={test.isPending}
+              onClick={() => {
+                setResult(null);
+                test.mutate({
+                  ipAddress: form.ipAddress,
+                  port: Number(form.port),
+                  snmpVersion: form.snmpVersion,
+                  snmpCommunity: form.snmpCommunity,
+                });
+              }}
+              className="rounded-xl border-[#bcd2cf] text-[#0e5a63]"
+            >
+              <TestTube2 className="mr-2 h-4 w-4" />
+              {test.isPending ? "Testando…" : "Testar conexão"}
+            </Button>
+            <Button
               type="submit"
-              disabled={createMutation.isPending}
+              disabled={create.isPending || edit.isPending}
               className="rounded-xl bg-[#0e5a63] text-white hover:bg-[#0a4750]"
             >
-              {createMutation.isPending ? "Salvando…" : "Salvar dispositivo"}
+              {create.isPending || edit.isPending
+                ? "Salvando…"
+                : state.id
+                  ? "Salvar alterações"
+                  : "Salvar dispositivo"}
             </Button>
           </DialogFooter>
         </form>
@@ -406,7 +441,6 @@ function NewDeviceDialog({
     </Dialog>
   );
 }
-
 function Field({
   label,
   required,
@@ -430,7 +464,7 @@ function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; className: string }> = {
     online: {
       label: "Online",
-      className: "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]",
+      className: "border-[#b8ddc1] bg-[#edf8ef} text-[#2d7a45]",
     },
     offline: {
       label: "Offline",

@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `snmpCommunity` varchar(160) DEFAULT 'public' NOT NULL;

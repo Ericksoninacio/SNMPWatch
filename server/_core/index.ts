@@ -8,6 +8,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { getDb } from "../db";
+import { startPollingWorker } from "../polling";
 import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
@@ -60,9 +61,10 @@ async function startServer() {
     console.error("Server failed:", error.message);
     process.exit(1);
   });
-  server.listen(port, "0.0.0.0", () =>
-    console.log(`Server listening on port ${port}`)
-  );
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`Server listening on port ${port}`);
+    startPollingWorker();
+  });
 }
 
 startServer().catch(error => {

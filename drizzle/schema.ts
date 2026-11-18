@@ -43,6 +43,9 @@ export const devices = mysqlTable("devices", {
   snmpVersion: mysqlEnum("snmpVersion", ["v1", "v2c", "v3"])
     .default("v2c")
     .notNull(),
+  snmpCommunity: varchar("snmpCommunity", { length: 160 })
+    .default("public")
+    .notNull(),
   monitoringIntervalSec: int("monitoringIntervalSec").default(300).notNull(),
   status: mysqlEnum("status", ["unknown", "online", "offline"])
     .default("unknown")

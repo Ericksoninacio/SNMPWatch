@@ -86,6 +86,34 @@ export async function getUserByOpenId(openId: string) {
 export async function listDevices() {
   const db = await getDb();
   if (!db) return null;
+  return db
+    .select({
+      id: devices.id,
+      name: devices.name,
+      ipAddress: devices.ipAddress,
+      port: devices.port,
+      deviceType: devices.deviceType,
+      manufacturer: devices.manufacturer,
+      model: devices.model,
+      location: devices.location,
+      department: devices.department,
+      groupName: devices.groupName,
+      snmpVersion: devices.snmpVersion,
+      monitoringIntervalSec: devices.monitoringIntervalSec,
+      status: devices.status,
+      lastSeenAt: devices.lastSeenAt,
+      lastCheckedAt: devices.lastCheckedAt,
+      lastError: devices.lastError,
+      createdAt: devices.createdAt,
+      updatedAt: devices.updatedAt,
+    })
+    .from(devices)
+    .orderBy(desc(devices.updatedAt));
+}
+
+export async function listDevicesForPolling() {
+  const db = await getDb();
+  if (!db) return [];
   return db.select().from(devices).orderBy(desc(devices.updatedAt));
 }
 
@@ -126,6 +154,43 @@ export async function createDevice(input: InsertDevice) {
   const result = await db.insert(devices).values(input);
   const insertedId = Number(result[0].insertId);
   return getDeviceById(insertedId);
+}
+
+export async function updateDevice(id: number, input: Partial<InsertDevice>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(devices).set(input).where(eq(devices.id, id));
+  return { id };
+}
+
+export async function getDeviceForPolling(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(devices)
+    .where(eq(devices.id, id))
+    .limit(1);
+  return rows[0];
+}
+
+export async function recordDeviceCheck(
+  id: number,
+  result: { online: boolean; error?: string | null }
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(devices)
+    .set({
+      status: result.online ? "online" : "offline",
+      lastCheckedAt: new Date(),
+      lastSeenAt: result.online ? new Date() : undefined,
+      lastError: result.online
+        ? null
+        : result.error || "Falha na consulta SNMP",
+    })
+    .where(eq(devices.id, id));
 }
 
 export async function getOverview() {
