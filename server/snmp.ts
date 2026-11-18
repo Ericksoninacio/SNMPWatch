@@ -240,8 +240,16 @@ export async function collectPrinterMetrics(input: {
   snmpVersion: "v1" | "v2c";
   community: string;
 }) {
-  const indexes = Array.from({ length: 5 }, (_, index) => index + 1);
-  const [general, supplies, colors, trays] = await Promise.all([
+  const [
+    general,
+    supplyNames,
+    supplyUnits,
+    supplyMaxes,
+    supplyLevels,
+    colors,
+    traysMedia,
+    traysNames,
+  ] = await Promise.all([
     readOidsSafely(
       input.ipAddress,
       input.community,
@@ -250,37 +258,54 @@ export async function collectPrinterMetrics(input: {
       [PRINTER_OIDS.model, PRINTER_OIDS.serial],
       "identificação"
     ),
-    readOidsSafely(
+    readSubtreeSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
-      indexes.flatMap(index => [
-        `${PRINTER_OIDS.supplyName}.${index}`,
-        `${PRINTER_OIDS.supplyUnit}.${index}`,
-        `${PRINTER_OIDS.supplyMax}.${index}`,
-        `${PRINTER_OIDS.supplyLevel}.${index}`,
-      ]),
-      "suprimentos"
+      PRINTER_OIDS.supplyName
     ),
-    readOidsSafely(
+    readSubtreeSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
-      indexes.map(index => `${PRINTER_OIDS.colorName}.${index}`),
-      "cores"
+      PRINTER_OIDS.supplyUnit
     ),
-    readOidsSafely(
+    readSubtreeSafely(
       input.ipAddress,
       input.community,
       input.snmpVersion,
       input.port,
-      indexes.flatMap(index => [
-        `${PRINTER_OIDS.trayMedia}.${index}`,
-        `${PRINTER_OIDS.trayName}.${index}`,
-      ]),
-      "bandejas"
+      PRINTER_OIDS.supplyMax
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyLevel
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.colorName
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayMedia
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayName
     ),
   ]);
   const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
@@ -288,6 +313,13 @@ export async function collectPrinterMetrics(input: {
   const supplyRows = new Map<number, Record<string, unknown>>();
   const colorMap = new Map<number, string>();
   const trayRows = new Map<number, Record<string, unknown>>();
+  const supplies = [
+    ...supplyNames,
+    ...supplyUnits,
+    ...supplyMaxes,
+    ...supplyLevels,
+  ];
+  const trays = [...traysMedia, ...traysNames];
 
   for (const row of colors) {
     if (row.oid.startsWith(PRINTER_OIDS.colorName + ".")) {
@@ -334,11 +366,19 @@ export async function collectPrinterMetrics(input: {
     const name = textValue(entry.name) || `Suprimento ${index}`;
     const level = numericValue(entry.level);
     const max = numericValue(entry.max);
-    const unit = numericValue(entry.unit) === 19 && max ? "%" : null;
+    const validPercentage =
+      numericValue(entry.level) !== null &&
+      numericValue(entry.level)! >= 0 &&
+      max !== null &&
+      max > 0;
+    const unit =
+      numericValue(entry.unit) === 19 && validPercentage ? "%" : null;
     metrics.push(
       metric("supplies", `supply_${index}`, name, {
-        valueNumeric: level,
-        valueText: colorMap.get(index) ?? null,
+        valueNumeric: validPercentage ? level : null,
+        valueText: validPercentage
+          ? (colorMap.get(index) ?? null)
+          : "Nível não informado pelo equipamento",
         unit,
       })
     );
