@@ -480,23 +480,49 @@ function MetricTile({
   };
   percent?: boolean;
 }) {
+  const label = translatePrinterText(metric.label);
   const value =
     metric.valueNumeric !== null
       ? `${metric.valueNumeric}${metric.unit ?? (percent ? "%" : "")}`
-      : metric.valueText || "Não informado";
+      : translatePrinterText(metric.valueText || "Não informado");
   const low =
     percent && metric.valueNumeric !== null && metric.valueNumeric <= 20;
   return (
     <div
       className={`rounded-lg border px-2.5 py-1.5 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-[#edf0eb] bg-white"}`}
     >
-      <p className="truncate text-[11px] text-[#87918d]">{metric.label}</p>
+      <p className="truncate text-[11px] text-[#87918d]">{label}</p>
       <p
         className={`mt-0.5 text-[13px] font-semibold ${low ? "text-[#a46b00]" : "text-[#203033]"}`}
       >
         {value}
       </p>
     </div>
+  );
+}
+
+function translatePrinterText(value: string) {
+  const translations: Array<[string, string]> = [
+    ["Maintenance Kit", "Kit de manutenção"],
+    ["PaperFeeding", "Alimentação de papel"],
+    ["Transfer Roller", "Rolo de transferência"],
+    ["Fuser Unit", "Unidade do fusor"],
+    ["ADF", "Alimentador automático"],
+    ["Roller Unit", "Unidade do rolo"],
+    ["Tray", "Bandeja"],
+    ["Supply", "Suprimento"],
+    ["Black", "Preto"],
+    ["Cyan", "Ciano"],
+    ["Magenta", "Magenta"],
+    ["Yellow", "Amarelo"],
+    ["Unit", "Unidade"],
+    ["Media", "Mídia"],
+    ["Paper", "Papel"],
+  ];
+  return translations.reduce(
+    (translated, [english, portuguese]) =>
+      translated.replace(new RegExp(english, "gi"), portuguese),
+    value
   );
 }
 
