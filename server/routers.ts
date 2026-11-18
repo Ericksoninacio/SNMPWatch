@@ -7,6 +7,7 @@ import {
   createDevice,
   createNetworkRange,
   getOverview,
+  listDeviceMetrics,
   listDevices,
   listNetworkRanges,
   updateDevice,
@@ -60,6 +61,9 @@ export const appRouter = router({
       const result = await listDevices();
       return result ?? [];
     }),
+    metrics: localProcedure
+      .input(z.object({ deviceId: z.number().int().positive() }))
+      .query(({ input }) => listDeviceMetrics(input.deviceId)),
     create: localProcedure
       .input(
         z.object({

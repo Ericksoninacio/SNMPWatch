@@ -1,5 +1,5 @@
 import * as snmp from "net-snmp";
-import type { Device } from "../drizzle/schema";
+import type { Device, InsertDeviceMetric } from "../drizzle/schema";
 
 const SYS_OIDS = {
   sysDescr: "1.3.6.1.2.1.1.1.0",
@@ -8,26 +8,50 @@ const SYS_OIDS = {
   sysContact: "1.3.6.1.2.1.1.4.0",
 };
 
+const PRINTER_OIDS = {
+  model: "1.3.6.1.2.1.43.5.1.1.16.1",
+  serial: "1.3.6.1.2.1.43.5.1.1.17.1",
+  supplyName: "1.3.6.1.2.1.43.11.1.1.6.1",
+  supplyUnit: "1.3.6.1.2.1.43.11.1.1.7.1",
+  supplyMax: "1.3.6.1.2.1.43.11.1.1.8.1",
+  supplyLevel: "1.3.6.1.2.1.43.11.1.1.9.1",
+  colorName: "1.3.6.1.2.1.43.12.1.1.4.1",
+  trayMedia: "1.3.6.1.2.1.43.8.2.1.12.1",
+  trayName: "1.3.6.1.2.1.43.8.2.1.13.1",
+};
+
+type RawVarbind = { oid: string; value: unknown };
+
 export type SnmpResult = {
   sysName: string | null;
   sysDescr: string | null;
   sysLocation: string | null;
   sysContact: string | null;
+  printerMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
 };
+
+function makeSession(
+  target: string,
+  community: string,
+  version: "v1" | "v2c",
+  port: number
+) {
+  return snmp.createSession(target, community, {
+    port,
+    version: version === "v1" ? snmp.Version1 : snmp.Version2c,
+    timeout: 3000,
+    retries: 0,
+  });
+}
 
 function readSession(
   target: string,
   community: string,
   version: "v1" | "v2c",
   port: number
-): Promise<SnmpResult> {
+): Promise<Omit<SnmpResult, "printerMetrics">> {
   return new Promise((resolve, reject) => {
-    const session = snmp.createSession(target, community, {
-      port,
-      version: version === "v1" ? snmp.Version1 : snmp.Version2c,
-      timeout: 3000,
-      retries: 0,
-    });
+    const session = makeSession(target, community, version, port);
     session.get(Object.values(SYS_OIDS), (error, varbinds) => {
       session.close();
       if (error) return reject(error);
@@ -48,6 +72,200 @@ function readSession(
   });
 }
 
+function readSubtree(
+  target: string,
+  community: string,
+  version: "v1" | "v2c",
+  port: number,
+  oid: string
+): Promise<RawVarbind[]> {
+  return new Promise((resolve, reject) => {
+    const session = makeSession(
+      target,
+      community,
+      version,
+      port
+    ) as unknown as {
+      subtree: (
+        oid: string,
+        maxRepetitions: number,
+        feed: (varbinds: RawVarbind[]) => void,
+        done: (error: Error | null) => void
+      ) => void;
+      close: () => void;
+    };
+    const rows: RawVarbind[] = [];
+    session.subtree(
+      oid,
+      20,
+      varbinds =>
+        rows.push(
+          ...varbinds.map(varbind => ({
+            oid: varbind.oid,
+            value: varbind.value,
+          }))
+        ),
+      error => {
+        session.close();
+        if (error) reject(error);
+        else resolve(rows);
+      }
+    );
+  });
+}
+
+function indexFromOid(oid: string) {
+  const last = oid.split(".").at(-1);
+  return last ? Number(last) : NaN;
+}
+
+function valueMap(rows: RawVarbind[]) {
+  return new Map(rows.map(row => [row.oid, row.value]));
+}
+
+function textValue(value: unknown) {
+  return value === undefined || value === null ? "" : String(value);
+}
+
+function numericValue(value: unknown) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function metric(
+  category: string,
+  metricKey: string,
+  label: string,
+  values: Pick<InsertDeviceMetric, "valueNumeric" | "valueText" | "unit">
+): Omit<InsertDeviceMetric, "deviceId"> {
+  return {
+    category,
+    metricKey,
+    label,
+    valueNumeric: values.valueNumeric ?? null,
+    valueText: values.valueText ?? null,
+    unit: values.unit ?? null,
+    observedAt: new Date(),
+  };
+}
+
+export async function collectPrinterMetrics(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+}) {
+  const [general, supplies, colors, trays] = await Promise.all([
+    readSubtree(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      "1.3.6.1.2.1.43.5"
+    ),
+    readSubtree(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      "1.3.6.1.2.1.43.11"
+    ),
+    readSubtree(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      "1.3.6.1.2.1.43.12"
+    ),
+    readSubtree(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      "1.3.6.1.2.1.43.8"
+    ),
+  ]);
+  const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  const generalMap = valueMap(general);
+  const supplyRows = new Map<number, Record<string, unknown>>();
+  const colorMap = new Map<number, string>();
+  const trayRows = new Map<number, Record<string, unknown>>();
+
+  for (const row of colors) {
+    if (row.oid.startsWith(PRINTER_OIDS.colorName + ".")) {
+      colorMap.set(indexFromOid(row.oid), textValue(row.value));
+    }
+  }
+  for (const row of supplies) {
+    const index = indexFromOid(row.oid);
+    const entry = supplyRows.get(index) ?? {};
+    if (row.oid.startsWith(PRINTER_OIDS.supplyName + "."))
+      entry.name = row.value;
+    if (row.oid.startsWith(PRINTER_OIDS.supplyUnit + "."))
+      entry.unit = row.value;
+    if (row.oid.startsWith(PRINTER_OIDS.supplyMax + ".")) entry.max = row.value;
+    if (row.oid.startsWith(PRINTER_OIDS.supplyLevel + "."))
+      entry.level = row.value;
+    supplyRows.set(index, entry);
+  }
+  for (const row of trays) {
+    const index = indexFromOid(row.oid);
+    const entry = trayRows.get(index) ?? {};
+    if (row.oid.startsWith(PRINTER_OIDS.trayMedia + "."))
+      entry.media = row.value;
+    if (row.oid.startsWith(PRINTER_OIDS.trayName + ".")) entry.name = row.value;
+    trayRows.set(index, entry);
+  }
+
+  const model = textValue(generalMap.get(PRINTER_OIDS.model));
+  const serial = textValue(generalMap.get(PRINTER_OIDS.serial));
+  if (model)
+    metrics.push(
+      metric("identification", "printer_model", "Modelo", { valueText: model })
+    );
+  if (serial)
+    metrics.push(
+      metric("identification", "printer_serial", "Número de série", {
+        valueText: serial,
+      })
+    );
+
+  for (const [index, entry] of supplyRows) {
+    const name = textValue(entry.name) || `Suprimento ${index}`;
+    const level = numericValue(entry.level);
+    const max = numericValue(entry.max);
+    const unit = numericValue(entry.unit) === 19 && max ? "%" : null;
+    metrics.push(
+      metric("supplies", `supply_${index}`, name, {
+        valueNumeric: level,
+        valueText: colorMap.get(index) ?? null,
+        unit,
+      })
+    );
+  }
+  for (const [index, entry] of trayRows) {
+    const tray = textValue(entry.name) || `Bandeja ${index}`;
+    const media = textValue(entry.media);
+    if (media)
+      metrics.push(
+        metric("trays", `tray_${index}_media`, `${tray} · mídia`, {
+          valueText: media,
+        })
+      );
+  }
+  metrics.push(
+    metric("status", "printer_status", "Estado operacional", {
+      valueText: "Não informado pelo equipamento",
+    })
+  );
+  metrics.push(
+    metric("status", "paper_status", "Papel", {
+      valueText: "Quantidade não informada pelo equipamento",
+    })
+  );
+  return metrics;
+}
+
 export async function testSnmpConnection(input: {
   ipAddress: string;
   port: number;
@@ -64,12 +282,33 @@ export async function testSnmpConnection(input: {
 }
 
 export async function pollDevice(
-  device: Pick<Device, "ipAddress" | "port" | "snmpVersion" | "snmpCommunity">
+  device: Pick<
+    Device,
+    "ipAddress" | "port" | "snmpVersion" | "snmpCommunity" | "deviceType"
+  >
 ) {
-  return testSnmpConnection({
+  const result = await testSnmpConnection({
     ipAddress: device.ipAddress,
     port: device.port,
     snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
     community: device.snmpCommunity,
   });
+  if (device.deviceType !== "printer") return result;
+  try {
+    return {
+      ...result,
+      printerMetrics: await collectPrinterMetrics({
+        ipAddress: device.ipAddress,
+        port: device.port,
+        snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+        community: device.snmpCommunity,
+      }),
+    };
+  } catch (error) {
+    console.warn(
+      `[SNMP] Printer-MIB indisponível em ${device.ipAddress}:`,
+      error
+    );
+    return { ...result, printerMetrics: [] };
+  }
 }

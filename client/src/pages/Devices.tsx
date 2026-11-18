@@ -14,6 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import {
+  ChevronDown,
+  ChevronUp,
+  Droplets,
   Pencil,
   Plus,
   RadioTower,
@@ -69,6 +72,7 @@ export default function Devices() {
   const [dialog, setDialog] = useState<{ id?: number; form: FormState } | null>(
     null
   );
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const devices = query.data ?? [];
   const openEdit = (device: (typeof devices)[number]) =>
     setDialog({
@@ -155,49 +159,17 @@ export default function Devices() {
             ) : (
               <div className="divide-y divide-[#edf0eb]">
                 {devices.map(device => (
-                  <div
+                  <DeviceRow
                     key={device.id}
-                    className="grid gap-4 px-6 py-5 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
-                        <RadioTower className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[#203033]">
-                          {device.name}
-                        </p>
-                        <p className="mt-1 truncate text-xs text-[#87918d]">
-                          {device.manufacturer || "Fabricante não informado"}
-                          {device.model ? ` · ${device.model}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <div>
-                      <p className="font-mono text-xs text-[#203033]">
-                        {device.ipAddress}:{device.port}
-                      </p>
-                      <p className="mt-1 text-xs text-[#87918d]">
-                        SNMP {device.snmpVersion}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-[#87918d]">Tipo</p>
-                      <p className="mt-1 text-sm text-[#203033]">
-                        {typeLabels[device.deviceType] || "Dispositivo"}
-                      </p>
-                    </div>
-                    <StatusBadge status={device.status} />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEdit(device)}
-                      className="rounded-lg border-[#dce0d9]"
-                    >
-                      <Pencil className="mr-2 h-3.5 w-3.5" />
-                      Editar
-                    </Button>
-                  </div>
+                    device={device}
+                    expanded={expandedId === device.id}
+                    onToggle={() =>
+                      setExpandedId(current =>
+                        current === device.id ? null : device.id
+                      )
+                    }
+                    onEdit={() => openEdit(device)}
+                  />
                 ))}
               </div>
             )}
@@ -220,6 +192,192 @@ export default function Devices() {
         />
       )}
     </DashboardLayout>
+  );
+}
+
+function DeviceRow({
+  device,
+  expanded,
+  onToggle,
+  onEdit,
+}: {
+  device: {
+    id: number;
+    name: string;
+    ipAddress: string;
+    port: number;
+    deviceType: string;
+    manufacturer: string | null;
+    model: string | null;
+    snmpVersion: string;
+    status: string;
+  };
+  expanded: boolean;
+  onToggle: () => void;
+  onEdit: () => void;
+}) {
+  const metricsQuery = trpc.devices.metrics.useQuery(
+    { deviceId: device.id },
+    { enabled: expanded && device.deviceType === "printer" }
+  );
+  const metrics = metricsQuery.data ?? [];
+  const supplies = metrics.filter(item => item.category === "supplies");
+  const identification = metrics.filter(
+    item => item.category === "identification"
+  );
+  const status = metrics.filter(item => item.category === "status");
+  const trays = metrics.filter(item => item.category === "trays");
+
+  return (
+    <div className="px-6 py-5">
+      <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+            <RadioTower className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-[#203033]">
+              {device.name}
+            </p>
+            <p className="mt-1 truncate text-xs text-[#87918d]">
+              {device.manufacturer || "Fabricante não informado"}
+              {device.model ? ` · ${device.model}` : ""}
+            </p>
+          </div>
+        </div>
+        <div>
+          <p className="font-mono text-xs text-[#203033]">
+            {device.ipAddress}:{device.port}
+          </p>
+          <p className="mt-1 text-xs text-[#87918d]">
+            SNMP {device.snmpVersion}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-[#87918d]">Tipo</p>
+          <p className="mt-1 text-sm text-[#203033]">
+            {typeLabels[device.deviceType] || "Dispositivo"}
+          </p>
+        </div>
+        <StatusBadge status={device.status} />
+        <div className="flex gap-2">
+          {device.deviceType === "printer" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onToggle}
+              className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+            >
+              <Droplets className="mr-2 h-3.5 w-3.5" />
+              {expanded ? "Ocultar" : "Métricas"}
+              {expanded ? (
+                <ChevronUp className="ml-2 h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="ml-2 h-3.5 w-3.5" />
+              )}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onEdit}
+            className="rounded-lg border-[#dce0d9]"
+          >
+            <Pencil className="mr-2 h-3.5 w-3.5" />
+            Editar
+          </Button>
+        </div>
+      </div>
+      {expanded && (
+        <div className="mt-5 rounded-xl border border-[#dce0d9] bg-[#fbfbf9] p-4">
+          {metricsQuery.isLoading ? (
+            <p className="text-sm text-[#87918d]">
+              Carregando métricas da impressora…
+            </p>
+          ) : metrics.length === 0 ? (
+            <p className="text-sm text-[#87918d]">
+              Nenhuma coleta Printer-MIB registrada ainda. Aguarde o próximo
+              ciclo de polling.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              <MetricGroup title="Suprimentos">
+                {supplies.map(item => (
+                  <MetricTile key={item.metricKey} metric={item} percent />
+                ))}
+              </MetricGroup>
+              <MetricGroup title="Identificação">
+                {identification.map(item => (
+                  <MetricTile key={item.metricKey} metric={item} />
+                ))}
+              </MetricGroup>
+              <MetricGroup title="Estado e papel">
+                {status.map(item => (
+                  <MetricTile key={item.metricKey} metric={item} />
+                ))}
+              </MetricGroup>
+              {trays.length > 0 && (
+                <MetricGroup title="Bandejas">
+                  {trays.map(item => (
+                    <MetricTile key={item.metricKey} metric={item} />
+                  ))}
+                </MetricGroup>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MetricGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#87918d]">
+        {title}
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
+    </div>
+  );
+}
+
+function MetricTile({
+  metric,
+  percent = false,
+}: {
+  metric: {
+    metricKey: string;
+    label: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  };
+  percent?: boolean;
+}) {
+  const value =
+    metric.valueNumeric !== null
+      ? `${metric.valueNumeric}${metric.unit ?? (percent ? "%" : "")}`
+      : metric.valueText || "Não informado";
+  const low =
+    percent && metric.valueNumeric !== null && metric.valueNumeric <= 20;
+  return (
+    <div
+      className={`rounded-lg border px-3 py-2 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-[#edf0eb] bg-white"}`}
+    >
+      <p className="truncate text-xs text-[#87918d]">{metric.label}</p>
+      <p
+        className={`mt-1 text-sm font-semibold ${low ? "text-[#a46b00]" : "text-[#203033]"}`}
+      >
+        {value}
+      </p>
+    </div>
   );
 }
 

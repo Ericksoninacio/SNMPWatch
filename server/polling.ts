@@ -1,4 +1,8 @@
-import { listDevicesForPolling, recordDeviceCheck } from "./db";
+import {
+  listDevicesForPolling,
+  recordDeviceCheck,
+  replaceDeviceMetrics,
+} from "./db";
 import { pollDevice } from "./snmp";
 
 const running = new Set<number>();
@@ -16,7 +20,13 @@ async function checkDevice(
   }
   running.add(device.id);
   try {
-    await pollDevice(device);
+    const result = await pollDevice(device);
+    if (device.deviceType === "printer") {
+      await replaceDeviceMetrics(
+        device.id,
+        "printerMetrics" in result ? result.printerMetrics : []
+      );
+    }
     await recordDeviceCheck(device.id, { online: true });
   } catch (error) {
     const message =

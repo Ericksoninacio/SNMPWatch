@@ -3,7 +3,9 @@ import { drizzle } from "drizzle-orm/mysql2";
 import {
   alerts,
   devices,
+  deviceMetrics,
   InsertDevice,
+  InsertDeviceMetric,
   InsertNetworkRange,
   InsertUser,
   networkRanges,
@@ -172,6 +174,30 @@ export async function getDeviceForPolling(id: number) {
     .where(eq(devices.id, id))
     .limit(1);
   return rows[0];
+}
+
+export async function listDeviceMetrics(deviceId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(deviceMetrics)
+    .where(eq(deviceMetrics.deviceId, deviceId))
+    .orderBy(deviceMetrics.category, deviceMetrics.id);
+}
+
+export async function replaceDeviceMetrics(
+  deviceId: number,
+  metrics: Omit<InsertDeviceMetric, "deviceId">[]
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, deviceId));
+  if (metrics.length > 0) {
+    await db
+      .insert(deviceMetrics)
+      .values(metrics.map(metric => ({ ...metric, deviceId })));
+  }
 }
 
 export async function recordDeviceCheck(

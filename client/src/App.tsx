@@ -19,7 +19,7 @@ function Router() {
         <ModulePage
           eyebrow="Módulo de impressão"
           title="Impressoras"
-          description="Suprimentos, contadores e estados operacionais serão conectados às leituras da Printer-MIB na próxima etapa."
+          description="As métricas Printer-MIB aparecem nos detalhes de cada impressora cadastrada: suprimentos, identificação e bandejas disponíveis."
         />
       </Route>
       <Route path="/rede">

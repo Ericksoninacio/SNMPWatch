@@ -2,6 +2,7 @@ import {
   int,
   mysqlEnum,
   mysqlTable,
+  uniqueIndex,
   text,
   timestamp,
   varchar,
@@ -57,6 +58,27 @@ export const devices = mysqlTable("devices", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+export const deviceMetrics = mysqlTable(
+  "deviceMetrics",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    deviceId: int("deviceId").notNull(),
+    category: varchar("category", { length: 40 }).notNull(),
+    metricKey: varchar("metricKey", { length: 120 }).notNull(),
+    label: varchar("label", { length: 160 }).notNull(),
+    valueNumeric: int("valueNumeric"),
+    valueText: varchar("valueText", { length: 255 }),
+    unit: varchar("unit", { length: 32 }),
+    observedAt: timestamp("observedAt").defaultNow().notNull(),
+  },
+  table => ({
+    deviceMetricKey: uniqueIndex("deviceMetrics_device_metric_key").on(
+      table.deviceId,
+      table.metricKey
+    ),
+  })
+);
+
 export const alerts = mysqlTable("alerts", {
   id: int("id").autoincrement().primaryKey(),
   deviceId: int("deviceId").notNull(),
@@ -90,6 +112,8 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Device = typeof devices.$inferSelect;
 export type InsertDevice = typeof devices.$inferInsert;
+export type DeviceMetric = typeof deviceMetrics.$inferSelect;
+export type InsertDeviceMetric = typeof deviceMetrics.$inferInsert;
 export type Alert = typeof alerts.$inferSelect;
 export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;
