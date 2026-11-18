@@ -289,7 +289,7 @@ function DeviceRow({
         </div>
       </div>
       {expanded && (
-        <div className="mt-5 rounded-xl border border-[#dce0d9] bg-[#fbfbf9] p-4">
+        <div className="mt-3 rounded-xl border border-[#dce0d9] bg-[#fbfbf9] p-3">
           {metricsQuery.isLoading ? (
             <p className="text-sm text-[#87918d]">
               Carregando métricas da impressora…
@@ -300,24 +300,26 @@ function DeviceRow({
               ciclo de polling.
             </p>
           ) : (
-            <div className="space-y-4">
-              <MetricGroup title="Suprimentos">
+            <div className="space-y-3">
+              <MetricGroup title="Suprimentos" columns="five">
                 {supplies.map(item => (
                   <MetricTile key={item.metricKey} metric={item} percent />
                 ))}
               </MetricGroup>
-              <MetricGroup title="Identificação">
-                {identification.map(item => (
-                  <MetricTile key={item.metricKey} metric={item} />
-                ))}
-              </MetricGroup>
-              <MetricGroup title="Estado e papel">
-                {status.map(item => (
-                  <MetricTile key={item.metricKey} metric={item} />
-                ))}
-              </MetricGroup>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <MetricGroup title="Identificação" columns="two">
+                  {identification.map(item => (
+                    <MetricTile key={item.metricKey} metric={item} />
+                  ))}
+                </MetricGroup>
+                <MetricGroup title="Estado e papel" columns="two">
+                  {status.map(item => (
+                    <MetricTile key={item.metricKey} metric={item} />
+                  ))}
+                </MetricGroup>
+              </div>
               {trays.length > 0 && (
-                <MetricGroup title="Bandejas">
+                <MetricGroup title="Bandejas" columns="three">
                   {trays.map(item => (
                     <MetricTile key={item.metricKey} metric={item} />
                   ))}
@@ -333,17 +335,25 @@ function DeviceRow({
 
 function MetricGroup({
   title,
+  columns = "four",
   children,
 }: {
   title: string;
+  columns?: "two" | "three" | "four" | "five";
   children: React.ReactNode;
 }) {
+  const gridColumns = {
+    two: "sm:grid-cols-2",
+    three: "sm:grid-cols-2 lg:grid-cols-3",
+    four: "sm:grid-cols-2 lg:grid-cols-4",
+    five: "sm:grid-cols-2 lg:grid-cols-5",
+  }[columns];
   return (
     <div>
-      <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#87918d]">
+      <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#87918d]">
         {title}
       </p>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
+      <div className={`grid gap-1.5 ${gridColumns}`}>{children}</div>
     </div>
   );
 }
@@ -369,11 +379,11 @@ function MetricTile({
     percent && metric.valueNumeric !== null && metric.valueNumeric <= 20;
   return (
     <div
-      className={`rounded-lg border px-3 py-2 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-[#edf0eb] bg-white"}`}
+      className={`rounded-lg border px-2.5 py-1.5 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-[#edf0eb] bg-white"}`}
     >
-      <p className="truncate text-xs text-[#87918d]">{metric.label}</p>
+      <p className="truncate text-[11px] text-[#87918d]">{metric.label}</p>
       <p
-        className={`mt-1 text-sm font-semibold ${low ? "text-[#a46b00]" : "text-[#203033]"}`}
+        className={`mt-0.5 text-[13px] font-semibold ${low ? "text-[#a46b00]" : "text-[#203033]"}`}
       >
         {value}
       </p>
