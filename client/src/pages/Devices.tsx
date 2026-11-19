@@ -365,6 +365,15 @@ export default function Devices({
                 <span>Ações</span>
               </div>
             )}
+            {deviceTypeFilter === "network" && devices.length > 0 && (
+              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1fr_1.05fr_auto]">
+                <span>Equipamento / local</span>
+                <span>IP & protocolo</span>
+                <span>Sistema / uptime</span>
+                <span>Portas ativas</span>
+                <span>Ações</span>
+              </div>
+            )}
             {query.isLoading ? (
               <div className="px-6 py-14 text-center text-sm text-[#87918d]">
                 Carregando dispositivos…
@@ -471,9 +480,12 @@ function DeviceRow({
 }) {
   const isUps = device.deviceType === "ups";
   const isPrinter = device.deviceType === "printer";
+  const isNetworkDevice = ["network", "router", "access_point"].includes(
+    device.deviceType
+  );
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
-    { enabled: isUps || isPrinter || expanded }
+    { enabled: isUps || isPrinter || isNetworkDevice || expanded }
   );
   const metrics = metricsQuery.data ?? [];
   const supplies = metrics.filter(item => item.category === "supplies");
@@ -484,6 +496,8 @@ function DeviceRow({
   const trays = metrics.filter(item => item.category === "trays");
   const battery = metrics.filter(item => item.category === "battery");
   const energy = metrics.filter(item => item.category === "energy");
+  const system = metrics.filter(item => item.category === "system");
+  const interfaces = metrics.filter(item => item.category === "interfaces");
 
   return (
     <div className="px-6 py-5">
@@ -501,6 +515,17 @@ function DeviceRow({
         <PrinterSummaryRow
           device={device}
           supplies={supplies}
+          expanded={expanded}
+          onToggle={onToggle}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+        />
+      ) : isNetworkDevice ? (
+        <NetworkSummaryRow
+          device={device}
+          metrics={metrics}
           expanded={expanded}
           onToggle={onToggle}
           onEdit={onEdit}
@@ -582,7 +607,13 @@ function DeviceRow({
         <div className="mt-3 rounded-xl border border-[#dce0d9] bg-[#fbfbf9] p-3">
           {metricsQuery.isLoading ? (
             <p className="text-sm text-[#87918d]">
-              Carregando métricas do {isUps ? "nobreak" : "dispositivo"}…
+              Carregando métricas do{" "}
+              {isUps
+                ? "nobreak"
+                : isNetworkDevice
+                  ? "equipamento de rede"
+                  : "dispositivo"}
+              …
             </p>
           ) : metrics.length === 0 ? (
             <p className="text-sm text-[#87918d]">
@@ -624,6 +655,26 @@ function DeviceRow({
                     ))}
                   </MetricGroup>
                 </>
+              ) : isNetworkDevice ? (
+                <>
+                  <MetricGroup title="Sistema" columns="two">
+                    {system.map(item => (
+                      <MetricTile key={item.metricKey} metric={item} />
+                    ))}
+                  </MetricGroup>
+                  <MetricGroup title="Interfaces" columns="four">
+                    {interfaces.map(item => (
+                      <MetricTile key={item.metricKey} metric={item} />
+                    ))}
+                  </MetricGroup>
+                  <MetricGroup title="Erros e descartes" columns="four">
+                    {metrics
+                      .filter(item => item.category === "traffic")
+                      .map(item => (
+                        <MetricTile key={item.metricKey} metric={item} />
+                      ))}
+                  </MetricGroup>
+                </>
               ) : (
                 <>
                   <MetricGroup title="Suprimentos" columns="five">
@@ -656,6 +707,141 @@ function DeviceRow({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function NetworkSummaryRow({
+  device,
+  metrics,
+  expanded,
+  onToggle,
+  onEdit,
+  onDelete,
+  onRefresh,
+  refreshing,
+}: {
+  device: {
+    name: string;
+    ipAddress: string;
+    port: number;
+    manufacturer: string | null;
+    model: string | null;
+    location: string | null;
+    department: string | null;
+    snmpVersion: string;
+    status: string;
+  };
+  metrics: Array<{
+    metricKey: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  }>;
+  expanded: boolean;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onRefresh: () => void;
+  refreshing: boolean;
+}) {
+  const byKey = new Map(metrics.map(metric => [metric.metricKey, metric]));
+  const uptime = byKey.get("network_uptime")?.valueText || "Sem leitura";
+  const total = byKey.get("network_interfaces_total")?.valueNumeric;
+  const active = byKey.get("network_interfaces_up")?.valueNumeric;
+  const location =
+    device.location || device.department || "Local não informado";
+  return (
+    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1fr_1.05fr_auto] md:items-center">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+          <RadioTower className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+            {device.name}
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-xs text-[#87918d]">
+            <MapPin className="h-3 w-3" /> {location}
+          </p>
+          <p className="mt-1 truncate text-xs text-[#87918d]">
+            {device.manufacturer || "Fabricante não informado"}
+            {device.model ? ` · ${device.model}` : ""}
+          </p>
+        </div>
+      </div>
+      <div>
+        <a
+          href={`http://${device.ipAddress}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-mono text-xs text-[#0e5a63] hover:underline"
+        >
+          {device.ipAddress}:{device.port}
+          <ExternalLink className="h-3 w-3" />
+        </a>
+        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
+      </div>
+      <div>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+          Sistema / uptime
+        </p>
+        <p className="text-sm font-semibold text-[#203033]">{uptime}</p>
+        <div className="mt-1">
+          <StatusBadge status={device.status} />
+        </div>
+      </div>
+      <div>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+          Portas ativas
+        </p>
+        <p className="text-sm font-semibold text-[#203033]">
+          {active === undefined ? "—" : `${active}/${total ?? "—"}`}{" "}
+          <span className="font-normal text-[#6d7975]">UP</span>
+        </p>
+      </div>
+      <div className="flex gap-2 md:justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onToggle}
+          className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+        >
+          <RadioTower className="mr-2 h-3.5 w-3.5" />
+          {expanded ? "Ocultar" : "Métricas"}
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          aria-label={`Forçar coleta de ${device.name}`}
+          title="Forçar coleta SNMP"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+          />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onEdit}
+          className="h-9 w-9 rounded-lg border-[#dce0d9]"
+          aria-label={`Editar ${device.name}`}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onDelete}
+          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+          aria-label={`Excluir ${device.name}`}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
     </div>
   );
 }

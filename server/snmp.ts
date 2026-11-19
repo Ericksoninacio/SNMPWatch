@@ -3,9 +3,21 @@ import type { Device, InsertDeviceMetric } from "../drizzle/schema";
 
 const SYS_OIDS = {
   sysDescr: "1.3.6.1.2.1.1.1.0",
+  sysObjectID: "1.3.6.1.2.1.1.2.0",
+  sysUpTime: "1.3.6.1.2.1.1.3.0",
   sysName: "1.3.6.1.2.1.1.5.0",
   sysLocation: "1.3.6.1.2.1.1.6.0",
   sysContact: "1.3.6.1.2.1.1.4.0",
+};
+
+const IF_OIDS = {
+  description: "1.3.6.1.2.1.2.2.1.2",
+  operStatus: "1.3.6.1.2.1.2.2.1.8",
+  highSpeed: "1.3.6.1.2.1.31.1.1.1.15",
+  inOctets: "1.3.6.1.2.1.31.1.1.1.6",
+  outOctets: "1.3.6.1.2.1.31.1.1.1.10",
+  inErrors: "1.3.6.1.2.1.2.2.1.14",
+  outDiscards: "1.3.6.1.2.1.2.2.1.19",
 };
 
 const PRINTER_OIDS = {
@@ -50,8 +62,11 @@ export type SnmpResult = {
   sysDescr: string | null;
   sysLocation: string | null;
   sysContact: string | null;
+  sysObjectID: string | null;
+  sysUpTime: string | null;
   printerMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   upsMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
+  networkMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
 };
 
 function makeSession(
@@ -99,6 +114,8 @@ function readSession(
       };
       resolve({
         sysDescr: value(SYS_OIDS.sysDescr),
+        sysObjectID: value(SYS_OIDS.sysObjectID),
+        sysUpTime: value(SYS_OIDS.sysUpTime),
         sysName: value(SYS_OIDS.sysName),
         sysLocation: value(SYS_OIDS.sysLocation),
         sysContact: value(SYS_OIDS.sysContact),
@@ -450,6 +467,149 @@ function scaledNumber(value: unknown, scale = 1) {
   return number === null ? null : number / scale;
 }
 
+export async function collectNetworkMetrics(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+  sysDescr: string | null;
+  sysObjectID: string | null;
+  sysUpTime: string | null;
+}) {
+  const [
+    descriptions,
+    statuses,
+    speeds,
+    inOctets,
+    outOctets,
+    inErrors,
+    outDiscards,
+  ] = await Promise.all(
+    Object.values(IF_OIDS).map((oid, index) =>
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        oid
+      ).then(rows => ({ index, rows }))
+    )
+  );
+  const rowsByIndex = new Map<number, Record<string, unknown>>();
+  const sources = [
+    descriptions,
+    statuses,
+    speeds,
+    inOctets,
+    outOctets,
+    inErrors,
+    outDiscards,
+  ];
+  const keys = [
+    "description",
+    "operStatus",
+    "highSpeed",
+    "inOctets",
+    "outOctets",
+    "inErrors",
+    "outDiscards",
+  ] as const;
+  sources.forEach(({ rows }, sourceIndex) => {
+    for (const row of rows) {
+      const index = indexFromOid(row.oid);
+      if (!Number.isInteger(index) || index <= 0) continue;
+      const entry = rowsByIndex.get(index) ?? {};
+      entry[keys[sourceIndex]] = row.value;
+      rowsByIndex.set(index, entry);
+    }
+  });
+  const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  const uptimeTicks = numericValue(input.sysUpTime);
+  const uptimeSeconds =
+    uptimeTicks === null ? null : Math.floor(uptimeTicks / 100);
+  const uptimeText =
+    uptimeSeconds === null
+      ? "Não informado pelo equipamento"
+      : `${Math.floor(uptimeSeconds / 86400)}d ${Math.floor((uptimeSeconds % 86400) / 3600)}h ${Math.floor((uptimeSeconds % 3600) / 60)}min`;
+  metrics.push(
+    metric("identification", "network_sys_descr", "Descrição do sistema", {
+      valueText: input.sysDescr || "Não informado pelo equipamento",
+    })
+  );
+  metrics.push(
+    metric("identification", "network_sys_object_id", "Object ID", {
+      valueText: input.sysObjectID || "Não informado pelo equipamento",
+    })
+  );
+  metrics.push(
+    metric("system", "network_uptime", "Tempo ligado", {
+      valueNumeric: uptimeSeconds,
+      valueText: uptimeText,
+      unit: uptimeSeconds === null ? null : " s",
+    })
+  );
+  const total = rowsByIndex.size;
+  const up = [...rowsByIndex.values()].filter(
+    row => numericValue(row.operStatus) === 1
+  ).length;
+  metrics.push(
+    metric("interfaces", "network_interfaces_total", "Interfaces detectadas", {
+      valueNumeric: total,
+      unit: " portas",
+    })
+  );
+  metrics.push(
+    metric("interfaces", "network_interfaces_up", "Portas ativas", {
+      valueNumeric: up,
+      valueText: `${up}/${total} ativas`,
+      unit: " portas",
+    })
+  );
+  for (const [index, row] of rowsByIndex) {
+    const name = textValue(row.description) || `Interface ${index}`;
+    const operStatus = numericValue(row.operStatus);
+    const speed = numericValue(row.highSpeed);
+    metrics.push(
+      metric("interfaces", `port_${index}_status`, `${name} · estado`, {
+        valueText:
+          operStatus === 1
+            ? "Ativa"
+            : operStatus === 2
+              ? "Inativa"
+              : "Desconhecida",
+      })
+    );
+    if (speed !== null && speed > 0)
+      metrics.push(
+        metric("interfaces", `port_${index}_speed`, `${name} · velocidade`, {
+          valueNumeric: speed,
+          unit: " Mbps",
+        })
+      );
+    const errors = numericValue(row.inErrors);
+    const discards = numericValue(row.outDiscards);
+    if (errors !== null)
+      metrics.push(
+        metric(
+          "traffic",
+          `port_${index}_in_errors`,
+          `${name} · erros de entrada`,
+          { valueNumeric: errors }
+        )
+      );
+    if (discards !== null)
+      metrics.push(
+        metric(
+          "traffic",
+          `port_${index}_out_discards`,
+          `${name} · descartes de saída`,
+          { valueNumeric: discards }
+        )
+      );
+  }
+  return metrics;
+}
+
 export async function collectUpsMetrics(input: {
   ipAddress: string;
   port: number;
@@ -648,7 +808,7 @@ function classifyDevice(result: Pick<SnmpResult, "sysDescr" | "sysName">) {
   return "other" as const;
 }
 
-function inferManufacturer(text: string) {
+export function inferManufacturer(text: string) {
   const brands = [
     "Canon",
     "Xerox",
@@ -744,9 +904,27 @@ export async function pollDevice(
     snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
     community: device.snmpCommunity,
   });
-  if (device.deviceType !== "printer" && device.deviceType !== "ups")
+  if (
+    device.deviceType !== "printer" &&
+    device.deviceType !== "ups" &&
+    !["network", "router", "access_point"].includes(device.deviceType)
+  )
     return result;
   try {
+    if (["network", "router", "access_point"].includes(device.deviceType)) {
+      return {
+        ...result,
+        networkMetrics: await collectNetworkMetrics({
+          ipAddress: device.ipAddress,
+          port: device.port,
+          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+          community: device.snmpCommunity,
+          sysDescr: result.sysDescr,
+          sysObjectID: result.sysObjectID,
+          sysUpTime: result.sysUpTime,
+        }),
+      };
+    }
     if (device.deviceType === "ups") {
       return {
         ...result,

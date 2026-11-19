@@ -21,6 +21,7 @@ import { isAuthDisabled } from "./_core/authMode";
 import {
   discoverHost,
   expandIpv4Cidr,
+  inferManufacturer,
   pollDevice,
   testSnmpConnection,
 } from "./snmp";
@@ -82,6 +83,15 @@ export const appRouter = router({
         if (device.snmpVersion === "v3")
           throw new Error("SNMPv3 ainda não é suportado pelo coletor");
         const result = await pollDevice(device);
+        if (!device.manufacturer || !device.model)
+          await updateDevice(device.id, {
+            manufacturer:
+              device.manufacturer ??
+              inferManufacturer(
+                `${result.sysDescr ?? ""} ${result.sysName ?? ""}`
+              ),
+            model: device.model ?? result.sysDescr?.slice(0, 160) ?? null,
+          });
         if (device.deviceType === "printer")
           await replaceDeviceMetrics(
             device.id,
@@ -89,6 +99,10 @@ export const appRouter = router({
           );
         else if (device.deviceType === "ups")
           await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
+        else if (
+          ["network", "router", "access_point"].includes(device.deviceType)
+        )
+          await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
         await recordDeviceCheck(device.id, { online: true });
         return { success: true, checkedAt: new Date() };
       }),

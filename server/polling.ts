@@ -2,8 +2,9 @@ import {
   listDevicesForPolling,
   recordDeviceCheck,
   replaceDeviceMetrics,
+  updateDevice,
 } from "./db";
-import { pollDevice } from "./snmp";
+import { inferManufacturer, pollDevice } from "./snmp";
 
 const running = new Set<number>();
 
@@ -21,16 +22,26 @@ async function checkDevice(
   running.add(device.id);
   try {
     const result = await pollDevice(device);
+    if (!device.manufacturer || !device.model) {
+      const discoveredManufacturer = inferManufacturer(
+        `${result.sysDescr ?? ""} ${result.sysName ?? ""}`
+      );
+      await updateDevice(device.id, {
+        manufacturer: device.manufacturer ?? discoveredManufacturer,
+        model: device.model ?? result.sysDescr?.slice(0, 160) ?? null,
+      });
+    }
     if (device.deviceType === "printer") {
       await replaceDeviceMetrics(
         device.id,
         "printerMetrics" in result ? result.printerMetrics : []
       );
     } else if (device.deviceType === "ups") {
-      await replaceDeviceMetrics(
-        device.id,
-        result.upsMetrics ?? []
-      );
+      await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
+    } else if (
+      ["network", "router", "access_point"].includes(device.deviceType)
+    ) {
+      await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
     }
     await recordDeviceCheck(device.id, { online: true });
   } catch (error) {
