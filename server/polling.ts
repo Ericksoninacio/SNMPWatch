@@ -26,6 +26,11 @@ async function checkDevice(
         device.id,
         "printerMetrics" in result ? result.printerMetrics : []
       );
+    } else if (device.deviceType === "ups") {
+      await replaceDeviceMetrics(
+        device.id,
+        result.upsMetrics ?? []
+      );
     }
     await recordDeviceCheck(device.id, { online: true });
   } catch (error) {

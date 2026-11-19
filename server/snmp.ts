@@ -20,6 +20,25 @@ const PRINTER_OIDS = {
   trayName: "1.3.6.1.2.1.43.8.2.1.13.1",
 };
 
+const UPS_OIDS = {
+  manufacturer: "1.3.6.1.2.1.33.1.1.1.0",
+  model: "1.3.6.1.2.1.33.1.1.2.0",
+  firmware: "1.3.6.1.2.1.33.1.1.3.0",
+  batteryStatus: "1.3.6.1.2.1.33.1.2.1.0",
+  secondsOnBattery: "1.3.6.1.2.1.33.1.2.2.0",
+  minutesRemaining: "1.3.6.1.2.1.33.1.2.3.0",
+  chargeRemaining: "1.3.6.1.2.1.33.1.2.4.0",
+  batteryVoltage: "1.3.6.1.2.1.33.1.2.5.0",
+  batteryCurrent: "1.3.6.1.2.1.33.1.2.6.0",
+  batteryTemperature: "1.3.6.1.2.1.33.1.2.7.0",
+  outputSource: "1.3.6.1.2.1.33.1.4.1.0",
+  outputFrequency: "1.3.6.1.2.1.33.1.4.2.0",
+  outputVoltage: "1.3.6.1.2.1.33.1.4.5.0",
+  outputCurrent: "1.3.6.1.2.1.33.1.4.6.0",
+  outputPower: "1.3.6.1.2.1.33.1.4.7.0",
+  outputLoad: "1.3.6.1.2.1.33.1.4.9.0",
+};
+
 type RawVarbind = { oid: string; value: unknown };
 
 function normalizeOid(oid: string) {
@@ -32,6 +51,7 @@ export type SnmpResult = {
   sysLocation: string | null;
   sysContact: string | null;
   printerMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
+  upsMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
 };
 
 function makeSession(
@@ -406,6 +426,170 @@ export async function collectPrinterMetrics(input: {
   return metrics;
 }
 
+const UPS_BATTERY_STATUS: Record<number, string> = {
+  1: "Desconhecido",
+  2: "Em bateria",
+  3: "Bateria baixa",
+  4: "Carregando",
+  5: "Flutuando",
+  6: "Em repouso",
+};
+
+const UPS_OUTPUT_SOURCE: Record<number, string> = {
+  1: "Outro",
+  2: "Nenhum",
+  3: "Rede elétrica",
+  4: "Bypass",
+  5: "Bateria",
+  6: "Booster",
+  7: "Buck",
+};
+
+function scaledNumber(value: unknown, scale = 1) {
+  const number = numericValue(value);
+  return number === null ? null : number / scale;
+}
+
+export async function collectUpsMetrics(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+}) {
+  const rows = await readOidsSafely(
+    input.ipAddress,
+    input.community,
+    input.snmpVersion,
+    input.port,
+    Object.values(UPS_OIDS),
+    "UPS-MIB"
+  );
+  const values = valueMap(rows);
+  const get = (key: keyof typeof UPS_OIDS) => values.get(UPS_OIDS[key]);
+  const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  const text = (key: keyof typeof UPS_OIDS) => textValue(get(key));
+  const number = (key: keyof typeof UPS_OIDS, scale = 1) =>
+    scaledNumber(get(key), scale);
+
+  if (text("manufacturer"))
+    metrics.push(
+      metric("identification", "ups_manufacturer", "Fabricante", {
+        valueText: text("manufacturer"),
+      })
+    );
+  if (text("model"))
+    metrics.push(
+      metric("identification", "ups_model", "Modelo", {
+        valueText: text("model"),
+      })
+    );
+  if (text("firmware"))
+    metrics.push(
+      metric("identification", "ups_firmware", "Firmware", {
+        valueText: text("firmware"),
+      })
+    );
+
+  const batteryStatus = number("batteryStatus");
+  metrics.push(
+    metric("status", "ups_battery_status", "Estado da bateria", {
+      valueText:
+        batteryStatus === null
+          ? "Não informado pelo equipamento"
+          : (UPS_BATTERY_STATUS[batteryStatus] ?? `Código ${batteryStatus}`),
+    })
+  );
+  const outputSource = number("outputSource");
+  metrics.push(
+    metric("status", "ups_output_source", "Fonte de saída", {
+      valueText:
+        outputSource === null
+          ? "Não informado pelo equipamento"
+          : (UPS_OUTPUT_SOURCE[outputSource] ?? `Código ${outputSource}`),
+    })
+  );
+
+  const charge = number("chargeRemaining");
+  metrics.push(
+    metric("battery", "ups_charge", "Carga da bateria", {
+      valueNumeric: charge,
+      unit: charge === null ? null : "%",
+    })
+  );
+  const minutes = number("minutesRemaining");
+  metrics.push(
+    metric("battery", "ups_runtime", "Autonomia estimada", {
+      valueNumeric: minutes,
+      unit: minutes === null ? null : " min",
+    })
+  );
+  const seconds = number("secondsOnBattery");
+  metrics.push(
+    metric("battery", "ups_seconds_on_battery", "Tempo em bateria", {
+      valueNumeric: seconds,
+      unit: seconds === null ? null : " s",
+    })
+  );
+  const temperature = number("batteryTemperature");
+  metrics.push(
+    metric("battery", "ups_temperature", "Temperatura da bateria", {
+      valueNumeric: temperature,
+      unit: temperature === null ? null : " °C",
+    })
+  );
+  const batteryVoltage = number("batteryVoltage", 10);
+  metrics.push(
+    metric("battery", "ups_battery_voltage", "Tensão da bateria", {
+      valueNumeric: batteryVoltage,
+      unit: batteryVoltage === null ? null : " V",
+    })
+  );
+  const batteryCurrent = number("batteryCurrent", 10);
+  metrics.push(
+    metric("battery", "ups_battery_current", "Corrente da bateria", {
+      valueNumeric: batteryCurrent,
+      unit: batteryCurrent === null ? null : " A",
+    })
+  );
+
+  const voltage = number("outputVoltage", 10);
+  metrics.push(
+    metric("energy", "ups_output_voltage", "Tensão de saída", {
+      valueNumeric: voltage,
+      unit: voltage === null ? null : " V",
+    })
+  );
+  const current = number("outputCurrent", 10);
+  metrics.push(
+    metric("energy", "ups_output_current", "Corrente de saída", {
+      valueNumeric: current,
+      unit: current === null ? null : " A",
+    })
+  );
+  const frequency = number("outputFrequency", 10);
+  metrics.push(
+    metric("energy", "ups_output_frequency", "Frequência de saída", {
+      valueNumeric: frequency,
+      unit: frequency === null ? null : " Hz",
+    })
+  );
+  const power = number("outputPower");
+  metrics.push(
+    metric("energy", "ups_output_power", "Potência de saída", {
+      valueNumeric: power,
+      unit: power === null ? null : " W",
+    })
+  );
+  const load = number("outputLoad");
+  metrics.push(
+    metric("energy", "ups_output_load", "Carga de saída", {
+      valueNumeric: load,
+      unit: load === null ? null : "%",
+    })
+  );
+  return metrics;
+}
+
 export async function testSnmpConnection(input: {
   ipAddress: string;
   port: number;
@@ -560,8 +744,20 @@ export async function pollDevice(
     snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
     community: device.snmpCommunity,
   });
-  if (device.deviceType !== "printer") return result;
+  if (device.deviceType !== "printer" && device.deviceType !== "ups")
+    return result;
   try {
+    if (device.deviceType === "ups") {
+      return {
+        ...result,
+        upsMetrics: await collectUpsMetrics({
+          ipAddress: device.ipAddress,
+          port: device.port,
+          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+          community: device.snmpCommunity,
+        }),
+      };
+    }
     return {
       ...result,
       printerMetrics: await collectPrinterMetrics({
@@ -572,6 +768,13 @@ export async function pollDevice(
       }),
     };
   } catch (error) {
+    if (device.deviceType === "ups") {
+      console.warn(
+        `[SNMP] UPS-MIB indisponível em ${device.ipAddress}:`,
+        error
+      );
+      return { ...result, upsMetrics: [] };
+    }
     console.warn(
       `[SNMP] Printer-MIB indisponível em ${device.ipAddress}:`,
       error

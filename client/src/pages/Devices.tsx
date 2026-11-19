@@ -19,6 +19,7 @@ import {
   Droplets,
   ArrowDownAZ,
   ArrowUpAZ,
+  BatteryCharging,
   Pencil,
   Plus,
   RadioTower,
@@ -167,7 +168,7 @@ export default function Devices({
     : isNetworkModule
       ? "Acompanhe switches, roteadores e access points cadastrados."
       : deviceTypeFilter === "ups"
-        ? "Acompanhe nobreaks e, nesta próxima etapa, suas métricas de energia."
+        ? "Acompanhe estado da bateria, autonomia, carga e energia dos nobreaks."
         : deviceTypeFilter === "server"
           ? "Acompanhe os servidores cadastrados no inventário SNMP."
           : deviceTypeFilter === "other"
@@ -382,9 +383,10 @@ function DeviceRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const isUps = device.deviceType === "ups";
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
-    { enabled: expanded && device.deviceType === "printer" }
+    { enabled: expanded && (device.deviceType === "printer" || isUps) }
   );
   const metrics = metricsQuery.data ?? [];
   const supplies = metrics.filter(item => item.category === "supplies");
@@ -393,6 +395,8 @@ function DeviceRow({
   );
   const status = metrics.filter(item => item.category === "status");
   const trays = metrics.filter(item => item.category === "trays");
+  const battery = metrics.filter(item => item.category === "battery");
+  const energy = metrics.filter(item => item.category === "energy");
 
   return (
     <div className="px-6 py-5">
@@ -427,14 +431,18 @@ function DeviceRow({
         </div>
         <StatusBadge status={device.status} />
         <div className="flex gap-2">
-          {device.deviceType === "printer" && (
+          {(device.deviceType === "printer" || isUps) && (
             <Button
               variant="outline"
               size="sm"
               onClick={onToggle}
               className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
             >
-              <Droplets className="mr-2 h-3.5 w-3.5" />
+              {isUps ? (
+                <BatteryCharging className="mr-2 h-3.5 w-3.5" />
+              ) : (
+                <Droplets className="mr-2 h-3.5 w-3.5" />
+              )}
               {expanded ? "Ocultar" : "Métricas"}
               {expanded ? (
                 <ChevronUp className="ml-2 h-3.5 w-3.5" />
@@ -468,38 +476,75 @@ function DeviceRow({
         <div className="mt-3 rounded-xl border border-[#dce0d9] bg-[#fbfbf9] p-3">
           {metricsQuery.isLoading ? (
             <p className="text-sm text-[#87918d]">
-              Carregando métricas da impressora…
+              Carregando métricas do {isUps ? "nobreak" : "dispositivo"}…
             </p>
           ) : metrics.length === 0 ? (
             <p className="text-sm text-[#87918d]">
-              Nenhuma coleta Printer-MIB registrada ainda. Aguarde o próximo
-              ciclo de polling.
+              Nenhuma métrica registrada ainda. Aguarde o próximo ciclo de
+              polling.
             </p>
           ) : (
             <div className="space-y-3">
-              <MetricGroup title="Suprimentos" columns="five">
-                {supplies.map(item => (
-                  <MetricTile key={item.metricKey} metric={item} percent />
-                ))}
-              </MetricGroup>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <MetricGroup title="Identificação" columns="two">
-                  {identification.map(item => (
-                    <MetricTile key={item.metricKey} metric={item} />
-                  ))}
-                </MetricGroup>
-                <MetricGroup title="Estado e papel" columns="two">
-                  {status.map(item => (
-                    <MetricTile key={item.metricKey} metric={item} />
-                  ))}
-                </MetricGroup>
-              </div>
-              {trays.length > 0 && (
-                <MetricGroup title="Bandejas" columns="three">
-                  {trays.map(item => (
-                    <MetricTile key={item.metricKey} metric={item} />
-                  ))}
-                </MetricGroup>
+              {isUps ? (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <MetricGroup title="Identificação" columns="two">
+                      {identification.map(item => (
+                        <MetricTile key={item.metricKey} metric={item} />
+                      ))}
+                    </MetricGroup>
+                    <MetricGroup title="Estado" columns="two">
+                      {status.map(item => (
+                        <MetricTile key={item.metricKey} metric={item} />
+                      ))}
+                    </MetricGroup>
+                  </div>
+                  <MetricGroup title="Bateria" columns="three">
+                    {battery.map(item => (
+                      <MetricTile
+                        key={item.metricKey}
+                        metric={item}
+                        percent={item.metricKey === "ups_charge"}
+                      />
+                    ))}
+                  </MetricGroup>
+                  <MetricGroup title="Energia de saída" columns="five">
+                    {energy.map(item => (
+                      <MetricTile
+                        key={item.metricKey}
+                        metric={item}
+                        percent={item.metricKey === "ups_output_load"}
+                      />
+                    ))}
+                  </MetricGroup>
+                </>
+              ) : (
+                <>
+                  <MetricGroup title="Suprimentos" columns="five">
+                    {supplies.map(item => (
+                      <MetricTile key={item.metricKey} metric={item} percent />
+                    ))}
+                  </MetricGroup>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <MetricGroup title="Identificação" columns="two">
+                      {identification.map(item => (
+                        <MetricTile key={item.metricKey} metric={item} />
+                      ))}
+                    </MetricGroup>
+                    <MetricGroup title="Estado e papel" columns="two">
+                      {status.map(item => (
+                        <MetricTile key={item.metricKey} metric={item} />
+                      ))}
+                    </MetricGroup>
+                  </div>
+                  {trays.length > 0 && (
+                    <MetricGroup title="Bandejas" columns="three">
+                      {trays.map(item => (
+                        <MetricTile key={item.metricKey} metric={item} />
+                      ))}
+                    </MetricGroup>
+                  )}
+                </>
               )}
             </div>
           )}
