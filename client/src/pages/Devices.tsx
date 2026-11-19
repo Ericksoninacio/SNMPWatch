@@ -80,6 +80,8 @@ type DeviceTypeFilter =
   | "server"
   | "other";
 
+type StatusFilter = "all" | "online" | "offline";
+
 function compareIpv4(left: string, right: string) {
   const toNumber = (value: string) =>
     value
@@ -107,6 +109,7 @@ export default function Devices({
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const remove = trpc.devices.delete.useMutation({
     onSuccess: () => {
       toast.success("Dispositivo removido");
@@ -131,23 +134,26 @@ export default function Devices({
           return device.deviceType === deviceTypeFilter;
         });
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
-  const devices = [...moduleDevices]
+  const searchedDevices = moduleDevices.filter(device => {
+    if (!normalizedSearch) return true;
+    const searchableText = [
+      device.ipAddress,
+      device.name,
+      device.manufacturer,
+      device.model,
+      device.location,
+      device.department,
+      device.groupName,
+      device.lastError,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLocaleLowerCase();
+    return searchableText.includes(normalizedSearch);
+  });
+  const devices = [...searchedDevices]
     .filter(device => {
-      if (!normalizedSearch) return true;
-      const searchableText = [
-        device.ipAddress,
-        device.name,
-        device.manufacturer,
-        device.model,
-        device.location,
-        device.department,
-        device.groupName,
-        device.lastError,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase();
-      return searchableText.includes(normalizedSearch);
+      return statusFilter === "all" || device.status === statusFilter;
     })
     .sort((left, right) => {
       const comparison = compareIpv4(left.ipAddress, right.ipAddress);
@@ -189,6 +195,18 @@ export default function Devices({
             : deviceTypeFilter === "other"
               ? "other"
               : "ups";
+  const inventoryLabel = isPrinterModule ? "cadastradas" : "cadastrados";
+  const refreshDevice = trpc.devices.refresh.useMutation({
+    onSuccess: data => {
+      toast.success(
+        `Coleta concluída às ${new Date(data.checkedAt).toLocaleTimeString("pt-BR")}`
+      );
+      void query.refetch();
+      void utils.devices.metrics.invalidate();
+    },
+    onError: error =>
+      toast.error(error.message || "Falha ao consultar o dispositivo"),
+  });
   const openEdit = (device: (typeof devices)[number]) =>
     setDialog({
       id: device.id,
@@ -272,6 +290,35 @@ export default function Devices({
             IP {sortDirection === "asc" ? "menor → maior" : "maior → menor"}
           </Button>
         </div>
+        {isPrinterModule && (
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            {(["all", "online", "offline"] as const).map(filter => {
+              const count =
+                filter === "all"
+                  ? searchedDevices.length
+                  : searchedDevices.filter(device => device.status === filter)
+                      .length;
+              const label =
+                filter === "all"
+                  ? "Todas"
+                  : filter === "online"
+                    ? "Online"
+                    : "Offline";
+              return (
+                <Button
+                  key={filter}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setStatusFilter(filter)}
+                  className={`rounded-full ${statusFilter === filter ? "border-[#0e5a63] bg-[#edf3f1] text-[#0e5a63]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                >
+                  {label} <span className="ml-1 font-mono">{count}</span>
+                </Button>
+              );
+            })}
+          </div>
+        )}
         <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
           <CardHeader className="flex-row items-center justify-between border-b border-[#edf0eb] px-6 py-5">
             <div>
@@ -279,7 +326,9 @@ export default function Devices({
                 Inventário persistido
               </p>
               <CardTitle className="mt-2 flex items-center gap-2 text-lg text-[#203033]">
-                <span>{moduleTitle} cadastrados</span>
+                <span>
+                  {moduleTitle} {inventoryLabel}
+                </span>
                 <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-[#edf3f1] px-2 py-0.5 font-mono text-sm font-normal text-[#0e5a63]">
                   {devices.length}
                 </span>
@@ -304,6 +353,15 @@ export default function Devices({
                 <span>Saúde / energia</span>
                 <span>Bateria & autonomia</span>
                 <span>Carga (load)</span>
+                <span>Ações</span>
+              </div>
+            )}
+            {deviceTypeFilter === "printer" && devices.length > 0 && (
+              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto]">
+                <span>Impressora / local</span>
+                <span>IP & protocolo</span>
+                <span>Suprimentos</span>
+                <span>Saúde / contato</span>
                 <span>Ações</span>
               </div>
             )}
@@ -347,6 +405,13 @@ export default function Devices({
                         remove.mutate({ id: device.id });
                       }
                     }}
+                    onRefresh={() =>
+                      refreshDevice.mutate({ deviceId: device.id })
+                    }
+                    refreshing={
+                      refreshDevice.isPending &&
+                      refreshDevice.variables?.deviceId === device.id
+                    }
                   />
                 ))}
               </div>
@@ -379,6 +444,8 @@ function DeviceRow({
   onToggle,
   onEdit,
   onDelete,
+  onRefresh,
+  refreshing,
 }: {
   device: {
     id: number;
@@ -392,16 +459,21 @@ function DeviceRow({
     department: string | null;
     snmpVersion: string;
     status: string;
+    lastCheckedAt: Date | string | null;
+    lastSeenAt: Date | string | null;
   };
   expanded: boolean;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onRefresh: () => void;
+  refreshing: boolean;
 }) {
   const isUps = device.deviceType === "ups";
+  const isPrinter = device.deviceType === "printer";
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
-    { enabled: isUps || expanded }
+    { enabled: isUps || isPrinter || expanded }
   );
   const metrics = metricsQuery.data ?? [];
   const supplies = metrics.filter(item => item.category === "supplies");
@@ -424,6 +496,17 @@ function DeviceRow({
           onToggle={onToggle}
           onEdit={onEdit}
           onDelete={onDelete}
+        />
+      ) : isPrinter ? (
+        <PrinterSummaryRow
+          device={device}
+          supplies={supplies}
+          expanded={expanded}
+          onToggle={onToggle}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center">
@@ -573,6 +656,184 @@ function DeviceRow({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function PrinterSummaryRow({
+  device,
+  supplies,
+  expanded,
+  onToggle,
+  onEdit,
+  onDelete,
+  onRefresh,
+  refreshing,
+}: {
+  device: {
+    name: string;
+    ipAddress: string;
+    port: number;
+    manufacturer: string | null;
+    model: string | null;
+    location: string | null;
+    department: string | null;
+    snmpVersion: string;
+    status: string;
+    lastCheckedAt: Date | string | null;
+    lastSeenAt: Date | string | null;
+  };
+  supplies: Array<{
+    metricKey: string;
+    label: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  }>;
+  expanded: boolean;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onRefresh: () => void;
+  refreshing: boolean;
+}) {
+  const visibleSupplies = supplies
+    .filter(item => item.valueNumeric !== null)
+    .sort((left, right) => (left.valueNumeric ?? 0) - (right.valueNumeric ?? 0))
+    .slice(0, 3);
+  const location =
+    device.location || device.department || "Local não informado";
+  const formatContact = () => {
+    if (!device.lastCheckedAt) return "Sem contato registrado";
+    const date = new Date(device.lastCheckedAt);
+    if (Number.isNaN(date.getTime())) return "Último contato não informado";
+    if (device.status !== "offline")
+      return `Último contato às ${date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+    const minutes = Math.max(
+      0,
+      Math.round((Date.now() - date.getTime()) / 60000)
+    );
+    return minutes < 1 ? "Offline neste momento" : `Offline há ${minutes} min`;
+  };
+  const supplyTone = (value: number) =>
+    value <= 10
+      ? "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]"
+      : value <= 25
+        ? "border-[#ead59a] bg-[#fff9e8] text-[#a46b00]"
+        : "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]";
+
+  return (
+    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto] md:items-center">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+          <RadioTower className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+            {device.name}
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-xs text-[#87918d]">
+            <MapPin className="h-3 w-3" /> {location}
+          </p>
+          <p className="mt-1 truncate text-xs text-[#87918d]">
+            {device.model || device.manufacturer || "Modelo não informado"}
+          </p>
+        </div>
+      </div>
+      <div>
+        <a
+          href={`http://${device.ipAddress}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-mono text-xs text-[#0e5a63] hover:underline"
+        >
+          {device.ipAddress}:{device.port}
+          <ExternalLink className="h-3 w-3" />
+        </a>
+        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
+        <p className="mt-1 text-[11px] text-[#87918d]">{formatContact()}</p>
+      </div>
+      <div>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+          Suprimentos
+        </p>
+        {visibleSupplies.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {visibleSupplies.map(item => (
+              <span
+                key={item.metricKey}
+                title={translatePrinterText(item.label)}
+                className={`rounded-full border px-2 py-1 text-[11px] font-semibold ${supplyTone(item.valueNumeric ?? 0)}`}
+              >
+                {translatePrinterText(item.label).split(" ")[0]}{" "}
+                {item.valueNumeric}%
+              </span>
+            ))}
+            {supplies.length > visibleSupplies.length && (
+              <span className="self-center text-[11px] text-[#87918d]">
+                +{supplies.length - visibleSupplies.length}
+              </span>
+            )}
+          </div>
+        ) : (
+          <span className="text-xs text-[#87918d]">
+            Sem leitura de suprimentos
+          </span>
+        )}
+        {device.status === "offline" && (
+          <p className="mt-1 text-xs font-medium text-[#b94b42]">
+            Atenção: equipamento offline
+          </p>
+        )}
+      </div>
+      <div>
+        <StatusBadge status={device.status} />
+        <p className="mt-2 text-xs text-[#6d7975]">
+          {device.status === "offline" ? formatContact() : "SNMP respondendo"}
+        </p>
+      </div>
+      <div className="flex gap-2 md:justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onToggle}
+          className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+        >
+          <Droplets className="mr-2 h-3.5 w-3.5" />
+          {expanded ? "Ocultar" : "Métricas"}
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          aria-label={`Forçar coleta de ${device.name}`}
+          title="Forçar coleta SNMP"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+          />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onEdit}
+          className="h-9 w-9 rounded-lg border-[#dce0d9]"
+          aria-label={`Editar ${device.name}`}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onDelete}
+          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+          aria-label={`Excluir ${device.name}`}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
     </div>
   );
 }

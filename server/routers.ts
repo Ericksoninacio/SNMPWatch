@@ -12,11 +12,18 @@ import {
   listDeviceMetrics,
   listDevices,
   listNetworkRanges,
+  recordDeviceCheck,
+  replaceDeviceMetrics,
   updateDevice,
   updateNetworkRangeDiscovery,
 } from "./db";
 import { isAuthDisabled } from "./_core/authMode";
-import { discoverHost, expandIpv4Cidr, testSnmpConnection } from "./snmp";
+import {
+  discoverHost,
+  expandIpv4Cidr,
+  pollDevice,
+  testSnmpConnection,
+} from "./snmp";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -67,6 +74,24 @@ export const appRouter = router({
     metrics: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),
+    refresh: localProcedure
+      .input(z.object({ deviceId: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        const device = await getDeviceById(input.deviceId);
+        if (!device) throw new Error("Dispositivo não encontrado");
+        if (device.snmpVersion === "v3")
+          throw new Error("SNMPv3 ainda não é suportado pelo coletor");
+        const result = await pollDevice(device);
+        if (device.deviceType === "printer")
+          await replaceDeviceMetrics(
+            device.id,
+            "printerMetrics" in result ? (result.printerMetrics ?? []) : []
+          );
+        else if (device.deviceType === "ups")
+          await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
+        await recordDeviceCheck(device.id, { online: true });
+        return { success: true, checkedAt: new Date() };
+      }),
     config: localProcedure
       .input(z.object({ id: z.number().int().positive() }))
       .query(async ({ input }) => {
