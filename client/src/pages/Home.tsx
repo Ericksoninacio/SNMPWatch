@@ -43,7 +43,43 @@ export default function Home() {
   });
   const summary = summaryQuery.data;
   const devices = devicesQuery.data ?? [];
-  const recentDevices = devices.slice(0, 5);
+  const attentionDevices = devices.filter(
+    device => device.status === "offline" || device.status === "unknown"
+  );
+  const recentDevices = [...devices]
+    .sort((left, right) => {
+      const priority = (status: string) =>
+        status === "offline" ? 0 : status === "unknown" ? 1 : 2;
+      return priority(left.status) - priority(right.status);
+    })
+    .slice(0, 5);
+  const categorySummary = [
+    ["ups", "Nobreaks"],
+    ["network", "Rede"],
+    ["printer", "Impressoras"],
+    ["server", "Servidores"],
+  ].map(([type, label]) => {
+    const group = devices.filter(device =>
+      type === "network"
+        ? ["network", "router", "access_point"].includes(device.deviceType)
+        : device.deviceType === type
+    );
+    return {
+      label,
+      total: group.length,
+      attention: group.filter(device => device.status !== "online").length,
+    };
+  });
+  const latestCheck = devices.reduce<Date | string | null>((latest, device) => {
+    if (!device.lastCheckedAt) return latest;
+    if (!latest) return device.lastCheckedAt;
+    return new Date(device.lastCheckedAt).getTime() > new Date(latest).getTime()
+      ? device.lastCheckedAt
+      : latest;
+  }, null);
+  const collectorActive = Boolean(
+    latestCheck && Date.now() - new Date(latestCheck).getTime() < 5 * 60 * 1000
+  );
 
   return (
     <DashboardLayout>
@@ -130,13 +166,100 @@ export default function Home() {
                   : `${summary.availability}%`
             }
             detail={
-              summary?.availability === null
+              summary?.availability === null ||
+              summary?.availability === undefined
                 ? "sem histórico suficiente"
-                : "calculada por status"
+                : `${summary.online}/${summary.total} hosts online · proporção instantânea`
             }
             icon={MonitorCheck}
             tone="amber"
           />
+        </section>
+
+        <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
+          <Card className="rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+            <CardHeader className="flex-row items-start justify-between px-6 pb-3 pt-5">
+              <div>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16]">
+                  Prioridade operacional
+                </p>
+                <CardTitle className="mt-2 text-lg text-[#203033]">
+                  Requer atenção agora
+                  <span className="ml-2 inline-flex min-w-7 items-center justify-center rounded-full bg-[#fae9e7] px-2 py-0.5 font-mono text-sm text-[#b94b42]">
+                    {attentionDevices.length}
+                  </span>
+                </CardTitle>
+              </div>
+              <Button
+                variant="ghost"
+                onClick={() => setLocation("/dispositivos")}
+                className="text-[#a76c16] hover:bg-[#fff1d7]"
+              >
+                Ver inventário <ArrowUpRight className="ml-1 h-4 w-4" />
+              </Button>
+            </CardHeader>
+            <CardContent className="px-6 pb-5">
+              {attentionDevices.length === 0 ? (
+                <div className="flex items-center gap-3 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-3 text-sm text-[#2d7a45]">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Nenhum equipamento requer atenção neste momento.
+                </div>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {attentionDevices.slice(0, 4).map(device => (
+                    <button
+                      key={device.id}
+                      type="button"
+                      onClick={() => setLocation(devicePath(device.deviceType))}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-white px-3 py-2.5 text-left transition hover:border-[#d7ad62]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-[#203033]">
+                          {device.name}
+                        </span>
+                        <span className="mt-1 block truncate text-xs text-[#87918d]">
+                          {device.location ||
+                            device.department ||
+                            device.ipAddress}
+                        </span>
+                      </span>
+                      <StatusBadge status={device.status} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+            <CardHeader className="px-6 pb-3 pt-5">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
+                Visão por categoria
+              </p>
+              <CardTitle className="mt-2 text-lg text-[#203033]">
+                Saúde do inventário
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 px-6 pb-5">
+              {categorySummary.map(item => (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-3 text-sm"
+                >
+                  <span className="text-[#6d7975]">{item.label}</span>
+                  <span className="font-mono text-[#203033]">
+                    {item.total}{" "}
+                    <span
+                      className={
+                        item.attention ? "text-[#b94b42]" : "text-[#2d7a45]"
+                      }
+                    >
+                      · {item.attention ? `${item.attention} atenção` : "ok"}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         </section>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
@@ -169,9 +292,11 @@ export default function Home() {
               ) : (
                 <div className="divide-y divide-[#edf0eb]">
                   {recentDevices.map(device => (
-                    <div
+                    <button
                       key={device.id}
-                      className="flex items-center justify-between gap-4 px-6 py-4"
+                      type="button"
+                      onClick={() => setLocation(devicePath(device.deviceType))}
+                      className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition hover:bg-[#fbfbf9]"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
@@ -181,16 +306,22 @@ export default function Home() {
                           <p className="truncate text-sm font-semibold text-[#203033]">
                             {device.name}
                           </p>
-                          <p className="mt-1 font-mono text-xs text-[#87918d]">
-                            {device.ipAddress}:{device.port}{" "}
+                          <p className="mt-1 truncate text-xs text-[#87918d]">
+                            {device.location ||
+                              device.department ||
+                              device.ipAddress}{" "}
                             <span className="font-sans">·</span>{" "}
                             {deviceTypeLabel[device.deviceType] ||
                               "Dispositivo"}
                           </p>
+                          <p className="mt-1 font-mono text-[11px] text-[#a0aaa5]">
+                            {device.ipAddress}:{device.port} ·{" "}
+                            {formatLastContact(device.lastCheckedAt)}
+                          </p>
                         </div>
                       </div>
                       <StatusBadge status={device.status} />
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -212,9 +343,13 @@ export default function Home() {
                   <CircleDashed className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Coletor SNMP</p>
+                  <p className="text-sm font-semibold">
+                    Coletor SNMP · {collectorActive ? "Ativo" : "Verificando"}
+                  </p>
                   <p className="mt-1 text-xs text-[#b6c3bf]">
-                    Aguardando ativação da etapa de coleta
+                    {latestCheck
+                      ? `Última rodada ${formatLastContact(latestCheck)}`
+                      : "Aguardando a primeira rodada de coleta"}
                   </p>
                 </div>
               </div>
@@ -233,6 +368,7 @@ export default function Home() {
                   label="Alertas abertos"
                   value={summary?.openAlerts ?? 0}
                   ok={!summary?.openAlerts}
+                  onClick={() => setLocation("/alertas")}
                 />
               </div>
               <div className="mt-6 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-[#b6c3bf]">
@@ -337,6 +473,28 @@ function EmptyInventory({ onAdd }: { onAdd: () => void }) {
   );
 }
 
+function devicePath(deviceType: string) {
+  if (deviceType === "printer") return "/impressoras";
+  if (deviceType === "ups") return "/nobreaks";
+  if (["network", "router", "access_point"].includes(deviceType))
+    return "/rede";
+  if (deviceType === "server") return "/servidores";
+  return "/dispositivos";
+}
+
+function formatLastContact(value: Date | string | null) {
+  if (!value) return "sem coleta";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "sem coleta";
+  const minutes = Math.max(
+    0,
+    Math.round((Date.now() - date.getTime()) / 60000)
+  );
+  if (minutes < 1) return "há menos de 1 min";
+  if (minutes < 60) return `há ${minutes} min`;
+  return `às ${date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; className: string }> = {
     online: {
@@ -366,16 +524,22 @@ function SystemLine({
   label,
   value,
   ok,
+  onClick,
 }: {
   label: string;
   value: string | number;
   ok: boolean;
+  onClick?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full items-center justify-between gap-3 text-left ${onClick ? "hover:text-white" : ""}`}
+    >
       <span className="text-[#b6c3bf]">{label}</span>
       <span className={ok ? "text-[#a9d7b4]" : "text-[#e6c37e]"}>{value}</span>
-    </div>
+    </button>
   );
 }
 function SmallStatus({
