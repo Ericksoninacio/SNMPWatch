@@ -32,7 +32,7 @@ import {
   TestTube2,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 const typeOptions = [
@@ -82,6 +82,71 @@ type DeviceTypeFilter =
 
 type StatusFilter = "all" | "online" | "offline";
 
+type NetworkMetric = {
+  category?: string;
+  metricKey: string;
+  label: string;
+  valueNumeric: number | null;
+  valueText: string | null;
+  unit: string | null;
+};
+
+type TrafficSummary = {
+  maxMbps: number | null;
+  maxInterface: string | null;
+  hasRate: boolean;
+};
+
+function toMbps(value: number, unit: string | null) {
+  const normalized = (unit ?? "").toLowerCase().replace(/\s/g, "");
+  if (normalized.includes("gbps")) return value * 1000;
+  if (normalized.includes("kbps")) return value / 1000;
+  if (normalized.includes("bps") && !normalized.includes("mbps"))
+    return value / 1_000_000;
+  return value;
+}
+
+function summarizeNetworkTraffic(metrics: NetworkMetric[]): TrafficSummary {
+  const rates = metrics.filter(metric => {
+    const key = metric.metricKey.toLowerCase();
+    const label = metric.label.toLowerCase();
+    const hasDirection =
+      /(?:^|_)(?:in|out|entrada|saida|saída)(?:_|$)/.test(key) ||
+      /(entrada|saída|saida|inbound|outbound)/.test(label);
+    const hasRateUnit = /(bps|mbps|gbps|kbps)/i.test(metric.unit ?? "");
+    const hasRateKey = /(?:rate|traffic|throughput|mbps|bps)/i.test(key);
+    return (
+      metric.valueNumeric !== null &&
+      hasDirection &&
+      (hasRateUnit || hasRateKey)
+    );
+  });
+  if (rates.length === 0)
+    return { maxMbps: null, maxInterface: null, hasRate: false };
+
+  const highest = rates.reduce(
+    (current, metric) => {
+      const value = toMbps(metric.valueNumeric ?? 0, metric.unit);
+      return value > current.value ? { value, metric } : current;
+    },
+    { value: -1, metric: rates[0] }
+  );
+  const match = highest.metric.metricKey.match(/port_(\d+)_/i);
+  const interfaceName =
+    highest.metric.label.split(" · ")[0] ||
+    (match ? `Interface ${match[1]}` : "Interface não identificada");
+  return {
+    maxMbps: highest.value,
+    maxInterface: interfaceName,
+    hasRate: true,
+  };
+}
+
+function formatMbps(value: number | null) {
+  if (value === null) return "Sem leitura de taxa";
+  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} Mbps`;
+}
+
 function compareIpv4(left: string, right: string) {
   const toNumber = (value: string) =>
     value
@@ -110,6 +175,9 @@ export default function Devices({
   const [searchTerm, setSearchTerm] = useState("");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [trafficSort, setTrafficSort] = useState<"ip" | "traffic">("ip");
+  const [trafficFilter, setTrafficFilter] = useState<"all" | "alert">("all");
+  const [trafficThreshold, setTrafficThreshold] = useState("100");
   const remove = trpc.devices.delete.useMutation({
     onSuccess: () => {
       toast.success("Dispositivo removido");
@@ -133,6 +201,32 @@ export default function Devices({
           }
           return device.deviceType === deviceTypeFilter;
         });
+  const isNetworkModule = deviceTypeFilter === "network";
+  const networkDevices = moduleDevices.filter(device =>
+    ["network", "router", "access_point"].includes(device.deviceType)
+  );
+  const networkMetricQueries = trpc.useQueries(t =>
+    networkDevices.map(device =>
+      t.devices.metrics({ deviceId: device.id }, { enabled: isNetworkModule })
+    )
+  );
+  const parsedTrafficThreshold = Number(trafficThreshold);
+  const trafficThresholdMbps =
+    Number.isFinite(parsedTrafficThreshold) && parsedTrafficThreshold > 0
+      ? parsedTrafficThreshold
+      : 100;
+  const trafficByDevice = useMemo(
+    () =>
+      new Map(
+        networkDevices.map((device, index) => [
+          device.id,
+          summarizeNetworkTraffic(
+            (networkMetricQueries[index]?.data ?? []) as NetworkMetric[]
+          ),
+        ])
+      ),
+    [networkDevices, networkMetricQueries]
+  );
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
   const searchedDevices = moduleDevices.filter(device => {
     if (!normalizedSearch) return true;
@@ -153,14 +247,25 @@ export default function Devices({
   });
   const devices = [...searchedDevices]
     .filter(device => {
-      return statusFilter === "all" || device.status === statusFilter;
+      const summary = trafficByDevice.get(device.id);
+      const isAlert =
+        summary?.hasRate === true &&
+        (summary.maxMbps ?? 0) >= trafficThresholdMbps;
+      return (
+        (statusFilter === "all" || device.status === statusFilter) &&
+        (!isNetworkModule || trafficFilter === "all" || isAlert)
+      );
     })
     .sort((left, right) => {
+      if (isNetworkModule && trafficSort === "traffic") {
+        const leftTraffic = trafficByDevice.get(left.id)?.maxMbps ?? -1;
+        const rightTraffic = trafficByDevice.get(right.id)?.maxMbps ?? -1;
+        return rightTraffic - leftTraffic;
+      }
       const comparison = compareIpv4(left.ipAddress, right.ipAddress);
       return sortDirection === "asc" ? comparison : -comparison;
     });
   const isPrinterModule = deviceTypeFilter === "printer";
-  const isNetworkModule = deviceTypeFilter === "network";
   const moduleTitle = isPrinterModule
     ? "Impressoras"
     : isNetworkModule
@@ -263,7 +368,7 @@ export default function Devices({
                   : "Novo dispositivo"}
           </Button>
         </header>
-        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dce0d9] bg-white p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:items-center">
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dce0d9] bg-white p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87918d]" />
             <Input
@@ -289,7 +394,60 @@ export default function Devices({
             )}
             IP {sortDirection === "asc" ? "menor → maior" : "maior → menor"}
           </Button>
+          {isNetworkModule && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setTrafficSort(current =>
+                    current === "ip" ? "traffic" : "ip"
+                  )
+                }
+                className={`h-10 shrink-0 rounded-xl ${trafficSort === "traffic" ? "border-[#0e5a63] bg-[#edf3f1] text-[#0e5a63]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                title="Ordena pelos maiores valores de taxa disponíveis; itens sem leitura ficam no fim"
+              >
+                <Gauge className="mr-2 h-4 w-4" />
+                {trafficSort === "traffic"
+                  ? "Ordenado por tráfego"
+                  : "Ordenar por tráfego"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setTrafficFilter(current =>
+                    current === "all" ? "alert" : "all"
+                  )
+                }
+                className={`h-10 shrink-0 rounded-xl ${trafficFilter === "alert" ? "border-[#b94b42] bg-[#fff0ee] text-[#b94b42]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                title="Exibe somente equipamentos com taxa acima do limite configurado"
+              >
+                Alto tráfego
+              </Button>
+              <label className="flex h-10 items-center gap-2 rounded-xl border border-[#dce0d9] px-3 text-xs text-[#6d7975]">
+                Limite
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={trafficThreshold}
+                  onChange={event => setTrafficThreshold(event.target.value)}
+                  className="h-7 w-20 border-0 p-0 text-right font-mono text-xs shadow-none focus-visible:ring-0"
+                  aria-label="Limite de alerta de tráfego em Mbps"
+                />
+                Mbps
+              </label>
+            </>
+          )}
         </div>
+        {isNetworkModule && (
+          <p className="-mt-2 mb-5 text-xs leading-5 text-[#87918d]">
+            O alerta usa somente uma taxa de entrada/saída fornecida pela coleta
+            SNMP. Ele aponta o equipamento e a interface; não identifica o
+            processo, aplicativo ou arquivo transferido.
+          </p>
+        )}
         {isPrinterModule && (
           <div className="mb-5 flex flex-wrap items-center gap-2">
             {(["all", "online", "offline"] as const).map(filter => {
@@ -366,11 +524,12 @@ export default function Devices({
               </div>
             )}
             {deviceTypeFilter === "network" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1fr_1.05fr_auto]">
+              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto]">
                 <span>Equipamento / local</span>
                 <span>IP & protocolo</span>
                 <span>Sistema / uptime</span>
                 <span>Portas ativas</span>
+                <span>Maior tráfego</span>
                 <span>Ações</span>
               </div>
             )}
@@ -398,6 +557,8 @@ export default function Devices({
                   <DeviceRow
                     key={device.id}
                     device={device}
+                    trafficSummary={trafficByDevice.get(device.id)}
+                    trafficThresholdMbps={trafficThresholdMbps}
                     expanded={expandedId === device.id}
                     onToggle={() =>
                       setExpandedId(current =>
@@ -449,6 +610,8 @@ export default function Devices({
 
 function DeviceRow({
   device,
+  trafficSummary,
+  trafficThresholdMbps,
   expanded,
   onToggle,
   onEdit,
@@ -471,6 +634,8 @@ function DeviceRow({
     lastCheckedAt: Date | string | null;
     lastSeenAt: Date | string | null;
   };
+  trafficSummary?: TrafficSummary;
+  trafficThresholdMbps?: number;
   expanded: boolean;
   onToggle: () => void;
   onEdit: () => void;
@@ -525,6 +690,8 @@ function DeviceRow({
       ) : isNetworkDevice ? (
         <NetworkSummaryRow
           device={device}
+          trafficSummary={trafficSummary}
+          trafficThresholdMbps={trafficThresholdMbps ?? 100}
           metrics={metrics}
           expanded={expanded}
           onToggle={onToggle}
@@ -713,6 +880,8 @@ function DeviceRow({
 
 function NetworkSummaryRow({
   device,
+  trafficSummary,
+  trafficThresholdMbps,
   metrics,
   expanded,
   onToggle,
@@ -732,6 +901,8 @@ function NetworkSummaryRow({
     snmpVersion: string;
     status: string;
   };
+  trafficSummary?: TrafficSummary;
+  trafficThresholdMbps: number;
   metrics: Array<{
     metricKey: string;
     valueNumeric: number | null;
@@ -752,7 +923,7 @@ function NetworkSummaryRow({
   const location =
     device.location || device.department || "Local não informado";
   return (
-    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1fr_1.05fr_auto] md:items-center">
+    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto] md:items-center">
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
           <RadioTower className="h-4 w-4" />
@@ -799,6 +970,36 @@ function NetworkSummaryRow({
           {active === undefined ? "—" : `${active}/${total ?? "—"}`}{" "}
           <span className="font-normal text-[#6d7975]">UP</span>
         </p>
+      </div>
+      <div
+        title="O SNMP associa a taxa ao equipamento e à interface. Não identifica o processo, aplicativo ou arquivo transferido."
+        className={
+          trafficSummary?.hasRate &&
+          (trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps
+            ? "rounded-lg border border-[#f0c4c0] bg-[#fff0ee] px-2 py-1.5"
+            : ""
+        }
+      >
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+          Maior tráfego
+        </p>
+        {trafficSummary?.hasRate ? (
+          <>
+            <p
+              className={`text-sm font-semibold ${(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps ? "text-[#b94b42]" : "text-[#203033]"}`}
+            >
+              {formatMbps(trafficSummary.maxMbps)}
+            </p>
+            <p className="mt-1 truncate text-xs text-[#6d7975]">
+              {trafficSummary.maxInterface}
+              {(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps
+                ? " · Acima do limite"
+                : ""}
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-[#87918d]">Sem leitura de taxa</p>
+        )}
       </div>
       <div className="flex gap-2 md:justify-end">
         <Button
