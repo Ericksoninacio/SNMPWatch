@@ -20,6 +20,9 @@ import {
   ArrowDownAZ,
   ArrowUpAZ,
   BatteryCharging,
+  ExternalLink,
+  Gauge,
+  MapPin,
   Pencil,
   Plus,
   RadioTower,
@@ -275,9 +278,9 @@ export default function Devices({
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
                 Inventário persistido
               </p>
-              <CardTitle className="mt-2 text-lg text-[#203033]">
-                {moduleTitle} cadastrados{" "}
-                <span className="ml-2 font-mono text-sm font-normal text-[#87918d]">
+              <CardTitle className="mt-2 flex items-center gap-2 text-lg text-[#203033]">
+                <span>{moduleTitle} cadastrados</span>
+                <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-[#edf3f1] px-2 py-0.5 font-mono text-sm font-normal text-[#0e5a63]">
                   {devices.length}
                 </span>
               </CardTitle>
@@ -294,6 +297,16 @@ export default function Devices({
             </Button>
           </CardHeader>
           <CardContent className="p-0">
+            {deviceTypeFilter === "ups" && devices.length > 0 && (
+              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto]">
+                <span>Equipamento / local</span>
+                <span>IP & protocolo</span>
+                <span>Saúde / energia</span>
+                <span>Bateria & autonomia</span>
+                <span>Carga (load)</span>
+                <span>Ações</span>
+              </div>
+            )}
             {query.isLoading ? (
               <div className="px-6 py-14 text-center text-sm text-[#87918d]">
                 Carregando dispositivos…
@@ -375,6 +388,8 @@ function DeviceRow({
     deviceType: string;
     manufacturer: string | null;
     model: string | null;
+    location: string | null;
+    department: string | null;
     snmpVersion: string;
     status: string;
   };
@@ -386,7 +401,7 @@ function DeviceRow({
   const isUps = device.deviceType === "ups";
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
-    { enabled: expanded && (device.deviceType === "printer" || isUps) }
+    { enabled: isUps || expanded }
   );
   const metrics = metricsQuery.data ?? [];
   const supplies = metrics.filter(item => item.category === "supplies");
@@ -400,78 +415,86 @@ function DeviceRow({
 
   return (
     <div className="px-6 py-5">
-      <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
-            <RadioTower className="h-4 w-4" />
+      {isUps ? (
+        <UpsSummaryRow
+          device={device}
+          metrics={metrics}
+          loading={metricsQuery.isLoading}
+          expanded={expanded}
+          onToggle={onToggle}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+              <RadioTower className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-[#203033]">
+                {device.name}
+              </p>
+              <p className="mt-1 truncate text-xs text-[#87918d]">
+                {device.manufacturer || "Fabricante não informado"}
+                {device.model ? ` · ${device.model}` : ""}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#203033]">
-              {device.name}
+          <div>
+            <p className="font-mono text-xs text-[#203033]">
+              {device.ipAddress}:{device.port}
             </p>
-            <p className="mt-1 truncate text-xs text-[#87918d]">
-              {device.manufacturer || "Fabricante não informado"}
-              {device.model ? ` · ${device.model}` : ""}
+            <p className="mt-1 text-xs text-[#87918d]">
+              SNMP {device.snmpVersion}
             </p>
           </div>
-        </div>
-        <div>
-          <p className="font-mono text-xs text-[#203033]">
-            {device.ipAddress}:{device.port}
-          </p>
-          <p className="mt-1 text-xs text-[#87918d]">
-            SNMP {device.snmpVersion}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-[#87918d]">Tipo</p>
-          <p className="mt-1 text-sm text-[#203033]">
-            {typeLabels[device.deviceType] || "Dispositivo"}
-          </p>
-        </div>
-        <StatusBadge status={device.status} />
-        <div className="flex gap-2">
-          {(device.deviceType === "printer" || isUps) && (
+          <div>
+            <p className="text-xs text-[#87918d]">Tipo</p>
+            <p className="mt-1 text-sm text-[#203033]">
+              {typeLabels[device.deviceType] || "Dispositivo"}
+            </p>
+          </div>
+          <StatusBadge status={device.status} />
+          <div className="flex gap-2">
+            {device.deviceType === "printer" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onToggle}
+                className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+              >
+                <Droplets className="mr-2 h-3.5 w-3.5" />
+                {expanded ? "Ocultar" : "Métricas"}
+                {expanded ? (
+                  <ChevronUp className="ml-2 h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="ml-2 h-3.5 w-3.5" />
+                )}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
-              onClick={onToggle}
-              className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+              onClick={onEdit}
+              className="rounded-lg border-[#dce0d9]"
             >
-              {isUps ? (
-                <BatteryCharging className="mr-2 h-3.5 w-3.5" />
-              ) : (
-                <Droplets className="mr-2 h-3.5 w-3.5" />
-              )}
-              {expanded ? "Ocultar" : "Métricas"}
-              {expanded ? (
-                <ChevronUp className="ml-2 h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="ml-2 h-3.5 w-3.5" />
-              )}
+              <Pencil className="mr-2 h-3.5 w-3.5" />
+              Editar
             </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onEdit}
-            className="rounded-lg border-[#dce0d9]"
-          >
-            <Pencil className="mr-2 h-3.5 w-3.5" />
-            Editar
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onDelete}
-            className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
-            aria-label={`Excluir ${device.name}`}
-          >
-            <Trash2 className="mr-2 h-3.5 w-3.5" />
-            Excluir
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onDelete}
+              className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+              aria-label={`Excluir ${device.name}`}
+            >
+              <Trash2 className="mr-2 h-3.5 w-3.5" />
+              Excluir
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       {expanded && (
         <div className="mt-3 rounded-xl border border-[#dce0d9] bg-[#fbfbf9] p-3">
           {metricsQuery.isLoading ? (
@@ -550,6 +573,166 @@ function DeviceRow({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function UpsSummaryRow({
+  device,
+  metrics,
+  loading,
+  expanded,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  device: {
+    name: string;
+    ipAddress: string;
+    port: number;
+    manufacturer: string | null;
+    model: string | null;
+    location: string | null;
+    department: string | null;
+    snmpVersion: string;
+    status: string;
+  };
+  metrics: Array<{
+    metricKey: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  }>;
+  loading: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const byKey = new Map(metrics.map(metric => [metric.metricKey, metric]));
+  const source = byKey.get("ups_output_source")?.valueText;
+  const battery = byKey.get("ups_charge")?.valueNumeric;
+  const runtime = byKey.get("ups_runtime")?.valueNumeric;
+  const load = byKey.get("ups_output_load")?.valueNumeric;
+  const onBattery = source === "Bateria" || source === "Em bateria";
+  const lowBattery = battery !== undefined && battery !== null && battery <= 20;
+  const sourceLabel = source || (loading ? "Carregando…" : "Sem leitura");
+  const sourceTone = lowBattery
+    ? "red"
+    : onBattery
+      ? "amber"
+      : source === "Rede elétrica"
+        ? "green"
+        : "muted";
+  const toneClasses = {
+    green: "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]",
+    amber: "border-[#ead59a] bg-[#fff9e8] text-[#a46b00]",
+    red: "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]",
+    muted: "border-[#dce0d9] bg-[#f4f5f3] text-[#77837e]",
+  }[sourceTone];
+  const displayNumber = (value: number | null | undefined) =>
+    value === null || value === undefined ? "—" : `${value}`;
+  const location =
+    device.location || device.department || "Local não informado";
+
+  return (
+    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto] md:items-center">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+          <BatteryCharging className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+            {device.name}
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-xs text-[#87918d]">
+            <MapPin className="h-3 w-3" />
+            {location}
+          </p>
+          <p className="mt-1 truncate text-xs text-[#87918d]">
+            {device.manufacturer || "Fabricante não informado"}
+            {device.model ? ` · ${device.model}` : ""}
+          </p>
+        </div>
+      </div>
+      <div>
+        <a
+          href={`http://${device.ipAddress}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-mono text-xs text-[#0e5a63] hover:underline"
+        >
+          {device.ipAddress}:{device.port}
+          <ExternalLink className="h-3 w-3" />
+        </a>
+        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
+      </div>
+      <div>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+          Saúde / energia
+        </p>
+        <div
+          className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${toneClasses}`}
+        >
+          {sourceLabel}
+        </div>
+        <div className="mt-1">
+          <StatusBadge status={device.status} />
+        </div>
+      </div>
+      <div>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+          Bateria & autonomia
+        </p>
+        <p
+          className={`text-sm font-semibold ${lowBattery ? "text-[#b94b42]" : "text-[#203033]"}`}
+        >
+          {lowBattery ? "🔴" : "🟢"} {displayNumber(battery)}%
+          <span className="font-normal text-[#6d7975]">
+            {runtime === null || runtime === undefined
+              ? ""
+              : ` (${runtime} min)`}
+          </span>
+        </p>
+      </div>
+      <div>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+          Carga (load)
+        </p>
+        <p className="text-sm font-semibold text-[#203033]">
+          <Gauge className="mr-1 inline h-4 w-4 text-[#0e5a63]" />
+          {displayNumber(load)}%
+        </p>
+      </div>
+      <div className="flex gap-2 md:justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onToggle}
+          className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+        >
+          <BatteryCharging className="mr-2 h-3.5 w-3.5" />
+          {expanded ? "Ocultar" : "Métricas"}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onEdit}
+          className="rounded-lg border-[#dce0d9]"
+          aria-label={`Editar ${device.name}`}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onDelete}
+          className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+          aria-label={`Excluir ${device.name}`}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
     </div>
   );
 }
