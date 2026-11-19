@@ -3,6 +3,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import Devices from "@/pages/Devices";
 import Home from "@/pages/Home";
+import Groups from "@/pages/Groups";
 import ModulePage from "@/pages/ModulePage";
 import NetworkRanges from "@/pages/NetworkRanges";
 import Discovery from "@/pages/Discovery";
@@ -58,11 +59,7 @@ function Router() {
         />
       </Route>
       <Route path="/grupos">
-        <ModulePage
-          eyebrow="Organização"
-          title="Grupos e setores"
-          description="A organização por unidade, setor, localização e grupo será conectada ao cadastro persistente."
-        />
+        <Groups />
       </Route>
       <Route path="/configuracoes">
         <ModulePage
