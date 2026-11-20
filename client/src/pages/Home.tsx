@@ -10,13 +10,11 @@ import {
   CheckCircle2,
   CircleDashed,
   Clock3,
-  Droplets,
   type LucideIcon,
   MonitorCheck,
   Plus,
   RadioTower,
   ServerCog,
-  Thermometer,
   WifiOff,
 } from "lucide-react";
 import { useLocation } from "wouter";
@@ -47,34 +45,6 @@ export default function Home() {
   });
   const summary = summaryQuery.data;
   const devices = devicesQuery.data ?? [];
-  const thermostatDevices = devices.filter(
-    device => device.deviceType === "thermostat"
-  );
-  const environmentQueries = trpc.useQueries(t =>
-    thermostatDevices.map(device =>
-      t.devices.metrics(
-        { deviceId: device.id },
-        { enabled: !devicesQuery.isLoading }
-      )
-    )
-  );
-  const environmentReadings = environmentQueries.flatMap(query =>
-    (
-      (query.data ?? []) as Array<{
-        category?: string;
-        metricKey: string;
-        label: string;
-        valueNumeric: number | null;
-        valueText: string | null;
-        unit: string | null;
-      }>
-    ).filter(
-      metric =>
-        metric.category === "environment" &&
-        (metric.valueNumeric !== null || Boolean(metric.valueText))
-    )
-  );
-  const environmentLoading = environmentQueries.some(query => query.isLoading);
   const attentionDevices = devices.filter(
     device => device.status === "offline" || device.status === "unknown"
   );
@@ -209,59 +179,6 @@ export default function Home() {
             tone="amber"
           />
         </section>
-
-        <Card className="mt-5 rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-          <CardHeader className="flex-row items-center justify-between px-6 pb-3 pt-5">
-            <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#0e5a63]">
-                Ambiente monitorado
-              </p>
-              <CardTitle className="mt-2 text-lg text-[#203033]">
-                Temperatura e umidade
-              </CardTitle>
-            </div>
-            <Thermometer className="h-5 w-5 text-[#0e5a63]" />
-          </CardHeader>
-          <CardContent className="grid gap-3 px-6 pb-5 sm:grid-cols-2">
-            {environmentLoading ? (
-              <p className="text-sm text-[#87918d]">
-                Aguardando leitura dos termostatos…
-              </p>
-            ) : environmentReadings.length === 0 ? (
-              <p className="text-sm text-[#87918d]">
-                Sem leitura de temperatura/umidade disponível. Aguardando
-                próxima coleta.
-              </p>
-            ) : (
-              environmentReadings.slice(0, 6).map((metric, index) => {
-                const isHumidity = /humidity|umidade/i.test(
-                  `${metric.metricKey} ${metric.label}`
-                );
-                const value =
-                  metric.valueNumeric === null
-                    ? metric.valueText
-                    : `${metric.valueNumeric.toFixed(1)}${metric.unit ?? ""}`;
-                const Icon = isHumidity ? Droplets : Thermometer;
-                return (
-                  <div
-                    key={`${metric.metricKey}-${index}`}
-                    className="flex items-center gap-3 rounded-xl border border-[#edf0eb] bg-[#fbfcfa] px-4 py-3"
-                  >
-                    <Icon className="h-4 w-4 text-[#0e5a63]" />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs text-[#87918d]">
-                        {metric.label}
-                      </p>
-                      <p className="mt-1 text-lg font-semibold text-[#203033]">
-                        {value}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </CardContent>
-        </Card>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
           <Card className="rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)]">

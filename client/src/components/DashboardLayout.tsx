@@ -21,6 +21,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
+import { trpc } from "@/lib/trpc";
 import {
   Activity,
   Battery,
@@ -39,6 +40,7 @@ import {
   ScanFace,
   Server,
   Thermometer,
+  Droplets,
   Settings2,
   Users,
 } from "lucide-react";
@@ -152,6 +154,42 @@ function DashboardLayoutContent({
   const sidebarRef = useRef<HTMLDivElement>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
+  const environmentDevicesQuery = trpc.devices.list.useQuery(undefined, {
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+  const environmentDevices = (environmentDevicesQuery.data ?? []).filter(
+    device => device.deviceType === "thermostat"
+  );
+  const environmentQueries = trpc.useQueries(t =>
+    environmentDevices.map(device =>
+      t.devices.metrics(
+        { deviceId: device.id },
+        {
+          refetchInterval: 30_000,
+          refetchIntervalInBackground: false,
+          refetchOnWindowFocus: true,
+        }
+      )
+    )
+  );
+  const environmentMetrics = environmentQueries.flatMap(query =>
+    (query.data ?? []).filter(
+      metric =>
+        metric.category === "environment" &&
+        (metric.valueNumeric !== null || Boolean(metric.valueText))
+    )
+  );
+  const temperatureMetric = environmentMetrics.find(metric =>
+    /temperature|temperatura/i.test(`${metric.metricKey} ${metric.label}`)
+  );
+  const humidityMetric = environmentMetrics.find(metric =>
+    /humidity|umidade/i.test(`${metric.metricKey} ${metric.label}`)
+  );
+  const environmentLoading =
+    environmentDevicesQuery.isLoading ||
+    environmentQueries.some(query => query.isLoading);
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -268,16 +306,95 @@ function DashboardLayoutContent({
         />
       </div>
       <SidebarInset className="bg-[#f5f4f0]">
-        {isMobile && (
-          <div className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[#dce0d9] bg-[#f8f8f5]/95 px-3 backdrop-blur">
-            <SidebarTrigger className="h-9 w-9 rounded-lg" />
-            <span className="text-sm font-medium text-[#203033]">
-              {activeMenuItem?.label ?? "Menu"}
-            </span>
-          </div>
-        )}
+        <EnvironmentTopbar
+          isMobile={isMobile}
+          activeLabel={activeMenuItem?.label ?? "Menu"}
+          loading={environmentLoading}
+          temperature={temperatureMetric}
+          humidity={humidityMetric}
+        />
         <main className="min-h-screen flex-1">{children}</main>
       </SidebarInset>
     </>
+  );
+}
+
+function EnvironmentTopbar({
+  isMobile,
+  activeLabel,
+  loading,
+  temperature,
+  humidity,
+}: {
+  isMobile: boolean;
+  activeLabel: string;
+  loading: boolean;
+  temperature?: { valueNumeric: number | null; valueText: string | null };
+  humidity?: { valueNumeric: number | null; valueText: string | null };
+}) {
+  const temperatureAlert =
+    temperature?.valueNumeric !== null &&
+    temperature?.valueNumeric !== undefined &&
+    (temperature.valueNumeric < 0 || temperature.valueNumeric > 40);
+  const humidityAlert =
+    humidity?.valueNumeric !== null &&
+    humidity?.valueNumeric !== undefined &&
+    (humidity.valueNumeric < 20 || humidity.valueNumeric > 80);
+  const hasAlert = temperatureAlert || humidityAlert;
+  const formatValue = (metric?: {
+    valueNumeric: number | null;
+    valueText: string | null;
+  }) => {
+    if (!metric) return "Sem leitura";
+    if (metric.valueNumeric !== null)
+      return `${metric.valueNumeric.toFixed(2)}${metric.valueText?.includes("%") ? " %" : " °C"}`;
+    return metric.valueText || "Sem leitura";
+  };
+  return (
+    <div className="sticky top-0 z-40 flex min-h-14 items-center gap-3 border-b border-[#dce0d9] bg-[#f8f8f5]/95 px-3 py-2 backdrop-blur sm:px-6">
+      {isMobile && (
+        <>
+          <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
+          <span className="hidden text-sm font-medium text-[#203033] sm:inline">
+            {activeLabel}
+          </span>
+        </>
+      )}
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-[#b94b42]" : loading ? "bg-[#a76c16]" : temperature || humidity ? "bg-[#2d7a45]" : "bg-[#87918d]"}`}
+          />
+          <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#0e5a63]">
+            Ambiente monitorado
+          </span>
+          {hasAlert && (
+            <span className="hidden rounded-full bg-[#fff0ee] px-2 py-0.5 text-[10px] font-semibold text-[#b94b42] sm:inline">
+              Fora da faixa
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
+          <span
+            className={
+              temperatureAlert
+                ? "font-semibold text-[#b94b42]"
+                : "text-[#203033]"
+            }
+          >
+            <Thermometer className="mr-1 inline h-3.5 w-3.5 text-[#0e5a63]" />
+            {loading ? "…" : formatValue(temperature)}
+          </span>
+          <span
+            className={
+              humidityAlert ? "font-semibold text-[#b94b42]" : "text-[#203033]"
+            }
+          >
+            <Droplets className="mr-1 inline h-3.5 w-3.5 text-[#0e5a63]" />
+            {loading ? "…" : formatValue(humidity)}
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }
