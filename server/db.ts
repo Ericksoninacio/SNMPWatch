@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   alerts,
@@ -192,6 +192,86 @@ export async function listDeviceMetrics(deviceId: number) {
     .from(deviceMetrics)
     .where(eq(deviceMetrics.deviceId, deviceId))
     .orderBy(deviceMetrics.category, deviceMetrics.id);
+}
+
+export async function listNetworkTrafficSummaries(deviceIds: number[]) {
+  const db = await getDb();
+  if (!db || deviceIds.length === 0) return [];
+  const rows = await db
+    .select({
+      deviceId: deviceMetrics.deviceId,
+      metricKey: deviceMetrics.metricKey,
+      label: deviceMetrics.label,
+      valueNumeric: deviceMetrics.valueNumeric,
+      valueText: deviceMetrics.valueText,
+      observedAt: deviceMetrics.observedAt,
+    })
+    .from(deviceMetrics)
+    .where(inArray(deviceMetrics.deviceId, deviceIds));
+  const summaries = new Map<
+    number,
+    {
+      deviceId: number;
+      rxBps: number | null;
+      txBps: number | null;
+      peakBps: number | null;
+      interfaceName: string | null;
+      observedAt: Date | null;
+      uptimeText: string | null;
+      interfacesTotal: number | null;
+      interfacesUp: number | null;
+    }
+  >();
+  for (const row of rows) {
+    const current = summaries.get(row.deviceId) ?? {
+      deviceId: row.deviceId,
+      rxBps: null,
+      txBps: null,
+      peakBps: null,
+      interfaceName: null,
+      observedAt: null,
+      uptimeText: null,
+      interfacesTotal: null,
+      interfacesUp: null,
+    };
+    if (row.metricKey === "network_uptime") current.uptimeText = row.valueText;
+    if (row.metricKey === "network_interfaces_total")
+      current.interfacesTotal = row.valueNumeric;
+    if (row.metricKey === "network_interfaces_up")
+      current.interfacesUp = row.valueNumeric;
+    if (
+      row.valueNumeric !== null &&
+      (row.metricKey.endsWith("_in_rate") ||
+        row.metricKey.endsWith("_out_rate"))
+    ) {
+      const isRx = row.metricKey.endsWith("_in_rate");
+      const isPeak =
+        current.peakBps === null || row.valueNumeric > current.peakBps;
+      if (isRx) current.rxBps = Math.max(current.rxBps ?? 0, row.valueNumeric);
+      else current.txBps = Math.max(current.txBps ?? 0, row.valueNumeric);
+      if (isPeak) {
+        current.peakBps = row.valueNumeric;
+        current.interfaceName = row.label.split(" · ")[0] || null;
+      }
+    }
+    if (!current.observedAt || row.observedAt > current.observedAt)
+      current.observedAt = row.observedAt;
+    summaries.set(row.deviceId, current);
+  }
+  return deviceIds.map(
+    deviceId =>
+      summaries.get(deviceId) ?? {
+        deviceId,
+        rxBps: null,
+        txBps: null,
+        peakBps: null,
+        interfaceName: null,
+        observedAt: null,
+        uptimeText: null,
+        interfacesTotal: null,
+        interfacesUp: null,
+      }
+  );
 }
 
 export async function replaceDeviceMetrics(

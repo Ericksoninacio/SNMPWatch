@@ -86,69 +86,26 @@ type DeviceTypeFilter =
 
 type StatusFilter = "all" | "online" | "offline";
 
-type NetworkMetric = {
-  category?: string;
-  metricKey: string;
-  label: string;
-  valueNumeric: number | null;
-  valueText: string | null;
-  unit: string | null;
-};
-
 type TrafficSummary = {
-  maxMbps: number | null;
-  maxInterface: string | null;
+  deviceId: number;
+  rxBps: number | null;
+  txBps: number | null;
+  peakBps: number | null;
+  interfaceName: string | null;
+  observedAt: Date | string | null;
+  uptimeText: string | null;
+  interfacesTotal: number | null;
+  interfacesUp: number | null;
   hasRate: boolean;
+  maxMbps: number | null;
 };
 
-function toMbps(value: number, unit: string | null) {
-  const normalized = (unit ?? "").toLowerCase().replace(/\s/g, "");
-  if (normalized.includes("gbps")) return value * 1000;
-  if (normalized.includes("kbps")) return value / 1000;
-  if (normalized.includes("bps") && !normalized.includes("mbps"))
-    return value / 1_000_000;
-  return value;
-}
-
-function summarizeNetworkTraffic(metrics: NetworkMetric[]): TrafficSummary {
-  const rates = metrics.filter(metric => {
-    const key = metric.metricKey.toLowerCase();
-    const label = metric.label.toLowerCase();
-    const hasDirection =
-      /(?:^|_)(?:in|out|entrada|saida|saída)(?:_|$)/.test(key) ||
-      /(entrada|saída|saida|inbound|outbound)/.test(label);
-    const hasRateUnit = /(bps|mbps|gbps|kbps)/i.test(metric.unit ?? "");
-    const hasRateKey = /(?:rate|traffic|throughput|mbps|bps)/i.test(key);
-    return (
-      metric.valueNumeric !== null &&
-      hasDirection &&
-      (hasRateUnit || hasRateKey)
-    );
-  });
-  if (rates.length === 0)
-    return { maxMbps: null, maxInterface: null, hasRate: false };
-
-  const highest = rates.reduce(
-    (current, metric) => {
-      const value = toMbps(metric.valueNumeric ?? 0, metric.unit);
-      return value > current.value ? { value, metric } : current;
-    },
-    { value: -1, metric: rates[0] }
-  );
-  const match = highest.metric.metricKey.match(/port_(\d+)_/i);
-  const interfaceName =
-    highest.metric.label.split(" · ")[0] ||
-    (match ? `Interface ${match[1]}` : "Interface não identificada");
-  return {
-    maxMbps: highest.value,
-    maxInterface: interfaceName,
-    hasRate: true,
-  };
-}
-
-function formatMbps(value: number | null) {
-  if (value === null) return "Sem leitura de taxa";
-  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} Mbps`;
+function formatRate(value: number | null) {
+  if (value === null) return "—";
+  if (value >= 1_000_000_000)
+    return `${(value / 1_000_000_000).toFixed(1)} Gbps`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} Mbps`;
+  return `${(value / 1_000).toFixed(1)} Kbps`;
 }
 
 function compareIpv4(left: string, right: string) {
@@ -209,10 +166,14 @@ export default function Devices({
   const networkDevices = moduleDevices.filter(device =>
     ["network", "router", "access_point"].includes(device.deviceType)
   );
-  const networkMetricQueries = trpc.useQueries(t =>
-    networkDevices.map(device =>
-      t.devices.metrics({ deviceId: device.id }, { enabled: isNetworkModule })
-    )
+  const trafficQuery = trpc.devices.networkTraffic.useQuery(
+    { deviceIds: networkDevices.map(device => device.id) },
+    {
+      enabled: isNetworkModule && networkDevices.length > 0,
+      refetchInterval: 5000,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: true,
+    }
   );
   const parsedTrafficThreshold = Number(trafficThreshold);
   const trafficThresholdMbps =
@@ -222,15 +183,25 @@ export default function Devices({
   const trafficByDevice = useMemo(
     () =>
       new Map(
-        networkDevices.map((device, index) => [
-          device.id,
-          summarizeNetworkTraffic(
-            (networkMetricQueries[index]?.data ?? []) as NetworkMetric[]
-          ),
+        (trafficQuery.data ?? []).map(summary => [
+          summary.deviceId,
+          {
+            ...summary,
+            hasRate: summary.rxBps !== null || summary.txBps !== null,
+            maxMbps:
+              summary.peakBps === null ? null : summary.peakBps / 1_000_000,
+          },
         ])
       ),
-    [networkDevices, networkMetricQueries]
+    [trafficQuery.data]
   );
+  const latestTrafficAt = (trafficQuery.data ?? [])
+    .map(summary => summary.observedAt)
+    .filter(Boolean)
+    .sort(
+      (left, right) =>
+        new Date(right ?? 0).getTime() - new Date(left ?? 0).getTime()
+    )[0];
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
   const searchedDevices = moduleDevices.filter(device => {
     if (!normalizedSearch) return true;
@@ -458,6 +429,19 @@ export default function Devices({
                 />
                 Mbps
               </label>
+              <span
+                className="flex items-center gap-1 text-xs text-[#87918d]"
+                title="A atualização é pausada quando a aba fica inativa"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${trafficQuery.isFetching ? "animate-spin text-[#0e5a63]" : ""}`}
+                />
+                {trafficQuery.isFetching
+                  ? "Atualizando…"
+                  : latestTrafficAt
+                    ? `Amostra ${new Date(latestTrafficAt).toLocaleTimeString("pt-BR")}`
+                    : "Aguardando amostra"}
+              </span>
             </>
           )}
         </div>
@@ -549,7 +533,7 @@ export default function Devices({
                 <span>IP & protocolo</span>
                 <span>Sistema / uptime</span>
                 <span>Portas ativas</span>
-                <span>Maior tráfego</span>
+                <span>Tráfego atual (RX / TX)</span>
                 <span>Ações</span>
               </div>
             )}
@@ -670,7 +654,7 @@ function DeviceRow({
   );
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
-    { enabled: isUps || isPrinter || isNetworkDevice || expanded }
+    { enabled: isUps || isPrinter || expanded }
   );
   const metrics = metricsQuery.data ?? [];
   const supplies = metrics.filter(item => item.category === "supplies");
@@ -937,9 +921,16 @@ function NetworkSummaryRow({
   refreshing: boolean;
 }) {
   const byKey = new Map(metrics.map(metric => [metric.metricKey, metric]));
-  const uptime = byKey.get("network_uptime")?.valueText || "Sem leitura";
-  const total = byKey.get("network_interfaces_total")?.valueNumeric;
-  const active = byKey.get("network_interfaces_up")?.valueNumeric;
+  const uptime =
+    byKey.get("network_uptime")?.valueText ||
+    trafficSummary?.uptimeText ||
+    "Sem leitura";
+  const total =
+    byKey.get("network_interfaces_total")?.valueNumeric ??
+    trafficSummary?.interfacesTotal;
+  const active =
+    byKey.get("network_interfaces_up")?.valueNumeric ??
+    trafficSummary?.interfacesUp;
   const location =
     device.location || device.department || "Local não informado";
   return (
@@ -1001,24 +992,32 @@ function NetworkSummaryRow({
         }
       >
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
-          Maior tráfego
+          Tráfego atual
         </p>
         {trafficSummary?.hasRate ? (
           <>
             <p
               className={`text-sm font-semibold ${(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps ? "text-[#b94b42]" : "text-[#203033]"}`}
             >
-              {formatMbps(trafficSummary.maxMbps)}
+              <span className="text-[#0e5a63]">
+                ↓ {formatRate(trafficSummary.rxBps)}
+              </span>
+              <span className="mx-1 text-[#87918d]">|</span>
+              <span className="text-[#a76c16]">
+                ↑ {formatRate(trafficSummary.txBps)}
+              </span>
             </p>
             <p className="mt-1 truncate text-xs text-[#6d7975]">
-              {trafficSummary.maxInterface}
+              Maior:{" "}
+              {trafficSummary.interfaceName || "interface não identificada"} ·
+              pico {formatRate(trafficSummary.peakBps)}
               {(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps
                 ? " · Acima do limite"
                 : ""}
             </p>
           </>
         ) : (
-          <p className="text-xs text-[#87918d]">Sem leitura de taxa</p>
+          <p className="text-xs text-[#87918d]">Aguardando próxima amostra</p>
         )}
       </div>
       <div className="flex gap-2 md:justify-end">

@@ -10,6 +10,7 @@ import {
   getDeviceById,
   getOverview,
   listDeviceMetrics,
+  listNetworkTrafficSummaries,
   listDevices,
   listNetworkRanges,
   recordDeviceCheck,
@@ -77,6 +78,11 @@ export const appRouter = router({
     metrics: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),
+    networkTraffic: localProcedure
+      .input(
+        z.object({ deviceIds: z.array(z.number().int().positive()).max(500) })
+      )
+      .query(({ input }) => listNetworkTrafficSummaries(input.deviceIds)),
     refresh: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .mutation(async ({ input }) => {

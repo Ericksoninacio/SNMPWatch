@@ -16,9 +16,18 @@ const IF_OIDS = {
   highSpeed: "1.3.6.1.2.1.31.1.1.1.15",
   inOctets: "1.3.6.1.2.1.31.1.1.1.6",
   outOctets: "1.3.6.1.2.1.31.1.1.1.10",
+  inOctets32: "1.3.6.1.2.1.2.2.1.10",
+  outOctets32: "1.3.6.1.2.1.2.2.1.16",
   inErrors: "1.3.6.1.2.1.2.2.1.14",
   outDiscards: "1.3.6.1.2.1.2.2.1.19",
 };
+
+type NetworkCounterSample = {
+  observedAt: number;
+  counters: Map<number, { inOctets: number | null; outOctets: number | null }>;
+};
+
+const networkCounterSamples = new Map<string, NetworkCounterSample>();
 
 const ENVIRONMENT_OIDS = {
   sensorType: "1.3.6.1.2.1.99.1.1.1.1",
@@ -532,6 +541,8 @@ export async function collectNetworkMetrics(input: {
     speeds,
     inOctets,
     outOctets,
+    inOctets32,
+    outOctets32,
     inErrors,
     outDiscards,
   ] = await Promise.all(
@@ -552,6 +563,8 @@ export async function collectNetworkMetrics(input: {
     speeds,
     inOctets,
     outOctets,
+    inOctets32,
+    outOctets32,
     inErrors,
     outDiscards,
   ];
@@ -561,6 +574,8 @@ export async function collectNetworkMetrics(input: {
     "highSpeed",
     "inOctets",
     "outOctets",
+    "inOctets32",
+    "outOctets32",
     "inErrors",
     "outDiscards",
   ] as const;
@@ -574,6 +589,38 @@ export async function collectNetworkMetrics(input: {
     }
   });
   const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  const sampleKey = `${input.ipAddress}:${input.port}`;
+  const observedAt = Date.now();
+  const previousSample = networkCounterSamples.get(sampleKey);
+  const elapsedSeconds = previousSample
+    ? (observedAt - previousSample.observedAt) / 1000
+    : null;
+  const currentCounters = new Map<
+    number,
+    { inOctets: number | null; outOctets: number | null }
+  >();
+  for (const [index, row] of rowsByIndex) {
+    currentCounters.set(index, {
+      inOctets: numericValue(row.inOctets ?? row.inOctets32),
+      outOctets: numericValue(row.outOctets ?? row.outOctets32),
+    });
+  }
+  networkCounterSamples.set(sampleKey, {
+    observedAt,
+    counters: currentCounters,
+  });
+  const counterRate = (current: number | null, previous: number | null) => {
+    if (
+      current === null ||
+      previous === null ||
+      !elapsedSeconds ||
+      elapsedSeconds <= 0
+    )
+      return null;
+    // Queda do contador indica reset ou wrap; não converter em pico falso.
+    if (current < previous) return null;
+    return ((current - previous) * 8) / elapsedSeconds;
+  };
   const uptimeTicks = numericValue(input.sysUpTime);
   const uptimeSeconds =
     uptimeTicks === null ? null : Math.floor(uptimeTicks / 100);
@@ -638,6 +685,31 @@ export async function collectNetworkMetrics(input: {
       );
     const errors = numericValue(row.inErrors);
     const discards = numericValue(row.outDiscards);
+    const previousCounters = previousSample?.counters.get(index);
+    const rxRate = counterRate(
+      currentCounters.get(index)?.inOctets ?? null,
+      previousCounters?.inOctets ?? null
+    );
+    const txRate = counterRate(
+      currentCounters.get(index)?.outOctets ?? null,
+      previousCounters?.outOctets ?? null
+    );
+    if (rxRate !== null)
+      metrics.push(
+        metric("traffic", `port_${index}_in_rate`, `${name} · entrada`, {
+          valueNumeric: rxRate,
+          valueText: `${rxRate.toFixed(0)} bps`,
+          unit: " bps",
+        })
+      );
+    if (txRate !== null)
+      metrics.push(
+        metric("traffic", `port_${index}_out_rate`, `${name} · saída`, {
+          valueNumeric: txRate,
+          valueText: `${txRate.toFixed(0)} bps`,
+          unit: " bps",
+        })
+      );
     if (errors !== null)
       metrics.push(
         metric(
