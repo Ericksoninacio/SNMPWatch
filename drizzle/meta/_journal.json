@@ -36,6 +36,13 @@
       "when": 1794976832700,
       "tag": "0004_printer_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1795148739096,
+      "tag": "0005_add_facial_device_type",
+      "breakpoints": true
     }
   ]
 }

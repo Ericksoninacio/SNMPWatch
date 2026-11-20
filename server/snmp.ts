@@ -784,6 +784,7 @@ export type DiscoveryResult = {
     | "access_point"
     | "ups"
     | "server"
+    | "facial"
     | "other";
 };
 
@@ -799,6 +800,8 @@ function classifyDevice(result: Pick<SnmpResult, "sysDescr" | "sysName">) {
     return "ups" as const;
   if (/access.?point|wireless|wi-?fi|aruba|unifi|cisco aironet/.test(text))
     return "access_point" as const;
+  if (/idface|facial|biometric|biometria|face recognition/.test(text))
+    return "facial" as const;
   if (/router|roteador|gateway|mikrotik|fortigate|firewall/.test(text))
     return "router" as const;
   if (/switch|bridge|ethernet|catalyst|procurve|aruba cx/.test(text))

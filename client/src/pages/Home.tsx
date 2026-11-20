@@ -26,6 +26,7 @@ const deviceTypeLabel: Record<string, string> = {
   access_point: "Access point",
   ups: "Nobreak",
   server: "Servidor",
+  facial: "iDFace Facial",
   other: "Outro dispositivo",
 };
 
@@ -58,6 +59,7 @@ export default function Home() {
     ["network", "Rede"],
     ["printer", "Impressoras"],
     ["server", "Servidores"],
+    ["facial", "Facial"],
   ].map(([type, label]) => {
     const group = devices.filter(device =>
       type === "network"
@@ -479,6 +481,7 @@ function devicePath(deviceType: string) {
   if (["network", "router", "access_point"].includes(deviceType))
     return "/rede";
   if (deviceType === "server") return "/servidores";
+  if (deviceType === "facial") return "/facial";
   return "/dispositivos";
 }
 

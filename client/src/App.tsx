@@ -31,6 +31,9 @@ function Router() {
       <Route path="/servidores">
         <Devices deviceTypeFilter="server" />
       </Route>
+      <Route path="/facial">
+        <Devices deviceTypeFilter="facial" />
+      </Route>
       <Route path="/outros">
         <Devices deviceTypeFilter="other" />
       </Route>

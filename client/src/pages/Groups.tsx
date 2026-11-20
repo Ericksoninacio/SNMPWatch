@@ -24,6 +24,7 @@ const typeLabels: Record<string, string> = {
   access_point: "Access point",
   ups: "Nobreak",
   server: "Servidor",
+  facial: "iDFace Facial",
   other: "Outro dispositivo",
 };
 
@@ -140,6 +141,7 @@ export default function Groups() {
         | "access_point"
         | "ups"
         | "server"
+        | "facial"
         | "other",
       snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
       snmpCommunity: community,

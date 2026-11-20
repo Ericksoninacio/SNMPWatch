@@ -42,6 +42,7 @@ const typeOptions = [
   ["access_point", "Access point"],
   ["ups", "Nobreak"],
   ["server", "Servidor"],
+  ["facial", "iDFace Facial"],
   ["other", "Outro dispositivo"],
 ] as const;
 const typeLabels = Object.fromEntries(typeOptions);
@@ -78,6 +79,7 @@ type DeviceTypeFilter =
   | "network"
   | "ups"
   | "server"
+  | "facial"
   | "other";
 
 type StatusFilter = "all" | "online" | "offline";
@@ -274,9 +276,11 @@ export default function Devices({
         ? "Nobreaks"
         : deviceTypeFilter === "server"
           ? "Servidores"
-          : deviceTypeFilter === "other"
-            ? "Outros dispositivos"
-            : "Dispositivos";
+          : deviceTypeFilter === "facial"
+            ? "Facial"
+            : deviceTypeFilter === "other"
+              ? "Outros dispositivos"
+              : "Dispositivos";
   const moduleDescription = isPrinterModule
     ? "Acompanhe suprimentos e informações das impressoras cadastradas."
     : isNetworkModule
@@ -285,9 +289,11 @@ export default function Devices({
         ? "Acompanhe estado da bateria, autonomia, carga e energia dos nobreaks."
         : deviceTypeFilter === "server"
           ? "Acompanhe os servidores cadastrados no inventário SNMP."
-          : deviceTypeFilter === "other"
-            ? "Acompanhe equipamentos que ainda não possuem um módulo específico."
-            : "Teste o SNMP antes de salvar e edite o equipamento quando a configuração mudar.";
+          : deviceTypeFilter === "facial"
+            ? "Acompanhe os dispositivos iDFace Facial cadastrados."
+            : deviceTypeFilter === "other"
+              ? "Acompanhe equipamentos que ainda não possuem um módulo específico."
+              : "Teste o SNMP antes de salvar e edite o equipamento quando a configuração mudar.";
   const newDeviceType =
     deviceTypeFilter === "printer"
       ? "printer"
@@ -297,9 +303,11 @@ export default function Devices({
           ? "ups"
           : deviceTypeFilter === "server"
             ? "server"
-            : deviceTypeFilter === "other"
-              ? "other"
-              : "ups";
+            : deviceTypeFilter === "facial"
+              ? "facial"
+              : deviceTypeFilter === "other"
+                ? "other"
+                : "ups";
   const inventoryLabel = isPrinterModule ? "cadastradas" : "cadastrados";
   const refreshDevice = trpc.devices.refresh.useMutation({
     onSuccess: data => {
@@ -365,7 +373,9 @@ export default function Devices({
                 ? "Novo nobreak"
                 : deviceTypeFilter === "server"
                   ? "Novo servidor"
-                  : "Novo dispositivo"}
+                  : deviceTypeFilter === "facial"
+                    ? "Novo iDFace Facial"
+                    : "Novo dispositivo"}
           </Button>
         </header>
         <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dce0d9] bg-white p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
@@ -1518,6 +1528,7 @@ function DeviceDialog({
       | "access_point"
       | "ups"
       | "server"
+      | "facial"
       | "other",
     snmpVersion: form.snmpVersion,
     snmpCommunity: form.snmpCommunity,

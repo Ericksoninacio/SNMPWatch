@@ -16,6 +16,7 @@ const labels: Record<string, string> = {
   access_point: "Access point",
   ups: "Nobreak",
   server: "Servidor",
+  facial: "iDFace Facial",
   other: "Outro dispositivo",
 };
 
