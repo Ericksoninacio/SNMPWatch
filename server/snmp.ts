@@ -26,6 +26,11 @@ const ENVIRONMENT_OIDS = {
   sensorValue: "1.3.6.1.2.1.99.1.1.1.4",
 };
 
+const DCM_SE10_OIDS = {
+  temperature: "1.3.6.1.4.1.49542.1.1.0",
+  humidity: "1.3.6.1.4.1.49542.1.2.0",
+};
+
 const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
@@ -676,6 +681,36 @@ export async function collectEnvironmentMetrics(input: {
   snmpVersion: "v1" | "v2c";
   community: string;
 }) {
+  const dcmRows = await readOidsSafely(
+    input.ipAddress,
+    input.community,
+    input.snmpVersion,
+    input.port,
+    Object.values(DCM_SE10_OIDS),
+    "DCM SE-10"
+  );
+  const dcmValues = valueMap(dcmRows);
+  const dcmMetrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  const dcmTemperature = numericValue(dcmValues.get(DCM_SE10_OIDS.temperature));
+  const dcmHumidity = numericValue(dcmValues.get(DCM_SE10_OIDS.humidity));
+  if (dcmTemperature !== null)
+    dcmMetrics.push(
+      metric("environment", "dcm_se10_temperature", "Temperatura", {
+        valueNumeric: dcmTemperature,
+        valueText: `${dcmTemperature.toFixed(2)} °C`,
+        unit: " °C",
+      })
+    );
+  if (dcmHumidity !== null)
+    dcmMetrics.push(
+      metric("environment", "dcm_se10_humidity", "Umidade", {
+        valueNumeric: dcmHumidity,
+        valueText: `${dcmHumidity.toFixed(2)} %`,
+        unit: " %",
+      })
+    );
+  if (dcmMetrics.length > 0) return dcmMetrics;
+
   const [types, scales, values] = await Promise.all(
     [
       ENVIRONMENT_OIDS.sensorType,
@@ -943,7 +978,7 @@ function classifyDevice(result: Pick<SnmpResult, "sysDescr" | "sysName">) {
   if (/access.?point|wireless|wi-?fi|aruba|unifi|cisco aironet/.test(text))
     return "access_point" as const;
   if (
-    /thermostat|termostato|temperature controller|humidity controller/.test(
+    /thermostat|termostato|temperature controller|humidity controller|se-?10/.test(
       text
     )
   )
@@ -1007,15 +1042,17 @@ export async function discoverHost(input: {
       input.retries
     );
     const text = `${result.sysDescr ?? ""} ${result.sysName ?? ""}`;
-    const deviceType = classifyDevice(result);
+    const normalizedObjectId = normalizeOid(result.sysObjectID ?? "");
+    const isDcmSe10 = normalizedObjectId.startsWith("1.3.6.1.4.1.49542");
+    const deviceType = isDcmSe10 ? "thermostat" : classifyDevice(result);
     return {
       ipAddress: input.ipAddress,
       name: result.sysName || result.sysDescr?.slice(0, 80) || input.ipAddress,
       sysName: result.sysName,
       sysDescr: result.sysDescr,
       sysLocation: result.sysLocation,
-      manufacturer: inferManufacturer(text),
-      model: result.sysDescr?.slice(0, 160) || null,
+      manufacturer: isDcmSe10 ? "DCM Tecnologia" : inferManufacturer(text),
+      model: isDcmSe10 ? "SE-10" : result.sysDescr?.slice(0, 160) || null,
       deviceType,
     };
   } catch {
