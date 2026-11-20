@@ -322,16 +322,16 @@ export default function Devices({
       <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
         <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />{" "}
+            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" />{" "}
               {deviceTypeFilter === "all"
                 ? "Inventário operacional"
                 : "Módulo especializado"}
             </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
               {moduleTitle}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
               {moduleDescription}
             </p>
           </div>
@@ -344,7 +344,7 @@ export default function Devices({
                 },
               })
             }
-            className="h-11 rounded-xl bg-[#0e5a63] px-5 text-white hover:bg-[#0a4750]"
+            className="h-11 rounded-xl bg-primary px-5 text-white hover:bg-primary/90"
           >
             <Plus className="mr-2 h-4 w-4" />
             {deviceTypeFilter === "printer"
@@ -360,14 +360,14 @@ export default function Devices({
                       : "Novo dispositivo"}
           </Button>
         </header>
-        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dce0d9] bg-white p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87918d]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={searchTerm}
               onChange={event => setSearchTerm(event.target.value)}
               placeholder="Pesquisar por IP ou descrição..."
-              className="h-10 rounded-xl border-[#dce0d9] pl-9"
+              className="h-10 rounded-xl border-border pl-9"
               aria-label="Pesquisar dispositivos por IP ou descrição"
             />
           </div>
@@ -377,7 +377,7 @@ export default function Devices({
             onClick={() =>
               setSortDirection(current => (current === "asc" ? "desc" : "asc"))
             }
-            className="h-10 shrink-0 rounded-xl border-[#bcd2cf] text-[#0e5a63]"
+            className="h-10 shrink-0 rounded-xl border-[#bcd2cf] text-primary"
           >
             {sortDirection === "asc" ? (
               <ArrowDownAZ className="mr-2 h-4 w-4" />
@@ -396,7 +396,7 @@ export default function Devices({
                     current === "ip" ? "traffic" : "ip"
                   )
                 }
-                className={`h-10 shrink-0 rounded-xl ${trafficSort === "traffic" ? "border-[#0e5a63] bg-[#edf3f1] text-[#0e5a63]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                className={`h-10 shrink-0 rounded-xl ${trafficSort === "traffic" ? "border-primary bg-[#edf3f1] text-primary" : "border-border text-muted-foreground"}`}
                 title="Ordena pelos maiores valores de taxa disponíveis; itens sem leitura ficam no fim"
               >
                 <Gauge className="mr-2 h-4 w-4" />
@@ -412,12 +412,12 @@ export default function Devices({
                     current === "all" ? "alert" : "all"
                   )
                 }
-                className={`h-10 shrink-0 rounded-xl ${trafficFilter === "alert" ? "border-[#b94b42] bg-[#fff0ee] text-[#b94b42]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                className={`h-10 shrink-0 rounded-xl ${trafficFilter === "alert" ? "border-[#b94b42] bg-destructive/10 text-[#b94b42]" : "border-border text-muted-foreground"}`}
                 title="Exibe somente equipamentos com taxa acima do limite configurado"
               >
                 Alto tráfego
               </Button>
-              <label className="flex h-10 items-center gap-2 rounded-xl border border-[#dce0d9] px-3 text-xs text-[#6d7975]">
+              <label className="flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-xs text-muted-foreground">
                 Limite
                 <Input
                   type="number"
@@ -431,11 +431,11 @@ export default function Devices({
                 Mbps
               </label>
               <span
-                className="flex items-center gap-1 text-xs text-[#87918d]"
+                className="flex items-center gap-1 text-xs text-muted-foreground"
                 title="A atualização é pausada quando a aba fica inativa"
               >
                 <RefreshCw
-                  className={`h-3.5 w-3.5 ${trafficQuery.isFetching ? "animate-spin text-[#0e5a63]" : ""}`}
+                  className={`h-3.5 w-3.5 ${trafficQuery.isFetching ? "animate-spin text-primary" : ""}`}
                 />
                 {trafficQuery.isFetching
                   ? "Atualizando…"
@@ -447,7 +447,7 @@ export default function Devices({
           )}
         </div>
         {isNetworkModule && (
-          <p className="-mt-2 mb-5 text-xs leading-5 text-[#87918d]">
+          <p className="-mt-2 mb-5 text-xs leading-5 text-muted-foreground">
             O alerta usa somente uma taxa de entrada/saída fornecida pela coleta
             SNMP. Ele aponta o equipamento e a interface; não identifica o
             processo, aplicativo ou arquivo transferido.
@@ -474,7 +474,7 @@ export default function Devices({
                   variant="outline"
                   size="sm"
                   onClick={() => setStatusFilter(filter)}
-                  className={`rounded-full ${statusFilter === filter ? "border-[#0e5a63] bg-[#edf3f1] text-[#0e5a63]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                  className={`rounded-full ${statusFilter === filter ? "border-primary bg-[#edf3f1] text-primary" : "border-border text-muted-foreground"}`}
                 >
                   {label} <span className="ml-1 font-mono">{count}</span>
                 </Button>
@@ -482,17 +482,17 @@ export default function Devices({
             })}
           </div>
         )}
-        <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-          <CardHeader className="flex-row items-center justify-between border-b border-[#edf0eb] px-6 py-5">
+        <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <CardHeader className="flex-row items-center justify-between border-b border-muted px-6 py-5">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                 Inventário persistido
               </p>
-              <CardTitle className="mt-2 flex items-center gap-2 text-lg text-[#203033]">
+              <CardTitle className="mt-2 flex items-center gap-2 text-lg text-foreground">
                 <span>
                   {moduleTitle} {inventoryLabel}
                 </span>
-                <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-[#edf3f1] px-2 py-0.5 font-mono text-sm font-normal text-[#0e5a63]">
+                <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-[#edf3f1] px-2 py-0.5 font-mono text-sm font-normal text-primary">
                   {devices.length}
                 </span>
               </CardTitle>
@@ -501,7 +501,7 @@ export default function Devices({
               variant="outline"
               size="icon"
               onClick={() => query.refetch()}
-              className="h-9 w-9 rounded-lg border-[#dce0d9] text-[#6d7975]"
+              className="h-9 w-9 rounded-lg border-border text-muted-foreground"
             >
               <RefreshCw
                 className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`}
@@ -510,7 +510,7 @@ export default function Devices({
           </CardHeader>
           <CardContent className="p-0">
             {deviceTypeFilter === "ups" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto]">
                 <span>Equipamento / local</span>
                 <span>IP & protocolo</span>
                 <span>Saúde / energia</span>
@@ -520,7 +520,7 @@ export default function Devices({
               </div>
             )}
             {deviceTypeFilter === "printer" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto]">
                 <span>Impressora / local</span>
                 <span>IP & protocolo</span>
                 <span>Suprimentos</span>
@@ -529,7 +529,7 @@ export default function Devices({
               </div>
             )}
             {deviceTypeFilter === "network" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto]">
                 <span>Equipamento / local</span>
                 <span>IP & protocolo</span>
                 <span>Sistema / uptime</span>
@@ -539,7 +539,7 @@ export default function Devices({
               </div>
             )}
             {deviceTypeFilter === "thermostat" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1.15fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.15fr_auto]">
                 <span>Termostato / local</span>
                 <span>IP & protocolo</span>
                 <span>Ambiente atual</span>
@@ -547,16 +547,16 @@ export default function Devices({
               </div>
             )}
             {query.isLoading ? (
-              <div className="px-6 py-14 text-center text-sm text-[#87918d]">
+              <div className="px-6 py-14 text-center text-sm text-muted-foreground">
                 Carregando dispositivos…
               </div>
             ) : devices.length === 0 ? (
               <div className="flex flex-col items-center px-6 py-16 text-center">
-                <ServerCog className="h-8 w-8 text-[#0e5a63]" />
-                <p className="mt-4 text-sm font-semibold text-[#203033]">
+                <ServerCog className="h-8 w-8 text-primary" />
+                <p className="mt-4 text-sm font-semibold text-foreground">
                   O inventário está vazio
                 </p>
-                <p className="mt-2 text-sm text-[#87918d]">
+                <p className="mt-2 text-sm text-muted-foreground">
                   {isPrinterModule
                     ? "Cadastre uma impressora e aguarde a coleta da Printer-MIB."
                     : isNetworkModule
@@ -601,7 +601,7 @@ export default function Devices({
             )}
           </CardContent>
         </Card>
-        <p className="mt-5 text-xs leading-5 text-[#87918d]">
+        <p className="mt-5 text-xs leading-5 text-muted-foreground">
           A comunidade SNMP fica protegida no backend e nunca é exibida na
           lista.
         </p>
@@ -732,30 +732,30 @@ function DeviceRow({
       ) : (
         <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
               <RadioTower className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-[#203033]">
+              <p className="truncate text-sm font-semibold text-foreground">
                 {device.name}
               </p>
-              <p className="mt-1 truncate text-xs text-[#87918d]">
+              <p className="mt-1 truncate text-xs text-muted-foreground">
                 {device.manufacturer || "Fabricante não informado"}
                 {device.model ? ` · ${device.model}` : ""}
               </p>
             </div>
           </div>
           <div>
-            <p className="font-mono text-xs text-[#203033]">
+            <p className="font-mono text-xs text-foreground">
               {device.ipAddress}:{device.port}
             </p>
-            <p className="mt-1 text-xs text-[#87918d]">
+            <p className="mt-1 text-xs text-muted-foreground">
               SNMP {device.snmpVersion}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#87918d]">Tipo</p>
-            <p className="mt-1 text-sm text-[#203033]">
+            <p className="text-xs text-muted-foreground">Tipo</p>
+            <p className="mt-1 text-sm text-foreground">
               {typeLabels[device.deviceType] || "Dispositivo"}
             </p>
           </div>
@@ -766,7 +766,7 @@ function DeviceRow({
                 variant="outline"
                 size="sm"
                 onClick={onToggle}
-                className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+                className="rounded-lg border-[#bcd2cf] text-primary"
               >
                 <Droplets className="mr-2 h-3.5 w-3.5" />
                 {expanded ? "Ocultar" : "Métricas"}
@@ -781,7 +781,7 @@ function DeviceRow({
               variant="outline"
               size="sm"
               onClick={onEdit}
-              className="rounded-lg border-[#dce0d9]"
+              className="rounded-lg border-border"
             >
               <Pencil className="mr-2 h-3.5 w-3.5" />
               Editar
@@ -790,7 +790,7 @@ function DeviceRow({
               variant="outline"
               size="sm"
               onClick={onDelete}
-              className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+              className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
               aria-label={`Excluir ${device.name}`}
             >
               <Trash2 className="mr-2 h-3.5 w-3.5" />
@@ -800,9 +800,9 @@ function DeviceRow({
         </div>
       )}
       {expanded && (
-        <div className="mt-3 rounded-xl border border-[#dce0d9] bg-[#fbfbf9] p-3">
+        <div className="mt-3 rounded-xl border border-border bg-card p-3">
           {metricsQuery.isLoading ? (
-            <p className="text-sm text-[#87918d]">
+            <p className="text-sm text-muted-foreground">
               Carregando métricas do{" "}
               {isUps
                 ? "nobreak"
@@ -812,7 +812,7 @@ function DeviceRow({
               …
             </p>
           ) : metrics.length === 0 ? (
-            <p className="text-sm text-[#87918d]">
+            <p className="text-sm text-muted-foreground">
               Nenhuma métrica registrada ainda. Aguarde o próximo ciclo de
               polling.
             </p>
@@ -959,45 +959,49 @@ function ThermostatSummaryRow({
   return (
     <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.15fr_auto] md:items-center">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7f1ef] text-[#0e5a63]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
           <Thermometer className="h-4 w-4" />
         </div>
         <div className="min-w-0">
-          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+          <p className="break-words text-sm font-semibold leading-5 text-foreground">
             {device.name}
           </p>
-          <p className="mt-1 truncate text-xs text-[#87918d]">{location}</p>
-          <p className="mt-1 truncate text-xs text-[#87918d]">
+          <p className="mt-1 truncate text-xs text-muted-foreground">
+            {location}
+          </p>
+          <p className="mt-1 truncate text-xs text-muted-foreground">
             {device.manufacturer || "DCM Tecnologia"}
             {device.model ? ` · ${device.model}` : " · Termostato"}
           </p>
         </div>
       </div>
       <div>
-        <p className="font-mono text-xs text-[#0e5a63]">
+        <p className="font-mono text-xs text-primary">
           {device.ipAddress}:{device.port}
         </p>
-        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          SNMP {device.snmpVersion}
+        </p>
         <div className="mt-1">
           <StatusBadge status={device.status} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-xl border border-[#dce0d9] bg-[#fbfcfa] px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#87918d]">
+        <div className="rounded-xl border border-border bg-[#fbfcfa] px-3 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Temperatura
           </p>
-          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-[#203033]">
-            <Thermometer className="h-3.5 w-3.5 text-[#0e5a63]" />
+          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-foreground">
+            <Thermometer className="h-3.5 w-3.5 text-primary" />
             {loading ? "…" : formatValue(temperature)}
           </p>
         </div>
-        <div className="rounded-xl border border-[#dce0d9] bg-[#fbfcfa] px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#87918d]">
+        <div className="rounded-xl border border-border bg-[#fbfcfa] px-3 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Umidade
           </p>
-          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-[#203033]">
-            <Droplets className="h-3.5 w-3.5 text-[#0e5a63]" />
+          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-foreground">
+            <Droplets className="h-3.5 w-3.5 text-primary" />
             {loading ? "…" : formatValue(humidity)}
           </p>
         </div>
@@ -1008,7 +1012,7 @@ function ThermostatSummaryRow({
           size="icon"
           onClick={onRefresh}
           disabled={refreshing}
-          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
           aria-label={`Atualizar ${device.name}`}
         >
           <RefreshCw
@@ -1019,7 +1023,7 @@ function ThermostatSummaryRow({
           variant="outline"
           size="sm"
           onClick={onEdit}
-          className="rounded-lg border-[#dce0d9]"
+          className="rounded-lg border-border"
         >
           <Pencil className="mr-2 h-3.5 w-3.5" /> Editar
         </Button>
@@ -1027,7 +1031,7 @@ function ThermostatSummaryRow({
           variant="outline"
           size="icon"
           onClick={onDelete}
-          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee]"
+          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10"
           aria-label={`Excluir ${device.name}`}
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -1091,17 +1095,17 @@ function NetworkSummaryRow({
   return (
     <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto] md:items-center">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
           <RadioTower className="h-4 w-4" />
         </div>
         <div className="min-w-0">
-          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+          <p className="break-words text-sm font-semibold leading-5 text-foreground">
             {device.name}
           </p>
-          <p className="mt-1 flex items-center gap-1 text-xs text-[#87918d]">
+          <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
             <MapPin className="h-3 w-3" /> {location}
           </p>
-          <p className="mt-1 truncate text-xs text-[#87918d]">
+          <p className="mt-1 truncate text-xs text-muted-foreground">
             {device.manufacturer || "Fabricante não informado"}
             {device.model ? ` · ${device.model}` : ""}
           </p>
@@ -1112,29 +1116,31 @@ function NetworkSummaryRow({
           href={`http://${device.ipAddress}`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-xs text-[#0e5a63] hover:underline"
+          className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
         >
           {device.ipAddress}:{device.port}
           <ExternalLink className="h-3 w-3" />
         </a>
-        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          SNMP {device.snmpVersion}
+        </p>
       </div>
       <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Sistema / uptime
         </p>
-        <p className="text-sm font-semibold text-[#203033]">{uptime}</p>
+        <p className="text-sm font-semibold text-foreground">{uptime}</p>
         <div className="mt-1">
           <StatusBadge status={device.status} />
         </div>
       </div>
       <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Portas ativas
         </p>
-        <p className="text-sm font-semibold text-[#203033]">
+        <p className="text-sm font-semibold text-foreground">
           {active === undefined ? "—" : `${active}/${total ?? "—"}`}{" "}
-          <span className="font-normal text-[#6d7975]">UP</span>
+          <span className="font-normal text-muted-foreground">UP</span>
         </p>
       </div>
       <div
@@ -1142,27 +1148,27 @@ function NetworkSummaryRow({
         className={
           trafficSummary?.hasRate &&
           (trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps
-            ? "rounded-lg border border-[#f0c4c0] bg-[#fff0ee] px-2 py-1.5"
+            ? "rounded-lg border border-[#f0c4c0] bg-destructive/10 px-2 py-1.5"
             : ""
         }
       >
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Tráfego atual
         </p>
         {trafficSummary?.hasRate ? (
           <>
             <p
-              className={`text-sm font-semibold ${(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps ? "text-[#b94b42]" : "text-[#203033]"}`}
+              className={`text-sm font-semibold ${(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps ? "text-[#b94b42]" : "text-foreground"}`}
             >
-              <span className="text-[#0e5a63]">
+              <span className="text-primary">
                 ↓ {formatRate(trafficSummary.rxBps)}
               </span>
-              <span className="mx-1 text-[#87918d]">|</span>
+              <span className="mx-1 text-muted-foreground">|</span>
               <span className="text-[#a76c16]">
                 ↑ {formatRate(trafficSummary.txBps)}
               </span>
             </p>
-            <p className="mt-1 truncate text-xs text-[#6d7975]">
+            <p className="mt-1 truncate text-xs text-muted-foreground">
               Maior:{" "}
               {trafficSummary.interfaceName || "interface não identificada"} ·
               pico {formatRate(trafficSummary.peakBps)}
@@ -1172,7 +1178,9 @@ function NetworkSummaryRow({
             </p>
           </>
         ) : (
-          <p className="text-xs text-[#87918d]">Aguardando próxima amostra</p>
+          <p className="text-xs text-muted-foreground">
+            Aguardando próxima amostra
+          </p>
         )}
       </div>
       <div className="flex gap-2 md:justify-end">
@@ -1180,7 +1188,7 @@ function NetworkSummaryRow({
           variant="outline"
           size="sm"
           onClick={onToggle}
-          className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          className="rounded-lg border-[#bcd2cf] text-primary"
         >
           <RadioTower className="mr-2 h-3.5 w-3.5" />
           {expanded ? "Ocultar" : "Métricas"}
@@ -1190,7 +1198,7 @@ function NetworkSummaryRow({
           size="icon"
           onClick={onRefresh}
           disabled={refreshing}
-          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
           aria-label={`Forçar coleta de ${device.name}`}
           title="Forçar coleta SNMP"
         >
@@ -1202,7 +1210,7 @@ function NetworkSummaryRow({
           variant="outline"
           size="icon"
           onClick={onEdit}
-          className="h-9 w-9 rounded-lg border-[#dce0d9]"
+          className="h-9 w-9 rounded-lg border-border"
           aria-label={`Editar ${device.name}`}
         >
           <Pencil className="h-3.5 w-3.5" />
@@ -1211,7 +1219,7 @@ function NetworkSummaryRow({
           variant="outline"
           size="icon"
           onClick={onDelete}
-          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
           aria-label={`Excluir ${device.name}`}
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -1278,7 +1286,7 @@ function PrinterSummaryRow({
   };
   const supplyTone = (value: number) =>
     value <= 10
-      ? "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]"
+      ? "border-[#f0c4c0] bg-destructive/10 text-[#b94b42]"
       : value <= 25
         ? "border-[#ead59a] bg-[#fff9e8] text-[#a46b00]"
         : "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]";
@@ -1286,17 +1294,17 @@ function PrinterSummaryRow({
   return (
     <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto] md:items-center">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
           <RadioTower className="h-4 w-4" />
         </div>
         <div className="min-w-0">
-          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+          <p className="break-words text-sm font-semibold leading-5 text-foreground">
             {device.name}
           </p>
-          <p className="mt-1 flex items-center gap-1 text-xs text-[#87918d]">
+          <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
             <MapPin className="h-3 w-3" /> {location}
           </p>
-          <p className="mt-1 truncate text-xs text-[#87918d]">
+          <p className="mt-1 truncate text-xs text-muted-foreground">
             {device.model || device.manufacturer || "Modelo não informado"}
           </p>
         </div>
@@ -1306,16 +1314,20 @@ function PrinterSummaryRow({
           href={`http://${device.ipAddress}`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-xs text-[#0e5a63] hover:underline"
+          className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
         >
           {device.ipAddress}:{device.port}
           <ExternalLink className="h-3 w-3" />
         </a>
-        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
-        <p className="mt-1 text-[11px] text-[#87918d]">{formatContact()}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          SNMP {device.snmpVersion}
+        </p>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          {formatContact()}
+        </p>
       </div>
       <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Suprimentos
         </p>
         {visibleSupplies.length > 0 ? (
@@ -1331,13 +1343,13 @@ function PrinterSummaryRow({
               </span>
             ))}
             {supplies.length > visibleSupplies.length && (
-              <span className="self-center text-[11px] text-[#87918d]">
+              <span className="self-center text-[11px] text-muted-foreground">
                 +{supplies.length - visibleSupplies.length}
               </span>
             )}
           </div>
         ) : (
-          <span className="text-xs text-[#87918d]">
+          <span className="text-xs text-muted-foreground">
             Sem leitura de suprimentos
           </span>
         )}
@@ -1349,7 +1361,7 @@ function PrinterSummaryRow({
       </div>
       <div>
         <StatusBadge status={device.status} />
-        <p className="mt-2 text-xs text-[#6d7975]">
+        <p className="mt-2 text-xs text-muted-foreground">
           {device.status === "offline" ? formatContact() : "SNMP respondendo"}
         </p>
       </div>
@@ -1358,7 +1370,7 @@ function PrinterSummaryRow({
           variant="outline"
           size="sm"
           onClick={onToggle}
-          className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          className="rounded-lg border-[#bcd2cf] text-primary"
         >
           <Droplets className="mr-2 h-3.5 w-3.5" />
           {expanded ? "Ocultar" : "Métricas"}
@@ -1368,7 +1380,7 @@ function PrinterSummaryRow({
           size="icon"
           onClick={onRefresh}
           disabled={refreshing}
-          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
           aria-label={`Forçar coleta de ${device.name}`}
           title="Forçar coleta SNMP"
         >
@@ -1380,7 +1392,7 @@ function PrinterSummaryRow({
           variant="outline"
           size="icon"
           onClick={onEdit}
-          className="h-9 w-9 rounded-lg border-[#dce0d9]"
+          className="h-9 w-9 rounded-lg border-border"
           aria-label={`Editar ${device.name}`}
         >
           <Pencil className="h-3.5 w-3.5" />
@@ -1389,7 +1401,7 @@ function PrinterSummaryRow({
           variant="outline"
           size="icon"
           onClick={onDelete}
-          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
           aria-label={`Excluir ${device.name}`}
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -1449,8 +1461,8 @@ function UpsSummaryRow({
   const toneClasses = {
     green: "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]",
     amber: "border-[#ead59a] bg-[#fff9e8] text-[#a46b00]",
-    red: "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]",
-    muted: "border-[#dce0d9] bg-[#f4f5f3] text-[#77837e]",
+    red: "border-[#f0c4c0] bg-destructive/10 text-[#b94b42]",
+    muted: "border-border bg-[#f4f5f3] text-muted-foreground",
   }[sourceTone];
   const displayNumber = (value: number | null | undefined) =>
     value === null || value === undefined ? "—" : `${value}`;
@@ -1460,18 +1472,18 @@ function UpsSummaryRow({
   return (
     <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto] md:items-center">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
           <BatteryCharging className="h-4 w-4" />
         </div>
         <div className="min-w-0">
-          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+          <p className="break-words text-sm font-semibold leading-5 text-foreground">
             {device.name}
           </p>
-          <p className="mt-1 flex items-center gap-1 text-xs text-[#87918d]">
+          <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
             <MapPin className="h-3 w-3" />
             {location}
           </p>
-          <p className="mt-1 truncate text-xs text-[#87918d]">
+          <p className="mt-1 truncate text-xs text-muted-foreground">
             {device.manufacturer || "Fabricante não informado"}
             {device.model ? ` · ${device.model}` : ""}
           </p>
@@ -1482,15 +1494,17 @@ function UpsSummaryRow({
           href={`http://${device.ipAddress}`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-xs text-[#0e5a63] hover:underline"
+          className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
         >
           {device.ipAddress}:{device.port}
           <ExternalLink className="h-3 w-3" />
         </a>
-        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          SNMP {device.snmpVersion}
+        </p>
       </div>
       <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Saúde / energia
         </p>
         <div
@@ -1503,14 +1517,14 @@ function UpsSummaryRow({
         </div>
       </div>
       <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Bateria & autonomia
         </p>
         <p
-          className={`text-sm font-semibold ${lowBattery ? "text-[#b94b42]" : "text-[#203033]"}`}
+          className={`text-sm font-semibold ${lowBattery ? "text-[#b94b42]" : "text-foreground"}`}
         >
           {lowBattery ? "🔴" : "🟢"} {displayNumber(battery)}%
-          <span className="font-normal text-[#6d7975]">
+          <span className="font-normal text-muted-foreground">
             {runtime === null || runtime === undefined
               ? ""
               : ` (${runtime} min)`}
@@ -1518,11 +1532,11 @@ function UpsSummaryRow({
         </p>
       </div>
       <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#87918d]">
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Carga (load)
         </p>
-        <p className="text-sm font-semibold text-[#203033]">
-          <Gauge className="mr-1 inline h-4 w-4 text-[#0e5a63]" />
+        <p className="text-sm font-semibold text-foreground">
+          <Gauge className="mr-1 inline h-4 w-4 text-primary" />
           {displayNumber(load)}%
         </p>
       </div>
@@ -1531,7 +1545,7 @@ function UpsSummaryRow({
           variant="outline"
           size="sm"
           onClick={onToggle}
-          className="rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          className="rounded-lg border-[#bcd2cf] text-primary"
         >
           <BatteryCharging className="mr-2 h-3.5 w-3.5" />
           {expanded ? "Ocultar" : "Métricas"}
@@ -1540,7 +1554,7 @@ function UpsSummaryRow({
           variant="outline"
           size="sm"
           onClick={onEdit}
-          className="rounded-lg border-[#dce0d9]"
+          className="rounded-lg border-border"
           aria-label={`Editar ${device.name}`}
         >
           <Pencil className="h-3.5 w-3.5" />
@@ -1549,7 +1563,7 @@ function UpsSummaryRow({
           variant="outline"
           size="sm"
           onClick={onDelete}
-          className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee] hover:text-[#9f3e37]"
+          className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
           aria-label={`Excluir ${device.name}`}
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -1576,7 +1590,7 @@ function MetricGroup({
   }[columns];
   return (
     <div>
-      <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#87918d]">
+      <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
         {title}
       </p>
       <div className={`grid gap-1.5 ${gridColumns}`}>{children}</div>
@@ -1606,11 +1620,11 @@ function MetricTile({
     percent && metric.valueNumeric !== null && metric.valueNumeric <= 20;
   return (
     <div
-      className={`rounded-lg border px-2.5 py-1.5 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-[#edf0eb] bg-white"}`}
+      className={`rounded-lg border px-2.5 py-1.5 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-muted bg-white"}`}
     >
-      <p className="truncate text-[11px] text-[#87918d]">{label}</p>
+      <p className="truncate text-[11px] text-muted-foreground">{label}</p>
       <p
-        className={`mt-0.5 text-[13px] font-semibold ${low ? "text-[#a46b00]" : "text-[#203033]"}`}
+        className={`mt-0.5 text-[13px] font-semibold ${low ? "text-[#a46b00]" : "text-foreground"}`}
       >
         {value}
       </p>
@@ -1715,12 +1729,12 @@ function DeviceDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-[#dce0d9] bg-[#fbfbf9] sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-border bg-card sm:max-w-2xl">
         <DialogHeader>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#0e5a63]">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
             {state.id ? "Editar dispositivo" : "Cadastro com teste"}
           </p>
-          <DialogTitle className="text-xl text-[#203033]">
+          <DialogTitle className="text-xl text-foreground">
             {state.id ? "Ajustar equipamento" : "Novo dispositivo"}
           </DialogTitle>
           <DialogDescription>
@@ -1758,7 +1772,7 @@ function DeviceDialog({
               <select
                 value={form.deviceType}
                 onChange={e => update("deviceType", e.target.value)}
-                className="h-9 w-full rounded-md border border-[#dce0d9] bg-transparent px-3 text-sm"
+                className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
               >
                 {typeOptions.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -1773,7 +1787,7 @@ function DeviceDialog({
                 onChange={e =>
                   update("snmpVersion", e.target.value as "v1" | "v2c")
                 }
-                className="h-9 w-full rounded-md border border-[#dce0d9] bg-transparent px-3 text-sm"
+                className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
               >
                 <option value="v1">SNMPv1</option>
                 <option value="v2c">SNMPv2c</option>
@@ -1826,7 +1840,7 @@ function DeviceDialog({
           </div>
           {result && (
             <div
-              className={`rounded-xl border px-4 py-3 text-sm ${result.startsWith("Falha") ? "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]" : "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]"}`}
+              className={`rounded-xl border px-4 py-3 text-sm ${result.startsWith("Falha") ? "border-[#f0c4c0] bg-destructive/10 text-[#b94b42]" : "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]"}`}
             >
               {result}
             </div>
@@ -1853,7 +1867,7 @@ function DeviceDialog({
                   snmpCommunity: form.snmpCommunity,
                 });
               }}
-              className="rounded-xl border-[#bcd2cf] text-[#0e5a63]"
+              className="rounded-xl border-[#bcd2cf] text-primary"
             >
               <TestTube2 className="mr-2 h-4 w-4" />
               {test.isPending ? "Testando…" : "Testar conexão"}
@@ -1861,7 +1875,7 @@ function DeviceDialog({
             <Button
               type="submit"
               disabled={create.isPending || edit.isPending}
-              className="rounded-xl bg-[#0e5a63] text-white hover:bg-[#0a4750]"
+              className="rounded-xl bg-primary text-white hover:bg-primary/90"
             >
               {create.isPending || edit.isPending
                 ? "Salvando…"
@@ -1902,11 +1916,11 @@ function StatusBadge({ status }: { status: string }) {
     },
     offline: {
       label: "Offline",
-      className: "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]",
+      className: "border-[#f0c4c0] bg-destructive/10 text-[#b94b42]",
     },
     unknown: {
       label: "Sem coleta",
-      className: "border-[#dce0d9] bg-[#f4f5f3] text-[#77837e]",
+      className: "border-border bg-[#f4f5f3] text-muted-foreground",
     },
   };
   const item = map[status] || map.unknown;

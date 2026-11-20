@@ -90,14 +90,14 @@ export default function Home() {
       <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
         <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />
+            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
               Central de operações
             </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
               Estado operacional
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
               Uma leitura objetiva da infraestrutura monitorada. Os indicadores
               abaixo refletem apenas registros persistidos e coletas
               confirmadas.
@@ -105,7 +105,7 @@ export default function Home() {
           </div>
           <Button
             onClick={() => setLocation("/dispositivos")}
-            className="h-11 rounded-xl bg-[#0e5a63] px-5 text-white shadow-sm hover:bg-[#0a4750]"
+            className="h-11 rounded-xl bg-primary px-5 text-white shadow-sm hover:bg-primary/90"
           >
             <Plus className="mr-2 h-4 w-4" />
             Adicionar dispositivo
@@ -187,7 +187,7 @@ export default function Home() {
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16]">
                   Prioridade operacional
                 </p>
-                <CardTitle className="mt-2 text-lg text-[#203033]">
+                <CardTitle className="mt-2 text-lg text-foreground">
                   Requer atenção agora
                   <span className="ml-2 inline-flex min-w-7 items-center justify-center rounded-full bg-[#fae9e7] px-2 py-0.5 font-mono text-sm text-[#b94b42]">
                     {attentionDevices.length}
@@ -218,10 +218,10 @@ export default function Home() {
                       className="flex items-center justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-white px-3 py-2.5 text-left transition hover:border-[#d7ad62]"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-[#203033]">
+                        <span className="block truncate text-sm font-semibold text-foreground">
                           {device.name}
                         </span>
-                        <span className="mt-1 block truncate text-xs text-[#87918d]">
+                        <span className="mt-1 block truncate text-xs text-muted-foreground">
                           {device.location ||
                             device.department ||
                             device.ipAddress}
@@ -234,12 +234,12 @@ export default function Home() {
               )}
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="px-6 pb-3 pt-5">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                 Visão por categoria
               </p>
-              <CardTitle className="mt-2 text-lg text-[#203033]">
+              <CardTitle className="mt-2 text-lg text-foreground">
                 Saúde do inventário
               </CardTitle>
             </CardHeader>
@@ -249,8 +249,8 @@ export default function Home() {
                   key={item.label}
                   className="flex items-center justify-between gap-3 text-sm"
                 >
-                  <span className="text-[#6d7975]">{item.label}</span>
-                  <span className="font-mono text-[#203033]">
+                  <span className="text-muted-foreground">{item.label}</span>
+                  <span className="font-mono text-foreground">
                     {item.total}{" "}
                     <span
                       className={
@@ -267,20 +267,20 @@ export default function Home() {
         </section>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
-          <Card className="overflow-hidden rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-            <CardHeader className="flex-row items-start justify-between border-b border-[#edf0eb] px-6 py-5">
+          <Card className="overflow-hidden rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+            <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
               <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                   Inventário vivo
                 </p>
-                <CardTitle className="mt-2 text-lg text-[#203033]">
+                <CardTitle className="mt-2 text-lg text-foreground">
                   Dispositivos monitorados
                 </CardTitle>
               </div>
               <Button
                 variant="ghost"
                 onClick={() => setLocation("/dispositivos")}
-                className="text-[#0e5a63] hover:bg-[#eaf2f0]"
+                className="text-primary hover:bg-[#eaf2f0]"
               >
                 Ver todos
                 <ArrowUpRight className="ml-1 h-4 w-4" />
@@ -288,7 +288,7 @@ export default function Home() {
             </CardHeader>
             <CardContent className="p-0">
               {devicesQuery.isLoading ? (
-                <div className="px-6 py-12 text-center text-sm text-[#87918d]">
+                <div className="px-6 py-12 text-center text-sm text-muted-foreground">
                   Carregando inventário…
                 </div>
               ) : recentDevices.length === 0 ? (
@@ -300,17 +300,17 @@ export default function Home() {
                       key={device.id}
                       type="button"
                       onClick={() => setLocation(devicePath(device.deviceType))}
-                      className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition hover:bg-[#fbfbf9]"
+                      className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition hover:bg-card"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-[#0e5a63]">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
                           <RadioTower className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#203033]">
+                          <p className="truncate text-sm font-semibold text-foreground">
                             {device.name}
                           </p>
-                          <p className="mt-1 truncate text-xs text-[#87918d]">
+                          <p className="mt-1 truncate text-xs text-muted-foreground">
                             {device.location ||
                               device.department ||
                               device.ipAddress}{" "}
@@ -332,7 +332,7 @@ export default function Home() {
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border-[#dce0d9] bg-[#203033] text-white shadow-[0_12px_40px_rgba(28,46,49,0.08)]">
+          <Card className="rounded-2xl border-border bg-foreground text-white shadow-[0_12px_40px_rgba(28,46,49,0.08)]">
             <CardHeader className="px-6 pb-3 pt-6">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#95c3c0]">
                 Sinal do sistema
@@ -424,19 +424,19 @@ function MetricCard({
   tone: "teal" | "green" | "red" | "amber" | "neutral";
 }) {
   const styles = {
-    teal: "bg-[#e7f1ef] text-[#0e5a63]",
+    teal: "bg-accent text-primary",
     green: "bg-[#e7f3e9] text-[#2d7a45]",
     red: "bg-[#fae9e7] text-[#b94b42]",
     amber: "bg-[#fff3dc] text-[#a76c16]",
-    neutral: "bg-[#eef0ee] text-[#68736e]",
+    neutral: "bg-muted text-[#68736e]",
   };
   return (
-    <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+    <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-[#77837e]">{label}</p>
-            <p className="mt-3 text-3xl font-semibold tracking-tight text-[#203033] tabular-nums">
+            <p className="text-xs font-medium text-muted-foreground">{label}</p>
+            <p className="mt-3 text-3xl font-semibold tracking-tight text-foreground tabular-nums">
               {value}
             </p>
           </div>
@@ -455,20 +455,20 @@ function MetricCard({
 function EmptyInventory({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e7f1ef] text-[#0e5a63]">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-primary">
         <RadioTower className="h-5 w-5" />
       </div>
-      <p className="mt-4 text-sm font-semibold text-[#203033]">
+      <p className="mt-4 text-sm font-semibold text-foreground">
         Nenhum dispositivo cadastrado
       </p>
-      <p className="mt-2 max-w-sm text-sm leading-6 text-[#87918d]">
+      <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
         O inventário começa com um cadastro manual. A descoberta automática e o
         coletor SNMP entram na próxima etapa.
       </p>
       <Button
         onClick={onAdd}
         variant="outline"
-        className="mt-5 rounded-xl border-[#bcd2cf] text-[#0e5a63] hover:bg-[#eaf2f0]"
+        className="mt-5 rounded-xl border-[#bcd2cf] text-primary hover:bg-[#eaf2f0]"
       >
         <Plus className="mr-2 h-4 w-4" />
         Cadastrar primeiro dispositivo
@@ -509,11 +509,11 @@ function StatusBadge({ status }: { status: string }) {
     },
     offline: {
       label: "Offline",
-      className: "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]",
+      className: "border-[#f0c4c0] bg-destructive/10 text-[#b94b42]",
     },
     unknown: {
       label: "Sem coleta",
-      className: "border-[#dce0d9] bg-[#f4f5f3] text-[#77837e]",
+      className: "border-border bg-[#f4f5f3] text-muted-foreground",
     },
   };
   const item = map[status] || map.unknown;
@@ -564,9 +564,9 @@ function SmallStatus({
       ? "text-[#b94b42] bg-[#fae9e7]"
       : tone === "amber"
         ? "text-[#a76c16] bg-[#fff3dc]"
-        : "text-[#68736e] bg-[#eef0ee]";
+        : "text-[#68736e] bg-muted";
   return (
-    <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+    <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
       <CardContent className="flex items-center gap-4 p-5">
         <div
           className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}
@@ -574,8 +574,8 @@ function SmallStatus({
           <Icon className="h-4 w-4" />
         </div>
         <div>
-          <p className="text-xs text-[#77837e]">{label}</p>
-          <p className="mt-1 text-xl font-semibold text-[#203033] tabular-nums">
+          <p className="text-xs text-muted-foreground">{label}</p>
+          <p className="mt-1 text-xl font-semibold text-foreground tabular-nums">
             {value}
           </p>
         </div>

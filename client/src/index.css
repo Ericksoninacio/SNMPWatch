@@ -38,6 +38,7 @@
 }
 
 :root {
+  color-scheme: light;
   --primary: #0e5a63;
   --primary-foreground: #eff9f7;
   --sidebar-primary: #0e5a63;
@@ -69,6 +70,11 @@
 }
 
 .dark {
+  color-scheme: dark;
+  --primary: #72c9c5;
+  --primary-foreground: #102527;
+  --sidebar-primary: #72c9c5;
+  --sidebar-primary-foreground: #102527;
   --background: #182729;
   --foreground: #eef5f2;
   --card: #203033;
@@ -77,11 +83,21 @@
   --popover-foreground: #eef5f2;
   --muted: #2a3a3c;
   --muted-foreground: #b6c3bf;
+  --secondary: #2a3a3c;
+  --secondary-foreground: #d7e5e1;
+  --accent: #294548;
+  --accent-foreground: #a8e3de;
+  --destructive: #f28b82;
+  --destructive-foreground: #2b1513;
+  --ring: #72c9c5;
   --border: #385052;
   --input: #385052;
   --sidebar: #182729;
   --sidebar-foreground: #d7e5e1;
+  --sidebar-accent: #294548;
+  --sidebar-accent-foreground: #a8e3de;
   --sidebar-border: #385052;
+  --sidebar-ring: #72c9c5;
 }
 
 @layer base {
@@ -108,8 +124,8 @@
     @apply cursor-pointer;
   }
   ::selection {
-    background: #b8d8d4;
-    color: #203033;
+    background: var(--accent);
+    color: var(--accent-foreground);
   }
 }
 

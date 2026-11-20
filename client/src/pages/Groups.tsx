@@ -168,14 +168,14 @@ export default function Groups() {
       <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
         <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />{" "}
+            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" />{" "}
               Organização operacional
             </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
               Grupos e setores
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
               Agrupe os dispositivos pela localização cadastrada para localizar
               rapidamente cada ponto da infraestrutura.
             </p>
@@ -183,7 +183,7 @@ export default function Groups() {
           <Button
             variant="outline"
             onClick={() => devicesQuery.refetch()}
-            className="h-11 rounded-xl border-[#bcd2cf] text-[#0e5a63]"
+            className="h-11 rounded-xl border-[#bcd2cf] text-primary"
           >
             <RefreshCw
               className={`mr-2 h-4 w-4 ${devicesQuery.isFetching ? "animate-spin" : ""}`}
@@ -192,29 +192,29 @@ export default function Groups() {
           </Button>
         </header>
 
-        <Card className="mb-5 rounded-2xl border-[#dce0d9] bg-white shadow-[0_8px_24px_rgba(28,46,49,0.03)]">
+        <Card className="mb-5 rounded-2xl border-border bg-white shadow-[0_8px_24px_rgba(28,46,49,0.03)]">
           <CardContent className="space-y-4 p-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
               <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87918d]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
                   onChange={event => setSearch(event.target.value)}
                   placeholder="Pesquisar por nome, IP ou localização..."
-                  className="h-10 rounded-xl border-[#dce0d9] pl-9"
+                  className="h-10 rounded-xl border-border pl-9"
                 />
               </div>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setOfflineOnly(current => !current)}
-                className={`h-10 rounded-xl ${offlineOnly ? "border-[#b94b42] bg-[#fff0ee] text-[#b94b42]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                className={`h-10 rounded-xl ${offlineOnly ? "border-[#b94b42] bg-destructive/10 text-[#b94b42]" : "border-border text-muted-foreground"}`}
               >
                 <WifiOff className="mr-2 h-4 w-4" /> Apenas Offline
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-xs font-medium text-[#77837e]">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">
                 Localizações:
               </span>
               <Button
@@ -222,7 +222,7 @@ export default function Groups() {
                 size="sm"
                 variant="outline"
                 onClick={() => setSearch("")}
-                className={`rounded-full ${!search ? "border-[#0e5a63] bg-[#edf3f1] text-[#0e5a63]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                className={`rounded-full ${!search ? "border-primary bg-[#edf3f1] text-primary" : "border-border text-muted-foreground"}`}
               >
                 Todas
               </Button>
@@ -233,14 +233,14 @@ export default function Groups() {
                   size="sm"
                   variant="outline"
                   onClick={() => setSearch(location)}
-                  className={`rounded-full ${search === location ? "border-[#0e5a63] bg-[#edf3f1] text-[#0e5a63]" : "border-[#dce0d9] text-[#6d7975]"}`}
+                  className={`rounded-full ${search === location ? "border-primary bg-[#edf3f1] text-primary" : "border-border text-muted-foreground"}`}
                 >
                   <MapPin className="mr-1 h-3 w-3" /> {location}
                 </Button>
               ))}
             </div>
-            <div className="flex flex-col gap-2 border-t border-[#edf0eb] pt-3 sm:flex-row sm:items-center">
-              <span className="text-xs font-medium text-[#77837e]">
+            <div className="flex flex-col gap-2 border-t border-muted pt-3 sm:flex-row sm:items-center">
+              <span className="text-xs font-medium text-muted-foreground">
                 Nova localização:
               </span>
               <Input
@@ -250,14 +250,14 @@ export default function Groups() {
                   if (event.key === "Enter") addLocation();
                 }}
                 placeholder="Ex.: Almoxarifado"
-                className="h-9 max-w-sm rounded-lg border-[#dce0d9]"
+                className="h-9 max-w-sm rounded-lg border-border"
               />
               <Button
                 type="button"
                 size="sm"
                 onClick={addLocation}
                 disabled={!newLocation.trim()}
-                className="rounded-lg bg-[#0e5a63] text-white hover:bg-[#0a4750]"
+                className="rounded-lg bg-primary text-white hover:bg-primary/90"
               >
                 <Plus className="mr-1 h-3.5 w-3.5" /> Adicionar local
               </Button>
@@ -269,16 +269,16 @@ export default function Groups() {
         </Card>
 
         {devicesQuery.isLoading ? (
-          <div className="rounded-2xl border border-[#dce0d9] bg-white px-6 py-16 text-center text-sm text-[#87918d]">
+          <div className="rounded-2xl border border-border bg-white px-6 py-16 text-center text-sm text-muted-foreground">
             Carregando dispositivos…
           </div>
         ) : groups.length === 0 ? (
-          <div className="rounded-2xl border border-[#dce0d9] bg-white px-6 py-16 text-center shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-            <MapPin className="mx-auto h-8 w-8 text-[#0e5a63]" />
-            <p className="mt-4 text-sm font-semibold text-[#203033]">
+          <div className="rounded-2xl border border-border bg-white px-6 py-16 text-center shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+            <MapPin className="mx-auto h-8 w-8 text-primary" />
+            <p className="mt-4 text-sm font-semibold text-foreground">
               Nenhum dispositivo encontrado
             </p>
-            <p className="mt-2 text-sm text-[#87918d]">
+            <p className="mt-2 text-sm text-muted-foreground">
               Ajuste a busca ou remova o filtro de Offline.
             </p>
           </div>
@@ -296,22 +296,22 @@ export default function Groups() {
               return (
                 <Card
                   key={location}
-                  className="overflow-hidden rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]"
+                  className="overflow-hidden rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]"
                 >
-                  <CardHeader className="flex-row items-center justify-between border-b border-[#edf0eb] px-5 py-4">
+                  <CardHeader className="flex-row items-center justify-between border-b border-muted px-5 py-4">
                     <button
                       type="button"
                       onClick={() => toggleGroup(location)}
                       className="flex min-w-0 items-center gap-3 text-left"
                     >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e7f1ef] text-[#0e5a63]">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
                         <MapPin className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <CardTitle className="truncate text-base text-[#203033]">
+                        <CardTitle className="truncate text-base text-foreground">
                           {location}
                         </CardTitle>
-                        <p className="mt-1 text-xs text-[#87918d]">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {items.length} dispositivo
                           {items.length === 1 ? "" : "s"} ·{" "}
                           <span className="text-[#2d7a45]">
@@ -324,7 +324,7 @@ export default function Groups() {
                             </span>
                           ) : null}
                           {unknown ? (
-                            <span className="text-[#77837e]">
+                            <span className="text-muted-foreground">
                               {offline ? " · " : ""}
                               {unknown} Sem coleta
                             </span>
@@ -337,7 +337,7 @@ export default function Groups() {
                       variant="ghost"
                       size="icon"
                       onClick={() => toggleGroup(location)}
-                      className="h-9 w-9 text-[#6d7975]"
+                      className="h-9 w-9 text-muted-foreground"
                     >
                       {isCollapsed ? (
                         <ChevronDown className="h-4 w-4" />
@@ -404,13 +404,13 @@ function DeviceLocationCard({
   locations: string[];
 }) {
   return (
-    <div className="rounded-xl border border-[#edf0eb] bg-[#fbfbf9] p-3">
+    <div className="rounded-xl border border-muted bg-card p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+          <p className="break-words text-sm font-semibold leading-5 text-foreground">
             {device.name}
           </p>
-          <p className="mt-1 text-xs text-[#6d7975]">
+          <p className="mt-1 text-xs text-muted-foreground">
             {typeLabels[device.deviceType] || "Dispositivo"} ·{" "}
             {device.ipAddress}:{device.port}
           </p>
@@ -422,7 +422,7 @@ function DeviceLocationCard({
           <select
             value={editingLocation}
             onChange={event => setEditingLocation(event.target.value)}
-            className="h-9 w-full rounded-lg border border-[#dce0d9] bg-white px-2 text-sm text-[#203033]"
+            className="h-9 w-full rounded-lg border border-border bg-white px-2 text-sm text-foreground"
           >
             <option value="">Sem localização</option>
             {Array.from(
@@ -439,14 +439,14 @@ function DeviceLocationCard({
             value={editingLocation}
             onChange={event => setEditingLocation(event.target.value)}
             placeholder="Digite outra localização"
-            className="h-9 rounded-lg border-[#dce0d9]"
+            className="h-9 rounded-lg border-border"
           />
           <div className="flex gap-2">
             <Button
               size="sm"
               onClick={onSave}
               disabled={saving || configLoading}
-              className="rounded-lg bg-[#0e5a63] text-white hover:bg-[#0a4750]"
+              className="rounded-lg bg-primary text-white hover:bg-primary/90"
             >
               {configLoading
                 ? "Carregando…"
@@ -458,7 +458,7 @@ function DeviceLocationCard({
               size="sm"
               variant="ghost"
               onClick={onCancel}
-              className="rounded-lg text-[#6d7975]"
+              className="rounded-lg text-muted-foreground"
             >
               Cancelar
             </Button>
@@ -470,7 +470,7 @@ function DeviceLocationCard({
           variant="ghost"
           size="sm"
           onClick={onEdit}
-          className="mt-2 h-8 px-2 text-xs text-[#0e5a63] hover:bg-[#eaf2f0]"
+          className="mt-2 h-8 px-2 text-xs text-primary hover:bg-[#eaf2f0]"
         >
           <Pencil className="mr-1.5 h-3 w-3" /> Editar localização
         </Button>
@@ -487,11 +487,11 @@ function StatusBadge({ status }: { status: string }) {
     },
     offline: {
       label: "Offline",
-      className: "border-[#f0c4c0] bg-[#fff0ee] text-[#b94b42]",
+      className: "border-[#f0c4c0] bg-destructive/10 text-[#b94b42]",
     },
     unknown: {
       label: "Sem coleta",
-      className: "border-[#dce0d9] bg-[#f4f5f3] text-[#77837e]",
+      className: "border-border bg-[#f4f5f3] text-muted-foreground",
     },
   };
   const item = map[status] || map.unknown;

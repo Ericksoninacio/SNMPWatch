@@ -43,9 +43,12 @@ import {
   Droplets,
   Settings2,
   Users,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { useTheme } from "@/contexts/ThemeContext";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
 
@@ -94,30 +97,30 @@ export default function DashboardLayout({
 
   if (!user && !authDisabled) {
     return (
-      <div className="min-h-screen bg-[#f5f4f0] flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl border border-[#dce0d9] bg-white p-9 shadow-[0_20px_60px_rgba(28,46,49,0.08)]">
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-9 shadow-xl">
           <div className="mb-8 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0e5a63] text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Activity className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-[#0e5a63]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-primary">
                 SNMPWatch
               </p>
-              <p className="text-sm text-[#6d7975]">
+              <p className="text-sm text-muted-foreground">
                 Monitoramento de infraestrutura
               </p>
             </div>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#203033]">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Acesso operacional
           </h1>
-          <p className="mt-3 text-sm leading-6 text-[#6d7975]">
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
             Entre para acompanhar os equipamentos autorizados da sua rede.
           </p>
           <Button
             onClick={() => startLogin()}
-            className="mt-8 h-11 w-full rounded-xl bg-[#0e5a63] text-white hover:bg-[#0a4750]"
+            className="mt-8 h-11 w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Entrar no SNMPWatch
           </Button>
@@ -147,6 +150,7 @@ function DashboardLayoutContent({
   setSidebarWidth,
 }: DashboardLayoutContentProps) {
   const { user, logout } = useAuth();
+  const { resolvedTheme, toggleTheme } = useTheme();
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
@@ -223,21 +227,21 @@ function DashboardLayoutContent({
       <div className="relative" ref={sidebarRef}>
         <Sidebar
           collapsible="icon"
-          className="border-r border-[#dce0d9] bg-[#f8f8f5]"
+          className="border-r border-sidebar-border bg-sidebar"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="h-[78px] justify-center border-b border-[#e5e8e3]">
+          <SidebarHeader className="h-[78px] justify-center border-b border-sidebar-border">
             <div className="flex w-full items-center gap-3 px-2">
               <button
                 onClick={toggleSidebar}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0e5a63] text-white transition hover:bg-[#0a4750]"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground transition hover:bg-sidebar-primary/90"
                 aria-label="Alternar navegação"
               >
                 <Activity className="h-4 w-4" />
               </button>
               {!isCollapsed && (
                 <div className="min-w-0">
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#0e5a63]">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-sidebar-primary">
                     SNMPWatch
                   </p>
                   <p className="truncate text-xs text-[#7b8581]">
@@ -257,10 +261,10 @@ function DashboardLayoutContent({
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
                       tooltip={item.label}
-                      className={`mb-1 h-10 rounded-xl font-normal transition ${isActive ? "bg-[#e2efed] text-[#0e5a63]" : "text-[#65716d] hover:bg-[#edf0eb] hover:text-[#203033]"}`}
+                      className={`mb-1 h-10 rounded-xl font-normal transition ${isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`}
                     >
                       <item.icon
-                        className={`h-[17px] w-[17px] ${isActive ? "text-[#0e5a63]" : ""}`}
+                        className={`h-[17px] w-[17px] ${isActive ? "text-sidebar-primary" : ""}`}
                       />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
@@ -269,20 +273,36 @@ function DashboardLayoutContent({
               })}
             </SidebarMenu>
           </SidebarContent>
-          <SidebarFooter className="border-t border-[#e5e8e3] p-3">
+          <SidebarFooter className="border-t border-sidebar-border p-3">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="mb-2 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm text-sidebar-foreground transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center"
+              aria-label={`Ativar tema ${resolvedTheme === "dark" ? "claro" : "escuro"}`}
+              title={`Tema ${resolvedTheme === "dark" ? "Noite" : "Dia"} ativo — alternar`}
+            >
+              {resolvedTheme === "dark" ? (
+                <Moon className="h-4 w-4 shrink-0" />
+              ) : (
+                <Sun className="h-4 w-4 shrink-0" />
+              )}
+              <span className="group-data-[collapsible=icon]:hidden">
+                {resolvedTheme === "dark" ? "Noite" : "Dia"}
+              </span>
+            </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-[#edf0eb] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a63] group-data-[collapsible=icon]:justify-center">
-                  <Avatar className="h-9 w-9 shrink-0 border border-[#cbd4d0] bg-white">
-                    <AvatarFallback className="bg-[#e2efed] text-xs font-semibold text-[#0e5a63]">
+                <button className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-sidebar-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center">
+                  <Avatar className="h-9 w-9 shrink-0 border border-sidebar-border bg-sidebar">
+                    <AvatarFallback className="bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground">
                       {user?.name?.charAt(0).toUpperCase() || "U"}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-                    <p className="truncate text-sm font-medium text-[#203033]">
+                    <p className="truncate text-sm font-medium text-sidebar-foreground">
                       {user?.name || "Usuário"}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-[#7b8581]">
+                    <p className="mt-0.5 truncate text-xs text-sidebar-foreground/70">
                       {user?.email || "Sessão ativa"}
                     </p>
                   </div>
@@ -301,11 +321,11 @@ function DashboardLayoutContent({
           </SidebarFooter>
         </Sidebar>
         <div
-          className={`absolute right-0 top-0 z-50 h-full w-1 cursor-col-resize hover:bg-[#0e5a63]/20 ${isCollapsed ? "hidden" : ""}`}
+          className={`absolute right-0 top-0 z-50 h-full w-1 cursor-col-resize hover:bg-sidebar-primary/20 ${isCollapsed ? "hidden" : ""}`}
           onMouseDown={() => !isCollapsed && setIsResizing(true)}
         />
       </div>
-      <SidebarInset className="bg-[#f5f4f0]">
+      <SidebarInset className="bg-background">
         <EnvironmentTopbar
           isMobile={isMobile}
           activeLabel={activeMenuItem?.label ?? "Menu"}
@@ -351,11 +371,11 @@ function EnvironmentTopbar({
     return metric.valueText || "Sem leitura";
   };
   return (
-    <div className="sticky top-0 z-40 flex min-h-14 items-center gap-3 border-b border-[#dce0d9] bg-[#f8f8f5]/95 px-3 py-2 backdrop-blur sm:px-6">
+    <div className="sticky top-0 z-40 flex min-h-14 items-center gap-3 border-b border-border bg-background/95 px-3 py-2 backdrop-blur sm:px-6">
       {isMobile && (
         <>
           <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
-          <span className="hidden text-sm font-medium text-[#203033] sm:inline">
+          <span className="hidden text-sm font-medium text-foreground sm:inline">
             {activeLabel}
           </span>
         </>
@@ -363,13 +383,13 @@ function EnvironmentTopbar({
       <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <span
-            className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-[#b94b42]" : loading ? "bg-[#a76c16]" : temperature || humidity ? "bg-[#2d7a45]" : "bg-[#87918d]"}`}
+            className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-destructive" : loading ? "bg-amber-500" : temperature || humidity ? "bg-emerald-600" : "bg-muted-foreground"}`}
           />
-          <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#0e5a63]">
+          <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
             Ambiente monitorado
           </span>
           {hasAlert && (
-            <span className="hidden rounded-full bg-[#fff0ee] px-2 py-0.5 text-[10px] font-semibold text-[#b94b42] sm:inline">
+            <span className="hidden rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive sm:inline">
               Fora da faixa
             </span>
           )}
@@ -378,19 +398,21 @@ function EnvironmentTopbar({
           <span
             className={
               temperatureAlert
-                ? "font-semibold text-[#b94b42]"
-                : "text-[#203033]"
+                ? "font-semibold text-destructive"
+                : "text-foreground"
             }
           >
-            <Thermometer className="mr-1 inline h-3.5 w-3.5 text-[#0e5a63]" />
+            <Thermometer className="mr-1 inline h-3.5 w-3.5 text-primary" />
             {loading ? "…" : formatValue(temperature)}
           </span>
           <span
             className={
-              humidityAlert ? "font-semibold text-[#b94b42]" : "text-[#203033]"
+              humidityAlert
+                ? "font-semibold text-destructive"
+                : "text-foreground"
             }
           >
-            <Droplets className="mr-1 inline h-3.5 w-3.5 text-[#0e5a63]" />
+            <Droplets className="mr-1 inline h-3.5 w-3.5 text-primary" />
             {loading ? "…" : formatValue(humidity)}
           </span>
         </div>

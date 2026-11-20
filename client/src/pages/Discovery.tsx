@@ -70,24 +70,23 @@ export default function Discovery() {
     <DashboardLayout>
       <div className="mx-auto max-w-[1280px] px-5 py-7 lg:px-9 lg:py-9">
         <header className="mb-8">
-          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0e5a63]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#0e5a63]" />{" "}
-            Descoberta autorizada
+          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Descoberta
+            autorizada
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-[#203033] lg:text-[38px]">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
             Descoberta de dispositivos
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d7975]">
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             Varra somente as redes cadastradas, identifique os equipamentos via
             SNMP e encaminhe cada seleção ao módulo correto.
           </p>
         </header>
         <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-          <Card className="h-fit rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-            <CardHeader className="border-b border-[#edf0eb] px-6 py-5">
-              <CardTitle className="flex items-center gap-2 text-lg text-[#203033]">
-                <ShieldCheck className="h-5 w-5 text-[#0e5a63]" /> Parâmetros
-                SNMP
+          <Card className="h-fit rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+            <CardHeader className="border-b border-muted px-6 py-5">
+              <CardTitle className="flex items-center gap-2 text-lg text-foreground">
+                <ShieldCheck className="h-5 w-5 text-primary" /> Parâmetros SNMP
               </CardTitle>
             </CardHeader>
             <CardContent className="px-6 py-5">
@@ -96,7 +95,7 @@ export default function Discovery() {
                   <select
                     value={rangeId}
                     onChange={e => setRangeId(e.target.value)}
-                    className="h-9 w-full rounded-md border border-[#dce0d9] bg-white px-3 text-sm"
+                    className="h-9 w-full rounded-md border border-border bg-white px-3 text-sm"
                     required
                   >
                     <option value="">Selecione em /redes</option>
@@ -120,7 +119,7 @@ export default function Discovery() {
                         e.target.value === "custom" ? "" : e.target.value
                       )
                     }
-                    className="h-9 w-full rounded-md border border-[#dce0d9] bg-white px-3 text-sm"
+                    className="h-9 w-full rounded-md border border-border bg-white px-3 text-sm"
                   >
                     <option value="public">public</option>
                     <option value="zabbix">zabbix</option>
@@ -141,7 +140,7 @@ export default function Discovery() {
                     <select
                       value={version}
                       onChange={e => setVersion(e.target.value as "v1" | "v2c")}
-                      className="h-9 w-full rounded-md border border-[#dce0d9] bg-white px-3 text-sm"
+                      className="h-9 w-full rounded-md border border-border bg-white px-3 text-sm"
                     >
                       <option value="v1">SNMPv1</option>
                       <option value="v2c">SNMPv2c</option>
@@ -179,7 +178,7 @@ export default function Discovery() {
                 </div>
                 <Button
                   disabled={discovery.isPending}
-                  className="h-11 w-full rounded-xl bg-[#0e5a63] text-white hover:bg-[#0a4750]"
+                  className="h-11 w-full rounded-xl bg-primary text-white hover:bg-primary/90"
                 >
                   <Radar className="mr-2 h-4 w-4" />
                   {discovery.isPending
@@ -187,22 +186,22 @@ export default function Discovery() {
                     : "Iniciar varredura"}
                 </Button>
               </form>
-              <p className="mt-4 text-xs leading-5 text-[#87918d]">
+              <p className="mt-4 text-xs leading-5 text-muted-foreground">
                 A descoberta ignora rede, broadcast e hosts fora da faixa
                 cadastrada e não exibe IPs já cadastrados. O limite por
                 varredura é de 4.096 endereços.
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border-[#dce0d9] bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-            <CardHeader className="flex-row items-center justify-between border-b border-[#edf0eb] px-6 py-5">
+          <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+            <CardHeader className="flex-row items-center justify-between border-b border-muted px-6 py-5">
               <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#87918d]">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                   Resultados encontrados
                 </p>
-                <CardTitle className="mt-2 text-lg text-[#203033]">
+                <CardTitle className="mt-2 text-lg text-foreground">
                   Equipamentos SNMP{" "}
-                  <span className="ml-2 font-mono text-sm font-normal text-[#87918d]">
+                  <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">
                     {results.length}
                   </span>
                 </CardTitle>
@@ -229,21 +228,21 @@ export default function Discovery() {
             <CardContent className="p-0">
               {discovery.isPending ? (
                 <div className="flex flex-col items-center px-6 py-16 text-center">
-                  <RefreshCw className="h-7 w-7 animate-spin text-[#0e5a63]" />
-                  <p className="mt-4 text-sm font-semibold text-[#203033]">
+                  <RefreshCw className="h-7 w-7 animate-spin text-primary" />
+                  <p className="mt-4 text-sm font-semibold text-foreground">
                     Consultando os IPs autorizados…
                   </p>
-                  <p className="mt-2 text-xs text-[#87918d]">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     A velocidade é limitada para não sobrecarregar a rede.
                   </p>
                 </div>
               ) : results.length === 0 ? (
                 <div className="flex flex-col items-center px-6 py-16 text-center">
-                  <Radar className="h-8 w-8 text-[#0e5a63]" />
-                  <p className="mt-4 text-sm font-semibold text-[#203033]">
+                  <Radar className="h-8 w-8 text-primary" />
+                  <p className="mt-4 text-sm font-semibold text-foreground">
                     Nenhum resultado nesta sessão
                   </p>
-                  <p className="mt-2 max-w-md text-sm leading-6 text-[#87918d]">
+                  <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
                     Escolha uma rede cadastrada em /redes e execute uma
                     varredura para começar.
                   </p>
@@ -255,18 +254,18 @@ export default function Discovery() {
                       type="button"
                       key={item.ipAddress}
                       onClick={() => toggle(item.ipAddress)}
-                      className={`flex w-full items-center gap-4 px-6 py-4 text-left transition hover:bg-[#fbfbf9] ${selected.includes(item.ipAddress) ? "bg-[#f0f8f6]" : ""}`}
+                      className={`flex w-full items-center gap-4 px-6 py-4 text-left transition hover:bg-card ${selected.includes(item.ipAddress) ? "bg-[#f0f8f6]" : ""}`}
                     >
                       <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${selected.includes(item.ipAddress) ? "border-[#0e5a63] bg-[#0e5a63] text-white" : "border-[#dce0d9] text-transparent"}`}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${selected.includes(item.ipAddress) ? "border-primary bg-primary text-white" : "border-border text-transparent"}`}
                       >
                         <Check className="h-4 w-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-[#203033]">
+                        <span className="block truncate text-sm font-semibold text-foreground">
                           {item.name}
                         </span>
-                        <span className="mt-1 block truncate font-mono text-xs text-[#87918d]">
+                        <span className="mt-1 block truncate font-mono text-xs text-muted-foreground">
                           {item.ipAddress} ·{" "}
                           {item.manufacturer || "Fabricante não identificado"}
                           {item.model ? ` · ${item.model}` : ""}
@@ -274,7 +273,7 @@ export default function Discovery() {
                       </span>
                       <Badge
                         variant="outline"
-                        className="rounded-full border-[#bcd2cf] bg-[#f4faf8] text-[11px] text-[#0e5a63]"
+                        className="rounded-full border-[#bcd2cf] bg-[#f4faf8] text-[11px] text-primary"
                       >
                         {labels[item.deviceType] || labels.other}
                       </Badge>
@@ -284,9 +283,9 @@ export default function Discovery() {
               )}
             </CardContent>
             {selectedResults.length > 0 && (
-              <div className="flex flex-col gap-3 border-t border-[#edf0eb] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm text-[#6d7975]">
-                  <strong className="text-[#203033]">
+              <div className="flex flex-col gap-3 border-t border-muted px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">
+                  <strong className="text-foreground">
                     {selectedResults.length}
                   </strong>{" "}
                   selecionado(s); o tipo define a rota do cadastro.
@@ -303,7 +302,7 @@ export default function Discovery() {
                       })),
                     })
                   }
-                  className="rounded-xl bg-[#0e5a63] text-white hover:bg-[#0a4750]"
+                  className="rounded-xl bg-primary text-white hover:bg-primary/90"
                 >
                   {register.isPending
                     ? "Cadastrando…"
@@ -313,7 +312,7 @@ export default function Discovery() {
             )}
           </Card>
         </div>
-        <p className="mt-5 text-xs leading-5 text-[#87918d]">
+        <p className="mt-5 text-xs leading-5 text-muted-foreground">
           Impressoras vão para /impressoras; switches, roteadores e access
           points para /rede; nobreaks para /nobreaks; servidores para
           /servidores; demais equipamentos para /outros.
