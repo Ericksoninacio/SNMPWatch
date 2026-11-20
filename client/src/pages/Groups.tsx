@@ -25,6 +25,7 @@ const typeLabels: Record<string, string> = {
   ups: "Nobreak",
   server: "Servidor",
   facial: "iDFace Facial",
+  thermostat: "Termostato",
   other: "Outro dispositivo",
 };
 
@@ -142,6 +143,7 @@ export default function Groups() {
         | "ups"
         | "server"
         | "facial"
+        | "thermostat"
         | "other",
       snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
       snmpCommunity: community,

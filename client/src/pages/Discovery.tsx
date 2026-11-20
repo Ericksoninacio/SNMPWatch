@@ -17,6 +17,7 @@ const labels: Record<string, string> = {
   ups: "Nobreak",
   server: "Servidor",
   facial: "iDFace Facial",
+  thermostat: "Termostato",
   other: "Outro dispositivo",
 };
 

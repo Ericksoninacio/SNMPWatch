@@ -38,6 +38,7 @@ import {
   SearchCheck,
   ScanFace,
   Server,
+  Thermometer,
   Settings2,
   Users,
 } from "lucide-react";
@@ -54,6 +55,7 @@ const menuItems = [
   { icon: Battery, label: "Nobreaks", path: "/nobreaks" },
   { icon: Server, label: "Servidores", path: "/servidores" },
   { icon: ScanFace, label: "Facial", path: "/facial" },
+  { icon: Thermometer, label: "Termostatos", path: "/termostatos" },
   { icon: Boxes, label: "Outros dispositivos", path: "/outros" },
   { icon: SearchCheck, label: "Descoberta", path: "/descoberta" },
   { icon: Cable, label: "Redes monitoradas", path: "/redes" },

@@ -33,6 +33,7 @@ export const devices = mysqlTable("devices", {
     "ups",
     "server",
     "facial",
+    "thermostat",
     "other",
   ])
     .default("other")

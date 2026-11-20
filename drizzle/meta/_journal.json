@@ -43,6 +43,13 @@
       "when": 1795148739096,
       "tag": "0005_add_facial_device_type",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1795148739196,
+      "tag": "0006_add_thermostat_device_type",
+      "breakpoints": true
     }
   ]
 }

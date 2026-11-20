@@ -20,6 +20,12 @@ const IF_OIDS = {
   outDiscards: "1.3.6.1.2.1.2.2.1.19",
 };
 
+const ENVIRONMENT_OIDS = {
+  sensorType: "1.3.6.1.2.1.99.1.1.1.1",
+  sensorScale: "1.3.6.1.2.1.99.1.1.1.2",
+  sensorValue: "1.3.6.1.2.1.99.1.1.1.4",
+};
+
 const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
@@ -67,6 +73,7 @@ export type SnmpResult = {
   printerMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   upsMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   networkMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
+  environmentMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
 };
 
 function makeSession(
@@ -648,6 +655,102 @@ export async function collectNetworkMetrics(input: {
   return metrics;
 }
 
+const SENSOR_SCALE: Record<number, number> = {
+  [-24]: -24,
+  [-21]: -21,
+  [-18]: -18,
+  [-15]: -15,
+  [-12]: -12,
+  [-9]: -9,
+  [-6]: -6,
+  [-3]: -3,
+  [0]: 0,
+  [3]: 3,
+  [6]: 6,
+  [9]: 9,
+};
+
+export async function collectEnvironmentMetrics(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+}) {
+  const [types, scales, values] = await Promise.all(
+    [
+      ENVIRONMENT_OIDS.sensorType,
+      ENVIRONMENT_OIDS.sensorScale,
+      ENVIRONMENT_OIDS.sensorValue,
+    ].map(oid =>
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        oid
+      )
+    )
+  );
+  const typeByIndex = new Map<number, number>();
+  const scaleByIndex = new Map<number, number>();
+  for (const row of types) {
+    const index = indexFromOid(row.oid);
+    const type = numericValue(row.value);
+    if (Number.isInteger(index) && type !== null) typeByIndex.set(index, type);
+  }
+  for (const row of scales) {
+    const index = indexFromOid(row.oid);
+    const scale = numericValue(row.value);
+    if (
+      Number.isInteger(index) &&
+      scale !== null &&
+      SENSOR_SCALE[scale] !== undefined
+    )
+      scaleByIndex.set(index, SENSOR_SCALE[scale]);
+  }
+  const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  for (const row of values) {
+    const index = indexFromOid(row.oid);
+    const rawValue = numericValue(row.value);
+    const sensorType = typeByIndex.get(index);
+    if (
+      !Number.isInteger(index) ||
+      rawValue === null ||
+      sensorType === undefined
+    )
+      continue;
+    const value = rawValue * 10 ** (scaleByIndex.get(index) ?? 0);
+    if (sensorType === 8) {
+      metrics.push(
+        metric(
+          "environment",
+          `thermostat_temperature_${index}`,
+          `Sensor ${index} · temperatura`,
+          {
+            valueNumeric: value,
+            valueText: `${value.toFixed(1)} °C`,
+            unit: " °C",
+          }
+        )
+      );
+    } else if (sensorType === 22) {
+      metrics.push(
+        metric(
+          "environment",
+          `thermostat_humidity_${index}`,
+          `Sensor ${index} · umidade`,
+          {
+            valueNumeric: value,
+            valueText: `${value.toFixed(1)} %`,
+            unit: " %",
+          }
+        )
+      );
+    }
+  }
+  return metrics;
+}
+
 export async function collectUpsMetrics(input: {
   ipAddress: string;
   port: number;
@@ -823,6 +926,7 @@ export type DiscoveryResult = {
     | "ups"
     | "server"
     | "facial"
+    | "thermostat"
     | "other";
 };
 
@@ -838,6 +942,12 @@ function classifyDevice(result: Pick<SnmpResult, "sysDescr" | "sysName">) {
     return "ups" as const;
   if (/access.?point|wireless|wi-?fi|aruba|unifi|cisco aironet/.test(text))
     return "access_point" as const;
+  if (
+    /thermostat|termostato|temperature controller|humidity controller/.test(
+      text
+    )
+  )
+    return "thermostat" as const;
   if (/idface|facial|biometric|biometria|face recognition/.test(text))
     return "facial" as const;
   if (/router|roteador|gateway|mikrotik|fortigate|firewall/.test(text))
@@ -948,6 +1058,7 @@ export async function pollDevice(
   if (
     device.deviceType !== "printer" &&
     device.deviceType !== "ups" &&
+    device.deviceType !== "thermostat" &&
     !["network", "router", "access_point"].includes(device.deviceType)
   )
     return result;
@@ -970,6 +1081,17 @@ export async function pollDevice(
       return {
         ...result,
         upsMetrics: await collectUpsMetrics({
+          ipAddress: device.ipAddress,
+          port: device.port,
+          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+          community: device.snmpCommunity,
+        }),
+      };
+    }
+    if (device.deviceType === "thermostat") {
+      return {
+        ...result,
+        environmentMetrics: await collectEnvironmentMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
           snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",

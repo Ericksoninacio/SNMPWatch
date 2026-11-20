@@ -38,6 +38,8 @@ async function checkDevice(
       );
     } else if (device.deviceType === "ups") {
       await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
+    } else if (device.deviceType === "thermostat") {
+      await replaceDeviceMetrics(device.id, result.environmentMetrics ?? []);
     } else if (
       ["network", "router", "access_point"].includes(device.deviceType)
     ) {

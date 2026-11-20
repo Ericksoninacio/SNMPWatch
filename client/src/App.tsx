@@ -34,6 +34,9 @@ function Router() {
       <Route path="/facial">
         <Devices deviceTypeFilter="facial" />
       </Route>
+      <Route path="/termostatos">
+        <Devices deviceTypeFilter="thermostat" />
+      </Route>
       <Route path="/outros">
         <Devices deviceTypeFilter="other" />
       </Route>

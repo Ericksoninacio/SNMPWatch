@@ -34,6 +34,7 @@ const deviceTypeSchema = z.enum([
   "ups",
   "server",
   "facial",
+  "thermostat",
   "other",
 ]);
 const snmpVersionSchema = z.enum(["v1", "v2c", "v3"]);
