@@ -30,6 +30,7 @@ import {
   Search,
   ServerCog,
   TestTube2,
+  Thermometer,
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -537,6 +538,14 @@ export default function Devices({
                 <span>Ações</span>
               </div>
             )}
+            {deviceTypeFilter === "thermostat" && devices.length > 0 && (
+              <div className="hidden gap-4 border-b border-[#edf0eb] bg-[#fbfbf9] px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-[#87918d] md:grid md:grid-cols-[1.35fr_1fr_1.15fr_auto]">
+                <span>Termostato / local</span>
+                <span>IP & protocolo</span>
+                <span>Ambiente atual</span>
+                <span>Ações</span>
+              </div>
+            )}
             {query.isLoading ? (
               <div className="px-6 py-14 text-center text-sm text-[#87918d]">
                 Carregando dispositivos…
@@ -649,12 +658,18 @@ function DeviceRow({
 }) {
   const isUps = device.deviceType === "ups";
   const isPrinter = device.deviceType === "printer";
+  const isThermostat = device.deviceType === "thermostat";
   const isNetworkDevice = ["network", "router", "access_point"].includes(
     device.deviceType
   );
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
-    { enabled: isUps || isPrinter || expanded }
+    {
+      enabled: isUps || isPrinter || isThermostat || expanded,
+      refetchInterval: isThermostat ? 30_000 : false,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: true,
+    }
   );
   const metrics = metricsQuery.data ?? [];
   const supplies = metrics.filter(item => item.category === "supplies");
@@ -699,6 +714,16 @@ function DeviceRow({
           metrics={metrics}
           expanded={expanded}
           onToggle={onToggle}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+        />
+      ) : isThermostat ? (
+        <ThermostatSummaryRow
+          device={device}
+          metrics={metrics}
+          loading={metricsQuery.isLoading}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -878,6 +903,136 @@ function DeviceRow({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function ThermostatSummaryRow({
+  device,
+  metrics,
+  loading,
+  onEdit,
+  onDelete,
+  onRefresh,
+  refreshing,
+}: {
+  device: {
+    name: string;
+    ipAddress: string;
+    port: number;
+    manufacturer: string | null;
+    model: string | null;
+    location: string | null;
+    department: string | null;
+    snmpVersion: string;
+    status: string;
+  };
+  metrics: Array<{
+    category: string;
+    metricKey: string;
+    label: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  }>;
+  loading: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onRefresh: () => void;
+  refreshing: boolean;
+}) {
+  const environment = metrics.filter(item => item.category === "environment");
+  const temperature = environment.find(item =>
+    /temperature|temperatura/i.test(`${item.metricKey} ${item.label}`)
+  );
+  const humidity = environment.find(item =>
+    /humidity|umidade/i.test(`${item.metricKey} ${item.label}`)
+  );
+  const formatValue = (metric: typeof temperature) => {
+    if (!metric) return "Aguardando leitura";
+    if (metric.valueNumeric !== null)
+      return `${metric.valueNumeric.toFixed(2)}${metric.unit ?? ""}`;
+    return metric.valueText || "Aguardando leitura";
+  };
+  const location =
+    device.location || device.department || "Local não informado";
+  return (
+    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.15fr_auto] md:items-center">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7f1ef] text-[#0e5a63]">
+          <Thermometer className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="break-words text-sm font-semibold leading-5 text-[#203033]">
+            {device.name}
+          </p>
+          <p className="mt-1 truncate text-xs text-[#87918d]">{location}</p>
+          <p className="mt-1 truncate text-xs text-[#87918d]">
+            {device.manufacturer || "DCM Tecnologia"}
+            {device.model ? ` · ${device.model}` : " · Termostato"}
+          </p>
+        </div>
+      </div>
+      <div>
+        <p className="font-mono text-xs text-[#0e5a63]">
+          {device.ipAddress}:{device.port}
+        </p>
+        <p className="mt-1 text-xs text-[#87918d]">SNMP {device.snmpVersion}</p>
+        <div className="mt-1">
+          <StatusBadge status={device.status} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-[#dce0d9] bg-[#fbfcfa] px-3 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#87918d]">
+            Temperatura
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-[#203033]">
+            <Thermometer className="h-3.5 w-3.5 text-[#0e5a63]" />
+            {loading ? "…" : formatValue(temperature)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-[#dce0d9] bg-[#fbfcfa] px-3 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#87918d]">
+            Umidade
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-[#203033]">
+            <Droplets className="h-3.5 w-3.5 text-[#0e5a63]" />
+            {loading ? "…" : formatValue(humidity)}
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-2 md:justify-end">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-[#0e5a63]"
+          aria-label={`Atualizar ${device.name}`}
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+          />
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onEdit}
+          className="rounded-lg border-[#dce0d9]"
+        >
+          <Pencil className="mr-2 h-3.5 w-3.5" /> Editar
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onDelete}
+          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-[#fff0ee]"
+          aria-label={`Excluir ${device.name}`}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
     </div>
   );
 }
