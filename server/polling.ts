@@ -7,6 +7,7 @@ import {
 import { inferManufacturer, pollDevice } from "./snmp";
 
 const running = new Set<number>();
+const OFFLINE_RETRY_INTERVAL_SEC = 5;
 
 async function checkDevice(
   device: Awaited<ReturnType<typeof listDevicesForPolling>>[number]
@@ -65,12 +66,16 @@ export async function runPollingCycle() {
   const now = Date.now();
   await Promise.all(
     devices
-      .filter(
-        device =>
+      .filter(device => {
+        const intervalSec =
+          device.status === "offline"
+            ? OFFLINE_RETRY_INTERVAL_SEC
+            : device.monitoringIntervalSec;
+        return (
           !device.lastCheckedAt ||
-          now - device.lastCheckedAt.getTime() >=
-            device.monitoringIntervalSec * 1000
-      )
+          now - device.lastCheckedAt.getTime() >= intervalSec * 1000
+        );
+      })
       .map(checkDevice)
   );
 }
@@ -81,6 +86,6 @@ export function startPollingWorker() {
       console.error("[Polling] Cycle failed:", error)
     );
   setTimeout(cycle, 3000);
-  setInterval(cycle, 15000);
+  setInterval(cycle, OFFLINE_RETRY_INTERVAL_SEC * 1000);
   console.log("[Polling] Worker started");
 }
