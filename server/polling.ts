@@ -8,6 +8,11 @@ import { inferManufacturer, pollDevice } from "./snmp";
 
 const running = new Set<number>();
 const OFFLINE_RETRY_INTERVAL_SEC = 5;
+const NETWORK_TRAFFIC_INTERVAL_SEC = 10;
+
+function isNetworkDevice(deviceType: string) {
+  return ["network", "router", "access_point"].includes(deviceType);
+}
 
 async function checkDevice(
   device: Awaited<ReturnType<typeof listDevicesForPolling>>[number]
@@ -70,7 +75,9 @@ export async function runPollingCycle() {
         const intervalSec =
           device.status === "offline"
             ? OFFLINE_RETRY_INTERVAL_SEC
-            : device.monitoringIntervalSec;
+            : isNetworkDevice(device.deviceType)
+              ? NETWORK_TRAFFIC_INTERVAL_SEC
+              : device.monitoringIntervalSec;
         return (
           !device.lastCheckedAt ||
           now - device.lastCheckedAt.getTime() >= intervalSec * 1000
