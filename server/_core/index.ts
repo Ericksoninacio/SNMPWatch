@@ -1,7 +1,9 @@
 import "dotenv/config";
 import { sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/mysql2/migrator";
 import express from "express";
 import { createServer } from "http";
+import path from "node:path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
@@ -11,7 +13,17 @@ import { getDb } from "../db";
 import { startPollingWorker } from "../polling";
 import { serveStatic, setupVite } from "./vite";
 
+async function runDatabaseMigrations() {
+  const db = await getDb();
+  if (!db) return;
+  await migrate(db, {
+    migrationsFolder: path.resolve(process.cwd(), "drizzle"),
+  });
+  console.log("[Database] Migrações aplicadas");
+}
+
 async function startServer() {
+  await runDatabaseMigrations();
   const app = express();
   const server = createServer(app);
   // Configure body parser with larger size limit for file uploads
