@@ -85,6 +85,13 @@ function makeSession(
   });
 }
 
+function attachSessionError(session: unknown, handler: (error: Error) => void) {
+  const eventSession = session as {
+    on?: (event: "error", listener: (error: Error) => void) => void;
+  };
+  eventSession.on?.("error", handler);
+}
+
 function readSession(
   target: string,
   community: string,
@@ -102,7 +109,17 @@ function readSession(
       timeout,
       retries
     );
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      session.close();
+      reject(error);
+    };
+    attachSessionError(session, fail);
     session.get(Object.values(SYS_OIDS), (error, varbinds) => {
+      if (settled) return;
+      settled = true;
       session.close();
       if (error) return reject(error);
       const values = new Map(
@@ -144,9 +161,18 @@ function readSubtree(
         feed: (varbinds: RawVarbind[]) => void,
         done: (error: Error | null) => void
       ) => void;
+      on: (event: "error", listener: (error: Error) => void) => void;
       close: () => void;
     };
     const rows: RawVarbind[] = [];
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      session.close();
+      reject(error);
+    };
+    attachSessionError(session, fail);
     session.walk(
       oid,
       20,
@@ -158,6 +184,8 @@ function readSubtree(
           }))
         ),
       error => {
+        if (settled) return;
+        settled = true;
         session.close();
         if (error) reject(error);
         else resolve(rows);
@@ -175,7 +203,17 @@ function readOids(
 ): Promise<RawVarbind[]> {
   return new Promise((resolve, reject) => {
     const session = makeSession(target, community, version, port);
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      session.close();
+      reject(error);
+    };
+    attachSessionError(session, fail);
     session.get(oids, (error, varbinds) => {
+      if (settled) return;
+      settled = true;
       session.close();
       if (error) return reject(error);
       const isVarbindError = (
