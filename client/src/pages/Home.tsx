@@ -113,11 +113,11 @@ export default function Home() {
         </header>
 
         {summary?.connected === false && (
-          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-[#f2d7a4] bg-[#fff8e9] p-4 text-sm text-[#8a5d12]">
+          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-[#f2d7a4] bg-[#fff8e9] p-4 text-sm text-[#8a5d12] dark:border-[#453a22] dark:bg-[#24211a] dark:text-[#f1d38b]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p className="font-semibold">Banco de dados indisponível</p>
-              <p className="mt-1 text-[#9b761f]">
+              <p className="mt-1 text-[#9b761f] dark:text-[#d8bd78]">
                 Os indicadores não foram carregados. Nenhum valor foi
                 substituído por dados fictícios.
               </p>
@@ -181,15 +181,15 @@ export default function Home() {
         </section>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
-          <Card className="rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)] dark:border-[#453a22] dark:bg-[#24211a]">
             <CardHeader className="flex-row items-start justify-between px-6 pb-3 pt-5">
               <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16]">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16] dark:text-[#e4bd69]">
                   Prioridade operacional
                 </p>
                 <CardTitle className="mt-2 text-lg text-foreground">
                   Requer atenção agora
-                  <span className="ml-2 inline-flex min-w-7 items-center justify-center rounded-full bg-[#fae9e7] px-2 py-0.5 font-mono text-sm text-[#b94b42]">
+                  <span className="ml-2 inline-flex min-w-7 items-center justify-center rounded-full bg-[#fae9e7] px-2 py-0.5 font-mono text-sm text-[#b94b42] dark:bg-[#4a2928] dark:text-[#f28b82]">
                     {attentionDevices.length}
                   </span>
                 </CardTitle>
@@ -197,14 +197,14 @@ export default function Home() {
               <Button
                 variant="ghost"
                 onClick={() => setLocation("/dispositivos")}
-                className="text-[#a76c16] hover:bg-[#fff1d7]"
+                className="text-[#a76c16] hover:bg-[#fff1d7] dark:text-[#e4bd69] dark:hover:bg-[#3b321f]"
               >
                 Ver inventário <ArrowUpRight className="ml-1 h-4 w-4" />
               </Button>
             </CardHeader>
             <CardContent className="px-6 pb-5">
               {attentionDevices.length === 0 ? (
-                <div className="flex items-center gap-3 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-3 text-sm text-[#2d7a45]">
+                <div className="flex items-center gap-3 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-3 text-sm text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4]">
                   <CheckCircle2 className="h-4 w-4" />
                   Nenhum equipamento requer atenção neste momento.
                 </div>
@@ -215,7 +215,7 @@ export default function Home() {
                       key={device.id}
                       type="button"
                       onClick={() => setLocation(devicePath(device.deviceType))}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-white px-3 py-2.5 text-left transition hover:border-[#d7ad62]"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-card px-3 py-2.5 text-left transition hover:border-[#d7ad62] dark:border-[#453a22] dark:hover:border-[#80652e]"
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-foreground">
@@ -234,7 +234,7 @@ export default function Home() {
               )}
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="px-6 pb-3 pt-5">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                 Visão por categoria
@@ -254,7 +254,9 @@ export default function Home() {
                     {item.total}{" "}
                     <span
                       className={
-                        item.attention ? "text-[#b94b42]" : "text-[#2d7a45]"
+                        item.attention
+                          ? "text-[#b94b42] dark:text-[#f28b82]"
+                          : "text-[#2d7a45] dark:text-[#a9d7b4]"
                       }
                     >
                       · {item.attention ? `${item.attention} atenção` : "ok"}
@@ -267,7 +269,7 @@ export default function Home() {
         </section>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
-          <Card className="overflow-hidden rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
@@ -280,7 +282,7 @@ export default function Home() {
               <Button
                 variant="ghost"
                 onClick={() => setLocation("/dispositivos")}
-                className="text-primary hover:bg-[#eaf2f0]"
+                className="text-primary hover:bg-[#eaf2f0] dark:hover:bg-accent"
               >
                 Ver todos
                 <ArrowUpRight className="ml-1 h-4 w-4" />
@@ -294,7 +296,7 @@ export default function Home() {
               ) : recentDevices.length === 0 ? (
                 <EmptyInventory onAdd={() => setLocation("/dispositivos")} />
               ) : (
-                <div className="divide-y divide-[#edf0eb]">
+                <div className="divide-y divide-border">
                   {recentDevices.map(device => (
                     <button
                       key={device.id}
@@ -303,7 +305,7 @@ export default function Home() {
                       className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition hover:bg-card"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary dark:bg-[#1e2e30]">
                           <RadioTower className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
@@ -318,7 +320,7 @@ export default function Home() {
                             {deviceTypeLabel[device.deviceType] ||
                               "Dispositivo"}
                           </p>
-                          <p className="mt-1 font-mono text-[11px] text-[#a0aaa5]">
+                          <p className="mt-1 font-mono text-[11px] text-[#a0aaa5] dark:text-[#9eafab]">
                             {device.ipAddress}:{device.port} ·{" "}
                             {formatLastContact(device.lastCheckedAt)}
                           </p>
@@ -332,17 +334,17 @@ export default function Home() {
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border-border bg-foreground text-white shadow-[0_12px_40px_rgba(28,46,49,0.08)]">
+          <Card className="rounded-2xl border-border bg-foreground text-white shadow-[0_12px_40px_rgba(28,46,49,0.08)] dark:border-[#283c3e] dark:bg-[#182628] dark:text-[#eef5f2] dark:shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
             <CardHeader className="px-6 pb-3 pt-6">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#95c3c0]">
                 Sinal do sistema
               </p>
-              <CardTitle className="mt-2 text-lg text-white">
+              <CardTitle className="mt-2 text-lg text-[#eef5f2]">
                 Prontidão da operação
               </CardTitle>
             </CardHeader>
             <CardContent className="px-6 pb-6">
-              <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-4">
+              <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-card/5 p-4">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#95c3c0]/15 text-[#95c3c0]">
                   <CircleDashed className="h-5 w-5" />
                 </div>
@@ -425,13 +427,13 @@ function MetricCard({
 }) {
   const styles = {
     teal: "bg-accent text-primary",
-    green: "bg-[#e7f3e9] text-[#2d7a45]",
-    red: "bg-[#fae9e7] text-[#b94b42]",
-    amber: "bg-[#fff3dc] text-[#a76c16]",
-    neutral: "bg-muted text-[#68736e]",
+    green: "bg-[#e7f3e9] text-[#2d7a45] dark:bg-[#193022] dark:text-[#a9d7b4]",
+    red: "bg-[#fae9e7] text-[#b94b42] dark:bg-[#4a2928] dark:text-[#f28b82]",
+    amber: "bg-[#fff3dc] text-[#a76c16] dark:bg-[#3b321f] dark:text-[#e4bd69]",
+    neutral: "bg-muted text-[#68736e] dark:text-[#b6c3bf]",
   };
   return (
-    <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+    <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -446,7 +448,9 @@ function MetricCard({
             <Icon className="h-4 w-4" />
           </div>
         </div>
-        <p className="mt-4 truncate text-xs text-[#9aa39f]">{detail}</p>
+        <p className="mt-4 truncate text-xs text-[#9aa39f] dark:text-[#9eafab]">
+          {detail}
+        </p>
       </CardContent>
     </Card>
   );
@@ -468,7 +472,7 @@ function EmptyInventory({ onAdd }: { onAdd: () => void }) {
       <Button
         onClick={onAdd}
         variant="outline"
-        className="mt-5 rounded-xl border-[#bcd2cf] text-primary hover:bg-[#eaf2f0]"
+        className="mt-5 rounded-xl border-[#bcd2cf] text-primary hover:bg-[#eaf2f0] dark:border-[#385052] dark:hover:bg-accent"
       >
         <Plus className="mr-2 h-4 w-4" />
         Cadastrar primeiro dispositivo
@@ -566,7 +570,7 @@ function SmallStatus({
         ? "text-[#a76c16] bg-[#fff3dc]"
         : "text-[#68736e] bg-muted";
   return (
-    <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+    <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
       <CardContent className="flex items-center gap-4 p-5">
         <div
           className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}

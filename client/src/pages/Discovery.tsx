@@ -83,7 +83,7 @@ export default function Discovery() {
           </p>
         </header>
         <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-          <Card className="h-fit rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="h-fit rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="border-b border-muted px-6 py-5">
               <CardTitle className="flex items-center gap-2 text-lg text-foreground">
                 <ShieldCheck className="h-5 w-5 text-primary" /> Parâmetros SNMP
@@ -95,7 +95,7 @@ export default function Discovery() {
                   <select
                     value={rangeId}
                     onChange={e => setRangeId(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-white px-3 text-sm"
+                    className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm"
                     required
                   >
                     <option value="">Selecione em /redes</option>
@@ -119,7 +119,7 @@ export default function Discovery() {
                         e.target.value === "custom" ? "" : e.target.value
                       )
                     }
-                    className="h-9 w-full rounded-md border border-border bg-white px-3 text-sm"
+                    className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm"
                   >
                     <option value="public">public</option>
                     <option value="zabbix">zabbix</option>
@@ -140,7 +140,7 @@ export default function Discovery() {
                     <select
                       value={version}
                       onChange={e => setVersion(e.target.value as "v1" | "v2c")}
-                      className="h-9 w-full rounded-md border border-border bg-white px-3 text-sm"
+                      className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm"
                     >
                       <option value="v1">SNMPv1</option>
                       <option value="v2c">SNMPv2c</option>
@@ -193,7 +193,7 @@ export default function Discovery() {
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="flex-row items-center justify-between border-b border-muted px-6 py-5">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
@@ -248,7 +248,7 @@ export default function Discovery() {
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-[#edf0eb]">
+                <div className="divide-y divide-border">
                   {results.map(item => (
                     <button
                       type="button"

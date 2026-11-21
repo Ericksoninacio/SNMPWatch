@@ -17,7 +17,7 @@ export default function ModulePage({
   return (
     <DashboardLayout>
       <div className="mx-auto flex min-h-screen max-w-[1440px] items-start px-5 py-7 lg:px-9 lg:py-9">
-        <Card className="w-full rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+        <Card className="w-full rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
           <CardContent className="flex min-h-[520px] flex-col items-center justify-center px-6 py-16 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-primary">
               <Construction className="h-6 w-6" />

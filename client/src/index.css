@@ -12,6 +12,10 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-border-subtle: var(--border-subtle);
+  --color-text-secondary: var(--text-secondary);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -47,6 +51,10 @@
   --foreground: #203033;
   --card: #ffffff;
   --card-foreground: #203033;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --border-subtle: #dce0d9;
+  --text-secondary: #77837e;
   --popover: #ffffff;
   --popover-foreground: #203033;
   --secondary: #eef0ee;
@@ -75,13 +83,17 @@
   --primary-foreground: #102527;
   --sidebar-primary: #72c9c5;
   --sidebar-primary-foreground: #102527;
-  --background: #182729;
+  --background: #111c1d;
   --foreground: #eef5f2;
-  --card: #203033;
+  --card: #182628;
   --card-foreground: #eef5f2;
-  --popover: #203033;
+  --surface: #182628;
+  --surface-elevated: #1e2e30;
+  --border-subtle: #283c3e;
+  --text-secondary: #b6c3bf;
+  --popover: #1e2e30;
   --popover-foreground: #eef5f2;
-  --muted: #2a3a3c;
+  --muted: #1e2e30;
   --muted-foreground: #b6c3bf;
   --secondary: #2a3a3c;
   --secondary-foreground: #d7e5e1;
@@ -90,13 +102,13 @@
   --destructive: #f28b82;
   --destructive-foreground: #2b1513;
   --ring: #72c9c5;
-  --border: #385052;
-  --input: #385052;
-  --sidebar: #182729;
+  --border: #283c3e;
+  --input: #283c3e;
+  --sidebar: #141f20;
   --sidebar-foreground: #d7e5e1;
   --sidebar-accent: #294548;
   --sidebar-accent-foreground: #a8e3de;
-  --sidebar-border: #385052;
+  --sidebar-border: #283c3e;
   --sidebar-ring: #72c9c5;
 }
 
@@ -156,5 +168,66 @@
       padding-right: 2rem;
       max-width: 1280px;
     }
+  }
+}
+
+/* Compatibilidade para classes legadas das telas operacionais. O tema claro
+   mantém os valores originais; no escuro, superfícies e estados ganham uma
+   hierarquia coerente sem depender de refatoração de cada card individual. */
+@layer utilities {
+  .dark [class*="bg-[#f0f3f0"],
+  .dark [class*="bg-[#fbfcfa"],
+  .dark [class*="bg-[#f4f5f3"] {
+    background-color: var(--surface-elevated) !important;
+  }
+
+  .dark [class*="bg-[#edf3f1"],
+  .dark [class*="bg-[#f0f8f6"],
+  .dark [class*="bg-[#f4faf8"] {
+    background-color: #1d3838 !important;
+  }
+
+  .dark [class*="bg-[#fff9e8"],
+  .dark [class*="bg-[#fff3dc"],
+  .dark [class*="bg-[#fff8e9"],
+  .dark [class*="bg-[#fffaf0"] {
+    background-color: #24211a !important;
+  }
+
+  .dark [class*="bg-[#edf8ef"],
+  .dark [class*="bg-[#e7f3e9"] {
+    background-color: #193022 !important;
+  }
+
+  .dark [class*="bg-[#fae9e7"] {
+    background-color: #4a2928 !important;
+  }
+
+  .dark [class*="bg-[#eaf2f0"] {
+    background-color: var(--accent) !important;
+  }
+
+  .dark [class*="text-[#2d7a45"],
+  .dark [class*="text-[#a46b00"] {
+    color: #a9d7b4 !important;
+  }
+
+  .dark [class*="text-[#b94b42"] {
+    color: #f28b82 !important;
+  }
+
+  .dark [class*="text-[#a76c16"] {
+    color: #e4bd69 !important;
+  }
+
+  .dark [class*="border-[#b8ddc1"],
+  .dark [class*="border-[#ead59a"],
+  .dark [class*="border-[#e5c77d"] {
+    border-color: var(--border-subtle) !important;
+  }
+
+  .dark [class*="border-[#f0d6a4"],
+  .dark [class*="border-[#f2d7a4"] {
+    border-color: #453a22 !important;
   }
 }

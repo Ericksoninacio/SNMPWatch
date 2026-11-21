@@ -192,7 +192,7 @@ export default function Groups() {
           </Button>
         </header>
 
-        <Card className="mb-5 rounded-2xl border-border bg-white shadow-[0_8px_24px_rgba(28,46,49,0.03)]">
+        <Card className="mb-5 rounded-2xl border-border bg-card shadow-[0_8px_24px_rgba(28,46,49,0.03)]">
           <CardContent className="space-y-4 p-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
               <div className="relative min-w-0 flex-1">
@@ -269,11 +269,11 @@ export default function Groups() {
         </Card>
 
         {devicesQuery.isLoading ? (
-          <div className="rounded-2xl border border-border bg-white px-6 py-16 text-center text-sm text-muted-foreground">
+          <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center text-sm text-muted-foreground">
             Carregando dispositivos…
           </div>
         ) : groups.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-white px-6 py-16 text-center shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <MapPin className="mx-auto h-8 w-8 text-primary" />
             <p className="mt-4 text-sm font-semibold text-foreground">
               Nenhum dispositivo encontrado
@@ -296,7 +296,7 @@ export default function Groups() {
               return (
                 <Card
                   key={location}
-                  className="overflow-hidden rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]"
+                  className="overflow-hidden rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]"
                 >
                   <CardHeader className="flex-row items-center justify-between border-b border-muted px-5 py-4">
                     <button
@@ -422,7 +422,7 @@ function DeviceLocationCard({
           <select
             value={editingLocation}
             onChange={event => setEditingLocation(event.target.value)}
-            className="h-9 w-full rounded-lg border border-border bg-white px-2 text-sm text-foreground"
+            className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm text-foreground"
           >
             <option value="">Sem localização</option>
             {Array.from(

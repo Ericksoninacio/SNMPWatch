@@ -48,7 +48,7 @@ export default function NetworkRanges() {
           </Button>
         </header>
 
-        <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+        <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
           <CardHeader className="flex-row items-center justify-between border-b border-muted px-6 py-5">
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
@@ -79,7 +79,7 @@ export default function NetworkRanges() {
                 Carregando redes…
               </div>
             ) : rangesQuery.data?.length ? (
-              <div className="divide-y divide-[#edf0eb]">
+              <div className="divide-y divide-border">
                 {rangesQuery.data.map(range => (
                   <div
                     key={range.id}

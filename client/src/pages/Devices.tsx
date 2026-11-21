@@ -360,7 +360,7 @@ export default function Devices({
                       : "Novo dispositivo"}
           </Button>
         </header>
-        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -482,7 +482,7 @@ export default function Devices({
             })}
           </div>
         )}
-        <Card className="rounded-2xl border-border bg-white shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+        <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
           <CardHeader className="flex-row items-center justify-between border-b border-muted px-6 py-5">
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
@@ -565,7 +565,7 @@ export default function Devices({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#edf0eb]">
+              <div className="divide-y divide-border">
                 {devices.map(device => (
                   <DeviceRow
                     key={device.id}
@@ -1620,7 +1620,7 @@ function MetricTile({
     percent && metric.valueNumeric !== null && metric.valueNumeric <= 20;
   return (
     <div
-      className={`rounded-lg border px-2.5 py-1.5 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-muted bg-white"}`}
+      className={`rounded-lg border px-2.5 py-1.5 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-muted bg-card"}`}
     >
       <p className="truncate text-[11px] text-muted-foreground">{label}</p>
       <p
