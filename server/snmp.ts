@@ -43,13 +43,25 @@ const DCM_SE10_OIDS = {
 const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
-  supplyName: "1.3.6.1.2.1.43.11.1.1.6.1",
-  supplyUnit: "1.3.6.1.2.1.43.11.1.1.7.1",
-  supplyMax: "1.3.6.1.2.1.43.11.1.1.8.1",
-  supplyLevel: "1.3.6.1.2.1.43.11.1.1.9.1",
-  colorName: "1.3.6.1.2.1.43.12.1.1.4.1",
-  trayMedia: "1.3.6.1.2.1.43.8.2.1.12.1",
-  trayName: "1.3.6.1.2.1.43.8.2.1.13.1",
+  // Printer-MIB: prtMarkerSuppliesDescription, SupplyUnit,
+  // MaxCapacity and Level are columns 3, 4, 5 and 6.
+  supplyName: "1.3.6.1.2.1.43.11.1.1.3",
+  supplyUnit: "1.3.6.1.2.1.43.11.1.1.4",
+  supplyMax: "1.3.6.1.2.1.43.11.1.1.5",
+  supplyLevel: "1.3.6.1.2.1.43.11.1.1.6",
+  colorName: "1.3.6.1.2.1.43.12.1.1.6",
+  trayMedia: "1.3.6.1.2.1.43.8.2.1.9",
+  trayName: "1.3.6.1.2.1.43.8.2.1.3",
+  trayMax: "1.3.6.1.2.1.43.8.2.1.10",
+  trayLevel: "1.3.6.1.2.1.43.8.2.1.11",
+  // A few older agents expose a vendor-shifted layout used by the previous
+  // collector. Keep it as a fallback without mixing it with the standard OIDs.
+  legacySupplyName: "1.3.6.1.2.1.43.11.1.1.6",
+  legacySupplyUnit: "1.3.6.1.2.1.43.11.1.1.7",
+  legacySupplyMax: "1.3.6.1.2.1.43.11.1.1.8",
+  legacySupplyLevel: "1.3.6.1.2.1.43.11.1.1.9",
+  legacyTrayMedia: "1.3.6.1.2.1.43.8.2.1.12",
+  legacyTrayName: "1.3.6.1.2.1.43.8.2.1.13",
 };
 
 const UPS_OIDS = {
@@ -313,6 +325,13 @@ function numericValue(value: unknown) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function printerSupplyUnit(value: number | null) {
+  if (value === 19) return "%";
+  if (value === 10) return "folhas";
+  if (value === 20) return "unidades";
+  return null;
+}
+
 function metric(
   category: string,
   metricKey: string,
@@ -345,6 +364,14 @@ export async function collectPrinterMetrics(input: {
     colors,
     traysMedia,
     traysNames,
+    traysMaxes,
+    traysLevels,
+    legacySupplyNames,
+    legacySupplyUnits,
+    legacySupplyMaxes,
+    legacySupplyLevels,
+    legacyTraysMedia,
+    legacyTraysNames,
   ] = await Promise.all([
     readOidsSafely(
       input.ipAddress,
@@ -403,19 +430,117 @@ export async function collectPrinterMetrics(input: {
       input.port,
       PRINTER_OIDS.trayName
     ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayMax
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayLevel
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyName
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyUnit
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyMax
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyLevel
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacyTrayMedia
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacyTrayName
+    ),
   ]);
   const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
   const generalMap = valueMap(general);
   const supplyRows = new Map<number, Record<string, unknown>>();
   const colorMap = new Map<number, string>();
   const trayRows = new Map<number, Record<string, unknown>>();
-  const supplies = [
-    ...supplyNames,
-    ...supplyUnits,
-    ...supplyMaxes,
-    ...supplyLevels,
-  ];
-  const trays = [...traysMedia, ...traysNames];
+  const hasStandardSupplyData =
+    supplyLevels.length > 0 ||
+    (legacySupplyLevels.length === 0 &&
+      supplyNames.length +
+        supplyUnits.length +
+        supplyMaxes.length +
+        supplyLevels.length >
+        0);
+  const supplySources = hasStandardSupplyData
+    ? [supplyNames, supplyUnits, supplyMaxes, supplyLevels]
+    : [
+        legacySupplyNames,
+        legacySupplyUnits,
+        legacySupplyMaxes,
+        legacySupplyLevels,
+      ];
+  const supplyColumns = hasStandardSupplyData
+    ? [
+        PRINTER_OIDS.supplyName,
+        PRINTER_OIDS.supplyUnit,
+        PRINTER_OIDS.supplyMax,
+        PRINTER_OIDS.supplyLevel,
+      ]
+    : [
+        PRINTER_OIDS.legacySupplyName,
+        PRINTER_OIDS.legacySupplyUnit,
+        PRINTER_OIDS.legacySupplyMax,
+        PRINTER_OIDS.legacySupplyLevel,
+      ];
+  const supplies = supplySources.flat();
+  const hasStandardTrayData =
+    traysLevels.length > 0 ||
+    (legacyTraysMedia.length + legacyTraysNames.length === 0 &&
+      traysMedia.length +
+        traysNames.length +
+        traysMaxes.length +
+        traysLevels.length >
+        0);
+  const trays = hasStandardTrayData
+    ? [...traysMedia, ...traysNames, ...traysMaxes, ...traysLevels]
+    : [...legacyTraysMedia, ...legacyTraysNames];
+  const trayColumns = hasStandardTrayData
+    ? [
+        PRINTER_OIDS.trayMedia,
+        PRINTER_OIDS.trayName,
+        PRINTER_OIDS.trayMax,
+        PRINTER_OIDS.trayLevel,
+      ]
+    : [PRINTER_OIDS.legacyTrayMedia, PRINTER_OIDS.legacyTrayName];
 
   for (const row of colors) {
     if (row.oid.startsWith(PRINTER_OIDS.colorName + ".")) {
@@ -425,13 +550,10 @@ export async function collectPrinterMetrics(input: {
   for (const row of supplies) {
     const index = indexFromOid(row.oid);
     const entry = supplyRows.get(index) ?? {};
-    if (row.oid.startsWith(PRINTER_OIDS.supplyName + "."))
-      entry.name = row.value;
-    else if (row.oid.startsWith(PRINTER_OIDS.supplyUnit + "."))
-      entry.unit = row.value;
-    else if (row.oid.startsWith(PRINTER_OIDS.supplyMax + "."))
-      entry.max = row.value;
-    else if (row.oid.startsWith(PRINTER_OIDS.supplyLevel + "."))
+    if (row.oid.startsWith(supplyColumns[0] + ".")) entry.name = row.value;
+    else if (row.oid.startsWith(supplyColumns[1] + ".")) entry.unit = row.value;
+    else if (row.oid.startsWith(supplyColumns[2] + ".")) entry.max = row.value;
+    else if (row.oid.startsWith(supplyColumns[3] + "."))
       entry.level = row.value;
     else continue;
     if (Number.isInteger(index) && index > 0) supplyRows.set(index, entry);
@@ -439,9 +561,12 @@ export async function collectPrinterMetrics(input: {
   for (const row of trays) {
     const index = indexFromOid(row.oid);
     const entry = trayRows.get(index) ?? {};
-    if (row.oid.startsWith(PRINTER_OIDS.trayMedia + "."))
-      entry.media = row.value;
-    if (row.oid.startsWith(PRINTER_OIDS.trayName + ".")) entry.name = row.value;
+    if (row.oid.startsWith(trayColumns[0] + ".")) entry.media = row.value;
+    if (row.oid.startsWith(trayColumns[1] + ".")) entry.name = row.value;
+    if (hasStandardTrayData && row.oid.startsWith(trayColumns[2] + "."))
+      entry.max = row.value;
+    if (hasStandardTrayData && row.oid.startsWith(trayColumns[3] + "."))
+      entry.level = row.value;
     trayRows.set(index, entry);
   }
 
@@ -462,19 +587,26 @@ export async function collectPrinterMetrics(input: {
     const name = textValue(entry.name) || `Suprimento ${index}`;
     const level = numericValue(entry.level);
     const max = numericValue(entry.max);
-    const validPercentage =
-      numericValue(entry.level) !== null &&
-      numericValue(entry.level)! >= 0 &&
-      max !== null &&
-      max > 0;
-    const unit =
-      numericValue(entry.unit) === 19 && validPercentage ? "%" : null;
+    const rawUnit = numericValue(entry.unit);
+    const unit = printerSupplyUnit(rawUnit);
+    const validLevel = level !== null && level >= 0;
+    const percentage =
+      validLevel && max !== null && max > 0
+        ? Math.max(0, Math.min(100, (level! / max) * 100))
+        : null;
+    const valueNumeric =
+      unit === "%"
+        ? (percentage ?? (validLevel ? level : null))
+        : validLevel
+          ? level
+          : null;
     metrics.push(
       metric("supplies", `supply_${index}`, name, {
-        valueNumeric: validPercentage ? level : null,
-        valueText: validPercentage
-          ? (colorMap.get(index) ?? null)
-          : "Nível não informado pelo equipamento",
+        valueNumeric,
+        valueText:
+          valueNumeric === null
+            ? "Nível não informado pelo equipamento"
+            : (colorMap.get(index) ?? null),
         unit,
       })
     );
@@ -482,6 +614,16 @@ export async function collectPrinterMetrics(input: {
   for (const [index, entry] of trayRows) {
     const tray = textValue(entry.name) || `Bandeja ${index}`;
     const media = textValue(entry.media);
+    const level = numericValue(entry.level);
+    const max = numericValue(entry.max);
+    if (level !== null && level >= 0)
+      metrics.push(
+        metric("trays", `tray_${index}_level`, `${tray} · quantidade`, {
+          valueNumeric: level,
+          valueText: max !== null && max >= 0 ? `máx. ${max}` : null,
+          unit: "folhas",
+        })
+      );
     if (media)
       metrics.push(
         metric("trays", `tray_${index}_media`, `${tray} · mídia`, {

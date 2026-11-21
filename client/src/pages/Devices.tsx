@@ -673,11 +673,11 @@ function DeviceRow({
   );
   const metrics = metricsQuery.data ?? [];
   const supplies = metrics.filter(item => item.category === "supplies");
+  const trays = metrics.filter(item => item.category === "trays");
   const identification = metrics.filter(
     item => item.category === "identification"
   );
   const status = metrics.filter(item => item.category === "status");
-  const trays = metrics.filter(item => item.category === "trays");
   const battery = metrics.filter(item => item.category === "battery");
   const energy = metrics.filter(item => item.category === "energy");
   const system = metrics.filter(item => item.category === "system");
@@ -699,6 +699,7 @@ function DeviceRow({
         <PrinterSummaryRow
           device={device}
           supplies={supplies}
+          trays={trays}
           expanded={expanded}
           onToggle={onToggle}
           onEdit={onEdit}
@@ -1232,6 +1233,7 @@ function NetworkSummaryRow({
 function PrinterSummaryRow({
   device,
   supplies,
+  trays,
   expanded,
   onToggle,
   onEdit,
@@ -1259,6 +1261,13 @@ function PrinterSummaryRow({
     valueText: string | null;
     unit: string | null;
   }>;
+  trays: Array<{
+    metricKey: string;
+    label: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  }>;
   expanded: boolean;
   onToggle: () => void;
   onEdit: () => void;
@@ -1270,6 +1279,9 @@ function PrinterSummaryRow({
     .filter(item => item.valueNumeric !== null)
     .sort((left, right) => (left.valueNumeric ?? 0) - (right.valueNumeric ?? 0))
     .slice(0, 3);
+  const visibleTrays = trays
+    .filter(item => item.valueNumeric !== null)
+    .slice(0, 2);
   const location =
     device.location || device.department || "Local não informado";
   const formatContact = () => {
@@ -1339,7 +1351,8 @@ function PrinterSummaryRow({
                 className={`rounded-full border px-2 py-1 text-[11px] font-semibold ${supplyTone(item.valueNumeric ?? 0)}`}
               >
                 {translatePrinterText(item.label).split(" ")[0]}{" "}
-                {item.valueNumeric}%
+                {item.valueNumeric}
+                {item.unit === "%" ? "%" : item.unit ? ` ${item.unit}` : ""}
               </span>
             ))}
             {supplies.length > visibleSupplies.length && (
@@ -1352,6 +1365,19 @@ function PrinterSummaryRow({
           <span className="text-xs text-muted-foreground">
             Sem leitura de suprimentos
           </span>
+        )}
+        {visibleTrays.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {visibleTrays.map(item => (
+              <span
+                key={item.metricKey}
+                title={translatePrinterText(item.label)}
+                className="rounded-full border border-border bg-muted px-2 py-1 text-[11px] font-medium text-foreground"
+              >
+                Papel {item.valueNumeric} {item.unit || "folhas"}
+              </span>
+            ))}
+          </div>
         )}
         {device.status === "offline" && (
           <p className="mt-1 text-xs font-medium text-[#b94b42]">
@@ -1614,7 +1640,7 @@ function MetricTile({
   const label = translatePrinterText(metric.label);
   const value =
     metric.valueNumeric !== null
-      ? `${metric.valueNumeric}${metric.unit ?? (percent ? "%" : "")}`
+      ? `${metric.valueNumeric}${metric.unit === "%" ? "%" : metric.unit ? ` ${metric.unit}` : percent ? "%" : ""}`
       : translatePrinterText(metric.valueText || "Não informado");
   const low =
     percent && metric.valueNumeric !== null && metric.valueNumeric <= 20;
