@@ -5,8 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import {
+  Activity as ActivityIcon,
   AlertTriangle,
   ArrowUpRight,
+  BatteryWarning,
   CheckCircle2,
   CircleDashed,
   Clock3,
@@ -16,6 +18,7 @@ import {
   RadioTower,
   ServerCog,
   WifiOff,
+  Zap,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -45,6 +48,50 @@ export default function Home() {
   });
   const summary = summaryQuery.data;
   const devices = devicesQuery.data ?? [];
+  const upsDevices = devices.filter(device => device.deviceType === "ups");
+  const upsMetricQueries = trpc.useQueries(t =>
+    upsDevices.map(device =>
+      t.devices.metrics(
+        { deviceId: device.id },
+        {
+          refetchInterval: 30_000,
+          refetchIntervalInBackground: false,
+          refetchOnWindowFocus: true,
+        }
+      )
+    )
+  );
+  const batteryUps = upsDevices
+    .map((device, index) => {
+      const metrics = upsMetricQueries[index]?.data ?? [];
+      const get = (metricKey: string) =>
+        metrics.find(metric => metric.metricKey === metricKey);
+      const source = get("ups_output_source")?.valueText;
+      const batteryStatus = get("ups_battery_status")?.valueText;
+      const onBattery =
+        source === "Bateria" ||
+        source === "Em bateria" ||
+        batteryStatus === "Em bateria" ||
+        batteryStatus === "Bateria baixa";
+      if (!onBattery) return null;
+      return {
+        device,
+        source: source || batteryStatus || "Em bateria",
+        inputVoltage: get("ups_input_voltage"),
+        outputVoltage: get("ups_output_voltage"),
+        load: get("ups_output_load"),
+        charge: get("ups_charge"),
+        batteryVoltage: get("ups_battery_voltage"),
+        runtime: get("ups_runtime"),
+        elapsed: get("ups_seconds_on_battery"),
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort(
+      (left, right) =>
+        (left.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY) -
+        (right.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY)
+    );
   const attentionDevices = devices.filter(
     device => device.status === "offline" || device.status === "unknown"
   );
@@ -111,6 +158,94 @@ export default function Home() {
             Adicionar dispositivo
           </Button>
         </header>
+
+        {batteryUps.length > 0 && (
+          <section className="mb-6 rounded-2xl border border-[#b86f2a] bg-[#2a2119] p-5 shadow-[0_12px_40px_rgba(245,158,11,0.12)] dark:border-[#805d26] dark:bg-[#24211a]">
+            <div className="mb-4 flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5a3820] text-[#f4c56f]">
+                <BatteryWarning className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#f4c56f]">
+                  Prioridade energética
+                </p>
+                <h2 className="mt-1 text-lg font-semibold text-[#fff4d6]">
+                  {batteryUps.length === 1
+                    ? "Nobreak em modo bateria"
+                    : `${batteryUps.length} nobreaks em modo bateria`}
+                </h2>
+                <p className="mt-1 text-sm text-[#e6cfa2]">
+                  A energia elétrica pode estar indisponível. Verifique os
+                  equipamentos abaixo.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-3 xl:grid-cols-2">
+              {batteryUps.map(item => (
+                <button
+                  key={item.device.id}
+                  type="button"
+                  onClick={() => setLocation("/nobreaks")}
+                  className="rounded-xl border border-[#805d26] bg-[#33291c] p-4 text-left transition hover:border-[#b88a3d] hover:bg-[#3a2e1e]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#fff4d6]">
+                        {item.device.name}
+                      </p>
+                      <p className="mt-1 truncate text-xs text-[#e6cfa2]">
+                        {item.device.location ||
+                          item.device.department ||
+                          "Local não informado"}{" "}
+                        · {item.device.ipAddress}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#5a3820] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#f4c56f]">
+                      {item.source}
+                    </span>
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
+                    <UpsHighlight
+                      label="Entrada"
+                      value={formatUpsMetric(item.inputVoltage, "V")}
+                      icon={Zap}
+                    />
+                    <UpsHighlight
+                      label="Saída"
+                      value={formatUpsMetric(item.outputVoltage, "V")}
+                      icon={Zap}
+                    />
+                    <UpsHighlight
+                      label="Carga"
+                      value={formatUpsMetric(item.load, "%")}
+                      icon={ActivityIcon}
+                    />
+                    <UpsHighlight
+                      label="Bateria"
+                      value={formatUpsMetric(item.charge, "%")}
+                      icon={BatteryWarning}
+                    />
+                    <UpsHighlight
+                      label="Banco"
+                      value={formatUpsMetric(item.batteryVoltage, "V")}
+                      icon={BatteryWarning}
+                    />
+                    <UpsHighlight
+                      label="Autonomia"
+                      value={formatUpsMetric(item.runtime, "min")}
+                      icon={Clock3}
+                    />
+                    <UpsHighlight
+                      label="Em bateria"
+                      value={formatElapsed(item.elapsed?.valueNumeric)}
+                      icon={Clock3}
+                    />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {summary?.connected === false && (
           <div className="mb-6 flex items-start gap-3 rounded-2xl border border-[#f2d7a4] bg-[#fff8e9] p-4 text-sm text-[#8a5d12] dark:border-[#453a22] dark:bg-[#24211a] dark:text-[#f1d38b]">
@@ -409,6 +544,45 @@ export default function Home() {
         </section>
       </div>
     </DashboardLayout>
+  );
+}
+
+function formatUpsMetric(
+  metric: { valueNumeric: number | null; unit: string | null } | undefined,
+  fallbackUnit: string
+) {
+  if (!metric || metric.valueNumeric === null) return "—";
+  const unit = metric.unit?.trim() || fallbackUnit;
+  return `${metric.valueNumeric.toFixed(metric.valueNumeric % 1 ? 1 : 0)} ${unit}`;
+}
+
+function formatElapsed(seconds?: number | null) {
+  if (seconds === null || seconds === undefined || seconds < 0) return "—";
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+function UpsHighlight({
+  label,
+  value,
+  icon: Icon,
+}: {
+  label: string;
+  value: string;
+  icon: LucideIcon;
+}) {
+  return (
+    <span className="rounded-lg border border-[#805d26]/70 bg-[#241e17] px-2.5 py-2 text-[#e6cfa2]">
+      <span className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-[#c9a866]">
+        <Icon className="h-3 w-3" /> {label}
+      </span>
+      <span className="mt-1 block font-mono text-sm font-semibold text-[#fff4d6]">
+        {value}
+      </span>
+    </span>
   );
 }
 

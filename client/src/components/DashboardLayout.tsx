@@ -45,6 +45,8 @@ import {
   Users,
   Sun,
   Moon,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -155,7 +157,16 @@ function DashboardLayoutContent({
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
+  const [alertsMuted, setAlertsMuted] = useState(() => {
+    try {
+      return localStorage.getItem("snmpwatch-alert-sound-muted") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const previousOperationalEvents = useRef<string | null>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
   const environmentDevicesQuery = trpc.devices.list.useQuery(undefined, {
@@ -166,8 +177,22 @@ function DashboardLayoutContent({
   const environmentDevices = (environmentDevicesQuery.data ?? []).filter(
     device => device.deviceType === "thermostat"
   );
+  const allDevices = environmentDevicesQuery.data ?? [];
+  const upsDevices = allDevices.filter(device => device.deviceType === "ups");
   const environmentQueries = trpc.useQueries(t =>
     environmentDevices.map(device =>
+      t.devices.metrics(
+        { deviceId: device.id },
+        {
+          refetchInterval: 30_000,
+          refetchIntervalInBackground: false,
+          refetchOnWindowFocus: true,
+        }
+      )
+    )
+  );
+  const upsQueries = trpc.useQueries(t =>
+    upsDevices.map(device =>
       t.devices.metrics(
         { deviceId: device.id },
         {
@@ -194,6 +219,79 @@ function DashboardLayoutContent({
   const environmentLoading =
     environmentDevicesQuery.isLoading ||
     environmentQueries.some(query => query.isLoading);
+  const operationalEventSignature = JSON.stringify([
+    ...allDevices.map(device => [`device:${device.id}`, device.status]),
+    ...upsDevices.map((device, index) => {
+      const metrics = upsQueries[index]?.data ?? [];
+      const source = metrics.find(
+        item => item.metricKey === "ups_output_source"
+      );
+      const battery = metrics.find(
+        item => item.metricKey === "ups_battery_status"
+      );
+      return [
+        `ups:${device.id}`,
+        source?.valueText ?? null,
+        battery?.valueText ?? null,
+      ];
+    }),
+  ]);
+
+  const playOperationalAlert = () => {
+    if (alertsMuted) return;
+    const audio = new Audio("/sounds/mgs-alert-sound.mp3");
+    audio.volume = 0.72;
+    void audio.play().catch(() => {
+      try {
+        const AudioContextClass =
+          window.AudioContext ||
+          (
+            window as typeof window & {
+              webkitAudioContext?: typeof AudioContext;
+            }
+          ).webkitAudioContext;
+        if (!AudioContextClass) throw new Error("AudioContext indisponível");
+        const context = new AudioContextClass();
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.frequency.value = 740;
+        gain.gain.setValueAtTime(0.0001, context.currentTime);
+        gain.gain.exponentialRampToValueAtTime(
+          0.14,
+          context.currentTime + 0.02
+        );
+        gain.gain.exponentialRampToValueAtTime(
+          0.0001,
+          context.currentTime + 0.28
+        );
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.3);
+        setAudioBlocked(false);
+      } catch {
+        setAudioBlocked(true);
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (previousOperationalEvents.current === null) {
+      previousOperationalEvents.current = operationalEventSignature;
+      return;
+    }
+    if (previousOperationalEvents.current !== operationalEventSignature) {
+      playOperationalAlert();
+    }
+    previousOperationalEvents.current = operationalEventSignature;
+  }, [operationalEventSignature, alertsMuted]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("snmpwatch-alert-sound-muted", String(alertsMuted));
+    } catch {
+      // A preferência de áudio em memória continua válida sem localStorage.
+    }
+  }, [alertsMuted]);
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -332,6 +430,16 @@ function DashboardLayoutContent({
           loading={environmentLoading}
           temperature={temperatureMetric}
           humidity={humidityMetric}
+          alertsMuted={alertsMuted}
+          audioBlocked={audioBlocked}
+          onToggleAlerts={() => {
+            if (audioBlocked && !alertsMuted) {
+              playOperationalAlert();
+              return;
+            }
+            setAlertsMuted(value => !value);
+            setAudioBlocked(false);
+          }}
         />
         <main className="min-h-screen flex-1">{children}</main>
       </SidebarInset>
@@ -345,12 +453,18 @@ function EnvironmentTopbar({
   loading,
   temperature,
   humidity,
+  alertsMuted,
+  audioBlocked,
+  onToggleAlerts,
 }: {
   isMobile: boolean;
   activeLabel: string;
   loading: boolean;
   temperature?: { valueNumeric: number | null; valueText: string | null };
   humidity?: { valueNumeric: number | null; valueText: string | null };
+  alertsMuted: boolean;
+  audioBlocked: boolean;
+  onToggleAlerts: () => void;
 }) {
   const temperatureAlert =
     temperature?.valueNumeric !== null &&
@@ -395,6 +509,36 @@ function EnvironmentTopbar({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
+          <button
+            type="button"
+            onClick={onToggleAlerts}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${audioBlocked ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
+            aria-label={
+              alertsMuted
+                ? "Ativar som dos eventos"
+                : "Silenciar som dos eventos"
+            }
+            title={
+              audioBlocked
+                ? "O navegador bloqueou o áudio; clique para ativar"
+                : alertsMuted
+                  ? "Som dos eventos silenciado"
+                  : "Som dos eventos ativo"
+            }
+          >
+            {alertsMuted ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+            <span className="hidden sm:inline">
+              {audioBlocked
+                ? "Áudio bloqueado"
+                : alertsMuted
+                  ? "Som off"
+                  : "Som on"}
+            </span>
+          </button>
           <span
             className={
               temperatureAlert

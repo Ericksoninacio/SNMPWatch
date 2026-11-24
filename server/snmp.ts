@@ -76,6 +76,7 @@ const UPS_OIDS = {
   batteryCurrent: "1.3.6.1.2.1.33.1.2.6.0",
   batteryTemperature: "1.3.6.1.2.1.33.1.2.7.0",
   outputSource: "1.3.6.1.2.1.33.1.4.1.0",
+  inputVoltage: "1.3.6.1.2.1.33.1.3.3.1.3.1",
   outputFrequency: "1.3.6.1.2.1.33.1.4.2.0",
   outputVoltage: "1.3.6.1.2.1.33.1.4.5.0",
   outputCurrent: "1.3.6.1.2.1.33.1.4.6.0",
@@ -1050,6 +1051,7 @@ export async function collectUpsMetrics(input: {
     })
   );
   const outputSource = number("outputSource");
+  const inputVoltage = number("inputVoltage", 10);
   metrics.push(
     metric("status", "ups_output_source", "Fonte de saída", {
       valueText:
@@ -1103,6 +1105,12 @@ export async function collectUpsMetrics(input: {
   );
 
   const voltage = number("outputVoltage", 10);
+  metrics.push(
+    metric("energy", "ups_input_voltage", "Tensão de entrada", {
+      valueNumeric: inputVoltage,
+      unit: inputVoltage === null ? null : "V",
+    })
+  );
   metrics.push(
     metric("energy", "ups_output_voltage", "Tensão de saída", {
       valueNumeric: voltage,
