@@ -16,6 +16,7 @@ import { trpc } from "@/lib/trpc";
 import {
   ChevronDown,
   ChevronUp,
+  Copy,
   Droplets,
   ArrowDownAZ,
   ArrowUpAZ,
@@ -107,6 +108,77 @@ function formatRate(value: number | null) {
     return `${(value / 1_000_000_000).toFixed(1)} Gbps`;
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} Mbps`;
   return `${(value / 1_000).toFixed(1)} Kbps`;
+}
+
+type OfflineCopyDevice = {
+  name: string;
+  ipAddress: string;
+  location?: string | null;
+  department?: string | null;
+  lastCheckedAt?: Date | string | null;
+  status: string;
+};
+
+function formatOfflineDateTime(value?: Date | string | null) {
+  if (!value) return "Não informada";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Não informada";
+  return date.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+async function copyOfflineMessage(device: OfflineCopyDevice) {
+  const location = device.location || device.department || "Não informada";
+  const message = [
+    `Equipamento: ${device.name}`,
+    `IP: ${device.ipAddress}`,
+    `Localização: ${location}`,
+    `Data/hora: ${formatOfflineDateTime(device.lastCheckedAt)}`,
+  ].join("\n");
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(message);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = message;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const copied = document.execCommand("copy");
+      textarea.remove();
+      if (!copied)
+        throw new Error("Não foi possível acessar a área de transferência");
+    }
+    toast.success("Aviso copiado para o WhatsApp");
+  } catch {
+    toast.error("Não foi possível copiar o aviso");
+  }
+}
+
+function CopyOfflineButton({ device }: { device: OfflineCopyDevice }) {
+  if (device.status !== "offline") return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      onClick={() => void copyOfflineMessage(device)}
+      className="h-9 w-9 rounded-lg border-[#ead59a] text-[#a46b00] hover:bg-[#fff9e8]"
+      aria-label={`Copiar aviso de ${device.name}`}
+      title="Copiar aviso para WhatsApp"
+    >
+      <Copy className="h-3.5 w-3.5" />
+    </Button>
+  );
 }
 
 function compareIpv4(left: string, right: string) {
@@ -762,6 +834,7 @@ function DeviceRow({
           </div>
           <StatusBadge status={device.status} />
           <div className="flex gap-2">
+            <CopyOfflineButton device={device} />
             {device.deviceType === "printer" && (
               <Button
                 variant="outline"
@@ -1008,6 +1081,7 @@ function ThermostatSummaryRow({
         </div>
       </div>
       <div className="flex gap-2 md:justify-end">
+        <CopyOfflineButton device={device} />
         <Button
           variant="outline"
           size="icon"
@@ -1185,6 +1259,7 @@ function NetworkSummaryRow({
         )}
       </div>
       <div className="flex gap-2 md:justify-end">
+        <CopyOfflineButton device={device} />
         <Button
           variant="outline"
           size="sm"
@@ -1392,6 +1467,7 @@ function PrinterSummaryRow({
         </p>
       </div>
       <div className="flex gap-2 md:justify-end">
+        <CopyOfflineButton device={device} />
         <Button
           variant="outline"
           size="sm"
@@ -1567,6 +1643,7 @@ function UpsSummaryRow({
         </p>
       </div>
       <div className="flex gap-2 md:justify-end">
+        <CopyOfflineButton device={device} />
         <Button
           variant="outline"
           size="sm"
