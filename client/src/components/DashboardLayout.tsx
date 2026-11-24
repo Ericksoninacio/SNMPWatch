@@ -371,7 +371,7 @@ function DashboardLayoutContent({
           className="border-r border-sidebar-border bg-sidebar"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="h-[78px] justify-center border-b border-sidebar-border">
+          <SidebarHeader className="h-14 min-h-14 justify-center border-b border-sidebar-border">
             <div className="flex w-full items-center gap-3 px-2">
               <button
                 onClick={toggleSidebar}
@@ -528,7 +528,7 @@ function EnvironmentTopbar({
     return metric.valueText || "Sem leitura";
   };
   return (
-    <div className="sticky top-0 z-40 flex min-h-14 items-center gap-3 border-b border-border bg-background/95 px-3 py-2 backdrop-blur sm:px-6">
+    <div className="sticky top-0 z-40 flex h-14 min-h-14 items-center gap-3 border-b border-border bg-background/95 px-3 backdrop-blur sm:px-6">
       {isMobile && (
         <>
           <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
