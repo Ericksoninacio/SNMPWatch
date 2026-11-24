@@ -7,8 +7,10 @@ import {
 import { inferManufacturer, pollDevice } from "./snmp";
 
 const running = new Set<number>();
+const consecutiveFailures = new Map<number, number>();
 const OFFLINE_RETRY_INTERVAL_SEC = 5;
 const NETWORK_TRAFFIC_INTERVAL_SEC = 10;
+const OFFLINE_CONFIRMATION_FAILURES = 2;
 
 function isNetworkDevice(deviceType: string) {
   return ["network", "router", "access_point"].includes(deviceType);
@@ -51,14 +53,17 @@ async function checkDevice(
     ) {
       await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
     }
+    consecutiveFailures.delete(device.id);
     await recordDeviceCheck(device.id, { online: true });
   } catch (error) {
     const message =
       error instanceof Error
         ? error.message
         : "Falha desconhecida na consulta SNMP";
+    const failures = (consecutiveFailures.get(device.id) ?? 0) + 1;
+    consecutiveFailures.set(device.id, failures);
     await recordDeviceCheck(device.id, {
-      online: false,
+      online: failures >= OFFLINE_CONFIRMATION_FAILURES ? false : null,
       error: message.slice(0, 1000),
     });
   } finally {

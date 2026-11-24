@@ -238,6 +238,9 @@ function DashboardLayoutContent({
       return [`ups:${device.id}`, effectiveUpsState];
     }),
   ]);
+  const operationalEventsReady =
+    environmentDevicesQuery.isFetched &&
+    upsQueries.every(query => query.isFetched);
 
   const playOperationalAlert = () => {
     if (alertsMuted) return;
@@ -277,6 +280,12 @@ function DashboardLayoutContent({
   };
 
   useEffect(() => {
+    // Device and UPS metrics arrive through separate requests. Do not treat
+    // that normal initial hydration as an operational transition.
+    if (!operationalEventsReady) {
+      previousOperationalEvents.current = null;
+      return;
+    }
     if (previousOperationalEvents.current === null) {
       previousOperationalEvents.current = operationalEventSignature;
       return;
@@ -285,7 +294,7 @@ function DashboardLayoutContent({
       playOperationalAlert();
     }
     previousOperationalEvents.current = operationalEventSignature;
-  }, [operationalEventSignature, alertsMuted]);
+  }, [operationalEventSignature, operationalEventsReady, alertsMuted]);
 
   useEffect(() => {
     try {

@@ -290,19 +290,26 @@ export async function replaceDeviceMetrics(
 
 export async function recordDeviceCheck(
   id: number,
-  result: { online: boolean; error?: string | null }
+  result: { online: boolean | null; error?: string | null }
 ) {
   const db = await getDb();
   if (!db) return;
+  const statusUpdate =
+    result.online === null
+      ? {}
+      : {
+          status: result.online ? ("online" as const) : ("offline" as const),
+          lastSeenAt: result.online ? new Date() : undefined,
+        };
   await db
     .update(devices)
     .set({
-      status: result.online ? "online" : "offline",
       lastCheckedAt: new Date(),
-      lastSeenAt: result.online ? new Date() : undefined,
-      lastError: result.online
-        ? null
-        : result.error || "Falha na consulta SNMP",
+      ...statusUpdate,
+      lastError:
+        result.online === true
+          ? null
+          : result.error || "Falha na consulta SNMP",
     })
     .where(eq(devices.id, id));
 }
