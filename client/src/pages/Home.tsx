@@ -68,11 +68,7 @@ export default function Home() {
         metrics.find(metric => metric.metricKey === metricKey);
       const source = get("ups_output_source")?.valueText;
       const batteryStatus = get("ups_battery_status")?.valueText;
-      const onBattery =
-        source === "Bateria" ||
-        source === "Em bateria" ||
-        batteryStatus === "Em bateria" ||
-        batteryStatus === "Bateria baixa";
+      const onBattery = isUpsOnBattery(source, batteryStatus);
       if (!onBattery) return null;
       return {
         device,
@@ -554,6 +550,22 @@ function formatUpsMetric(
   if (!metric || metric.valueNumeric === null) return "—";
   const unit = metric.unit?.trim() || fallbackUnit;
   return `${metric.valueNumeric.toFixed(metric.valueNumeric % 1 ? 1 : 0)} ${unit}`;
+}
+
+function isUpsOnBattery(source?: string | null, batteryStatus?: string | null) {
+  const normalizedSource = source?.trim().toLocaleLowerCase("pt-BR") ?? "";
+  const hasUsableSource =
+    normalizedSource.length > 0 &&
+    !["não informado", "nao informado", "sem leitura"].includes(
+      normalizedSource
+    );
+
+  // A fonte de saída é a indicação operacional mais confiável. Alguns
+  // equipamentos mantêm o estado da bateria como "Em bateria" mesmo quando
+  // continuam alimentando a carga pela rede elétrica.
+  if (hasUsableSource) return normalizedSource.includes("bateria");
+
+  return batteryStatus?.trim().toLocaleLowerCase("pt-BR") === "em bateria";
 }
 
 function formatElapsed(seconds?: number | null) {

@@ -229,11 +229,13 @@ function DashboardLayoutContent({
       const battery = metrics.find(
         item => item.metricKey === "ups_battery_status"
       );
-      return [
-        `ups:${device.id}`,
-        source?.valueText ?? null,
-        battery?.valueText ?? null,
-      ];
+      const effectiveUpsState = isUpsOnBattery(
+        source?.valueText,
+        battery?.valueText
+      )
+        ? "Em bateria"
+        : "Rede elétrica";
+      return [`ups:${device.id}`, effectiveUpsState];
     }),
   ]);
 
@@ -563,4 +565,15 @@ function EnvironmentTopbar({
       </div>
     </div>
   );
+}
+
+function isUpsOnBattery(source?: string | null, batteryStatus?: string | null) {
+  const normalizedSource = source?.trim().toLocaleLowerCase("pt-BR") ?? "";
+  const hasUsableSource =
+    normalizedSource.length > 0 &&
+    !["não informado", "nao informado", "sem leitura"].includes(
+      normalizedSource
+    );
+  if (hasUsableSource) return normalizedSource.includes("bateria");
+  return batteryStatus?.trim().toLocaleLowerCase("pt-BR") === "em bateria";
 }
