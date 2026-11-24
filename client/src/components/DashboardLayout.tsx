@@ -78,6 +78,21 @@ const SIDEBAR_WIDTH_KEY = "sidebar-width";
 const DEFAULT_WIDTH = 264;
 const MIN_WIDTH = 220;
 const MAX_WIDTH = 420;
+const OPERATIONAL_ALERT_EVENTS_STORAGE_KEY =
+  "snmpwatch-operational-alert-events";
+
+function parseOperationalEvents(signature: string) {
+  try {
+    const parsed: unknown = JSON.parse(signature);
+    return new Set(
+      Array.isArray(parsed)
+        ? parsed.filter((event): event is string => typeof event === "string")
+        : []
+    );
+  } catch {
+    return new Set<string>();
+  }
+}
 
 export default function DashboardLayout({
   children,
@@ -219,25 +234,25 @@ function DashboardLayoutContent({
   const environmentLoading =
     environmentDevicesQuery.isLoading ||
     environmentQueries.some(query => query.isLoading);
-  const operationalEventSignature = JSON.stringify([
-    ...allDevices.map(device => [`device:${device.id}`, device.status]),
-    ...upsDevices.map((device, index) => {
-      const metrics = upsQueries[index]?.data ?? [];
-      const source = metrics.find(
-        item => item.metricKey === "ups_output_source"
-      );
-      const battery = metrics.find(
-        item => item.metricKey === "ups_battery_status"
-      );
-      const effectiveUpsState = isUpsOnBattery(
-        source?.valueText,
-        battery?.valueText
-      )
-        ? "Em bateria"
-        : "Rede elétrica";
-      return [`ups:${device.id}`, effectiveUpsState];
-    }),
-  ]);
+  const operationalEventSignature = JSON.stringify(
+    [
+      ...allDevices
+        .filter(device => device.status === "offline")
+        .map(device => `device-offline:${device.id}`),
+      ...upsDevices.flatMap((device, index) => {
+        const metrics = upsQueries[index]?.data ?? [];
+        const source = metrics.find(
+          item => item.metricKey === "ups_output_source"
+        );
+        const battery = metrics.find(
+          item => item.metricKey === "ups_battery_status"
+        );
+        return isUpsOnBattery(source?.valueText, battery?.valueText)
+          ? [`ups-battery:${device.id}`]
+          : [];
+      }),
+    ].sort()
+  );
   const operationalEventsReady =
     environmentDevicesQuery.isFetched &&
     upsQueries.every(query => query.isFetched);
@@ -280,20 +295,37 @@ function DashboardLayoutContent({
   };
 
   useEffect(() => {
-    // Device and UPS metrics arrive through separate requests. Do not treat
-    // that normal initial hydration as an operational transition.
-    if (!operationalEventsReady) {
-      previousOperationalEvents.current = null;
-      return;
+    if (!operationalEventsReady) return;
+
+    let previousSignature = previousOperationalEvents.current;
+    if (previousSignature === null) {
+      try {
+        previousSignature = sessionStorage.getItem(
+          OPERATIONAL_ALERT_EVENTS_STORAGE_KEY
+        );
+      } catch {
+        // A memória da sessão continua válida sem sessionStorage.
+      }
     }
-    if (previousOperationalEvents.current === null) {
-      previousOperationalEvents.current = operationalEventSignature;
-      return;
+
+    if (previousSignature !== null) {
+      const previousEvents = parseOperationalEvents(previousSignature);
+      const currentEvents = parseOperationalEvents(operationalEventSignature);
+      const hasNewEvent = [...currentEvents].some(
+        event => !previousEvents.has(event)
+      );
+      if (hasNewEvent) playOperationalAlert();
     }
-    if (previousOperationalEvents.current !== operationalEventSignature) {
-      playOperationalAlert();
-    }
+
     previousOperationalEvents.current = operationalEventSignature;
+    try {
+      sessionStorage.setItem(
+        OPERATIONAL_ALERT_EVENTS_STORAGE_KEY,
+        operationalEventSignature
+      );
+    } catch {
+      // A memória da sessão continua válida sem sessionStorage.
+    }
   }, [operationalEventSignature, operationalEventsReady, alertsMuted]);
 
   useEffect(() => {
