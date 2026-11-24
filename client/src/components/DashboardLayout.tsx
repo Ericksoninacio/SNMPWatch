@@ -371,8 +371,8 @@ function DashboardLayoutContent({
           className="border-r border-sidebar-border bg-sidebar"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="h-14 min-h-14 justify-center border-b border-sidebar-border">
-            <div className="flex w-full items-center gap-3 px-2">
+          <SidebarHeader className="h-14 min-h-14 justify-center border-b border-sidebar-border group-data-[collapsible=icon]:p-1.5">
+            <div className="flex w-full items-center gap-3 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
               <button
                 onClick={toggleSidebar}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground transition hover:bg-sidebar-primary/90"
