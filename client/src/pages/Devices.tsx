@@ -213,8 +213,10 @@ function isNetworkDevice(device: {
     .toLocaleLowerCase();
   const knownNetworkBrand =
     /cisco|catalyst|dell(?: networking)?|intelbras/.test(text);
-  const knownNetworkModel = /switch|catalyst|n[12]\d{3}|sg[- ]?\d+/.test(text);
-  return knownNetworkBrand && knownNetworkModel;
+  const knownNetworkModel = /\b(?:sg[- ]?\d+|n[12]\d{3}|c1300)\b/.test(text);
+  return (
+    knownNetworkModel || (knownNetworkBrand && /switch|catalyst/.test(text))
+  );
 }
 
 export default function Devices({
