@@ -4,6 +4,7 @@ import {
   replaceDeviceMetrics,
   updateDevice,
 } from "./db";
+import { notifyOwner } from "./_core/notification";
 import { inferManufacturer, pollDevice } from "./snmp";
 
 const running = new Set<number>();
@@ -16,6 +17,40 @@ function isNetworkDevice(deviceType: string) {
   return ["network", "router", "access_point"].includes(deviceType);
 }
 
+function notifyStatusChange(
+  device: Awaited<ReturnType<typeof listDevicesForPolling>>[number],
+  status: "online" | "offline",
+  error?: string
+) {
+  const location =
+    device.location || device.department || "Local não informado";
+  const title =
+    status === "offline"
+      ? `SNMPWatch — equipamento offline: ${device.name}`
+      : `SNMPWatch — equipamento online novamente: ${device.name}`;
+  const content = [
+    `Equipamento: ${device.name}`,
+    `IP: ${device.ipAddress}`,
+    `Localização: ${location}`,
+    `Status: ${status === "offline" ? "Offline" : "Online novamente"}`,
+    `Data/hora: ${new Date().toLocaleString("pt-BR")}`,
+    error ? `Motivo: ${error.slice(0, 500)}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  // notifyOwner keeps the existing Manus channel and also dispatches the
+  // optional Gmail channel. A delivery failure must not stop polling.
+  void notifyOwner({ title, content }).catch(notificationError => {
+    console.warn(
+      `[Polling] Could not notify ${status} transition for ${device.name}:`,
+      notificationError instanceof Error
+        ? notificationError.message
+        : notificationError
+    );
+  });
+}
+
 async function checkDevice(
   device: Awaited<ReturnType<typeof listDevicesForPolling>>[number]
 ) {
@@ -25,6 +60,12 @@ async function checkDevice(
       online: false,
       error: "SNMPv3 ainda não é suportado pelo coletor",
     });
+    if (device.status !== "offline")
+      notifyStatusChange(
+        device,
+        "offline",
+        "SNMPv3 ainda não é suportado pelo coletor"
+      );
     return;
   }
   running.add(device.id);
@@ -55,6 +96,7 @@ async function checkDevice(
     }
     consecutiveFailures.delete(device.id);
     await recordDeviceCheck(device.id, { online: true });
+    if (device.status === "offline") notifyStatusChange(device, "online");
   } catch (error) {
     const message =
       error instanceof Error
@@ -66,6 +108,12 @@ async function checkDevice(
       online: failures >= OFFLINE_CONFIRMATION_FAILURES ? false : null,
       error: message.slice(0, 1000),
     });
+    if (
+      failures >= OFFLINE_CONFIRMATION_FAILURES &&
+      device.status !== "offline"
+    ) {
+      notifyStatusChange(device, "offline", message);
+    }
   } finally {
     running.delete(device.id);
   }
