@@ -43,12 +43,13 @@ const DCM_SE10_OIDS = {
 const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
-  // Printer-MIB: prtMarkerSuppliesDescription, SupplyUnit,
-  // MaxCapacity and Level are columns 3, 4, 5 and 6.
-  supplyName: "1.3.6.1.2.1.43.11.1.1.3",
-  supplyUnit: "1.3.6.1.2.1.43.11.1.1.4",
-  supplyMax: "1.3.6.1.2.1.43.11.1.1.5",
-  supplyLevel: "1.3.6.1.2.1.43.11.1.1.6",
+  // Printer-MIB (RFC 3805): description, unit, max capacity and level are
+  // columns 4, 5, 6 and 7. Canon, Brother and HP agents commonly expose this
+  // standard layout; the legacy shifted layout below remains as fallback.
+  supplyName: "1.3.6.1.2.1.43.11.1.1.4",
+  supplyUnit: "1.3.6.1.2.1.43.11.1.1.5",
+  supplyMax: "1.3.6.1.2.1.43.11.1.1.6",
+  supplyLevel: "1.3.6.1.2.1.43.11.1.1.7",
   colorName: "1.3.6.1.2.1.43.12.1.1.6",
   trayMedia: "1.3.6.1.2.1.43.8.2.1.9",
   trayName: "1.3.6.1.2.1.43.8.2.1.3",

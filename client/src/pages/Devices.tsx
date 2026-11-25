@@ -1721,16 +1721,41 @@ function MetricTile({
       : translatePrinterText(metric.valueText || "Não informado");
   const low =
     percent && metric.valueNumeric !== null && metric.valueNumeric <= 20;
+  const percentage =
+    percent && metric.valueNumeric !== null
+      ? Math.max(0, Math.min(100, metric.valueNumeric))
+      : null;
+  const critical = percentage !== null && percentage <= 10;
   return (
     <div
-      className={`rounded-lg border px-2.5 py-1.5 ${low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-muted bg-card"}`}
+      className={`rounded-lg border px-2.5 py-2 ${critical ? "border-[#f0c4c0] bg-destructive/10" : low ? "border-[#e5c77d] bg-[#fff9e8]" : "border-muted bg-card"}`}
     >
-      <p className="truncate text-[11px] text-muted-foreground">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-[11px] text-muted-foreground">{label}</p>
+        {percentage !== null && (
+          <span
+            className={`font-mono text-[11px] font-bold ${critical ? "text-[#b94b42]" : low ? "text-[#a46b00]" : "text-[#2d7a45]"}`}
+          >
+            {Math.round(percentage)}%
+          </span>
+        )}
+      </div>
       <p
-        className={`mt-0.5 text-[13px] font-semibold ${low ? "text-[#a46b00]" : "text-foreground"}`}
+        className={`mt-0.5 text-[13px] font-semibold ${critical ? "text-[#b94b42]" : low ? "text-[#a46b00]" : "text-foreground"}`}
       >
         {value}
       </p>
+      {percentage !== null && (
+        <div
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+          aria-label={`${Math.round(percentage)}% disponível`}
+        >
+          <div
+            className={`h-full rounded-full ${critical ? "bg-[#b94b42]" : low ? "bg-[#d6a126]" : "bg-[#4c9a62]"}`}
+            style={{ width: `${percentage}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }
