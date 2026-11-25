@@ -46,11 +46,13 @@ const PRINTER_OIDS = {
   // Printer-MIB (RFC 3805): description, unit, max capacity and level are
   // columns 6, 7, 8 and 9. Canon, Brother and HP agents commonly expose this
   // standard layout; the old shifted layout below remains as fallback.
+  supplyColorantIndex: "1.3.6.1.2.1.43.11.1.1.3",
+  supplyType: "1.3.6.1.2.1.43.11.1.1.5",
   supplyName: "1.3.6.1.2.1.43.11.1.1.6",
   supplyUnit: "1.3.6.1.2.1.43.11.1.1.7",
   supplyMax: "1.3.6.1.2.1.43.11.1.1.8",
   supplyLevel: "1.3.6.1.2.1.43.11.1.1.9",
-  colorName: "1.3.6.1.2.1.43.12.1.1.6",
+  colorName: "1.3.6.1.2.1.43.12.1.1.4",
   trayMedia: "1.3.6.1.2.1.43.8.2.1.9",
   trayName: "1.3.6.1.2.1.43.8.2.1.3",
   trayMax: "1.3.6.1.2.1.43.8.2.1.10",
@@ -334,6 +336,21 @@ function printerSupplyUnit(value: number | null) {
   return null;
 }
 
+function printerSupplyType(value: number | null) {
+  const types: Record<number, string> = {
+    3: "Toner",
+    4: "Toner residual",
+    5: "Tinta",
+    6: "Cartucho de tinta",
+    8: "Tinta residual",
+    9: "Unidade fotocondutora",
+    10: "Revelador",
+    15: "Fusor",
+    21: "Cartucho de toner",
+  };
+  return value === null ? null : (types[value] ?? null);
+}
+
 function metric(
   category: string,
   metricKey: string,
@@ -359,6 +376,8 @@ export async function collectPrinterMetrics(input: {
 }) {
   const [
     general,
+    supplyColorantIndices,
+    supplyTypes,
     supplyNames,
     supplyUnits,
     supplyMaxes,
@@ -382,6 +401,20 @@ export async function collectPrinterMetrics(input: {
       input.port,
       [PRINTER_OIDS.model, PRINTER_OIDS.serial],
       "identificação"
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyColorantIndex
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyType
     ),
     readSubtreeSafely(
       input.ipAddress,
@@ -560,6 +593,20 @@ export async function collectPrinterMetrics(input: {
     else continue;
     if (Number.isInteger(index) && index > 0) supplyRows.set(index, entry);
   }
+  if (hasStandardSupplyData) {
+    for (const row of supplyColorantIndices) {
+      const index = indexFromOid(row.oid);
+      const entry = supplyRows.get(index) ?? {};
+      entry.colorantIndex = row.value;
+      supplyRows.set(index, entry);
+    }
+    for (const row of supplyTypes) {
+      const index = indexFromOid(row.oid);
+      const entry = supplyRows.get(index) ?? {};
+      entry.type = row.value;
+      supplyRows.set(index, entry);
+    }
+  }
   for (const row of trays) {
     const index = indexFromOid(row.oid);
     const entry = trayRows.get(index) ?? {};
@@ -587,11 +634,13 @@ export async function collectPrinterMetrics(input: {
 
   for (const [index, entry] of supplyRows) {
     const rawName = textValue(entry.name).trim();
-    const colorName = textValue(colorMap.get(index)).trim();
+    const colorantIndex = numericValue(entry.colorantIndex);
+    const colorName = textValue(colorMap.get(colorantIndex ?? index)).trim();
+    const typeName = printerSupplyType(numericValue(entry.type));
     const name =
       rawName && !/^-?\d+$/.test(rawName)
         ? rawName
-        : colorName || `Suprimento ${index}`;
+        : colorName || typeName || `Suprimento ${index}`;
     const level = numericValue(entry.level);
     const max = numericValue(entry.max);
     const rawUnit = numericValue(entry.unit);

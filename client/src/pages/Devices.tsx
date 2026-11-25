@@ -1377,6 +1377,27 @@ function PrinterSummaryRow({
       : value <= 25
         ? "border-[#ead59a] bg-[#fff9e8] text-[#a46b00]"
         : "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]";
+  const supplyDotColor = (label: string) => {
+    const normalized = translatePrinterText(label).toLocaleLowerCase();
+    if (normalized.includes("preto") || normalized.includes("black"))
+      return "#1f2933";
+    if (normalized.includes("amarelo") || normalized.includes("yellow"))
+      return "#ca8a04";
+    if (normalized.includes("ciano") || normalized.includes("cyan"))
+      return "#0891b2";
+    if (normalized.includes("magenta")) return "#c026d3";
+    if (normalized.includes("tinta") || normalized.includes("toner"))
+      return "#64748b";
+    return "#94a3b8";
+  };
+  const supplyStatus =
+    visibleSupplies.length === 0
+      ? null
+      : visibleSupplies.some(item => (item.valueNumeric ?? 0) <= 10)
+        ? "Crítico"
+        : visibleSupplies.some(item => (item.valueNumeric ?? 0) <= 25)
+          ? "Atenção"
+          : "OK";
 
   return (
     <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto] md:items-center">
@@ -1418,18 +1439,29 @@ function PrinterSummaryRow({
           Suprimentos
         </p>
         {visibleSupplies.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {visibleSupplies.map(item => (
-              <span
-                key={item.metricKey}
-                title={translatePrinterText(item.label)}
-                className={`rounded-full border px-2 py-1 text-[11px] font-semibold ${supplyTone(item.valueNumeric ?? 0)}`}
-              >
-                {translatePrinterText(item.label).split(" ")[0]}{" "}
-                {item.valueNumeric}
-                {item.unit === "%" ? "%" : item.unit ? ` ${item.unit}` : ""}
-              </span>
-            ))}
+          <div className="flex items-center gap-2">
+            <div
+              className="flex items-center gap-1"
+              aria-label="Status dos toners"
+            >
+              {visibleSupplies.map(item => (
+                <span
+                  key={item.metricKey}
+                  title={`${translatePrinterText(item.label)}: ${item.valueNumeric}${item.unit === "%" ? "%" : item.unit ? ` ${item.unit}` : ""}`}
+                  className="toner-ponto h-3.5 w-3.5 rounded-full border border-white shadow-sm ring-1 ring-border"
+                  style={{ backgroundColor: supplyDotColor(item.label) }}
+                >
+                  <span className="sr-only">
+                    {translatePrinterText(item.label)}
+                  </span>
+                </span>
+              ))}
+            </div>
+            <span
+              className={`toner-text text-xs font-semibold ${supplyStatus === "Crítico" ? "text-[#b94b42]" : supplyStatus === "Atenção" ? "text-[#a46b00]" : "text-[#2d7a45]"}`}
+            >
+              {supplyStatus}
+            </span>
             {supplies.length > visibleSupplies.length && (
               <span className="self-center text-[11px] text-muted-foreground">
                 +{supplies.length - visibleSupplies.length}
