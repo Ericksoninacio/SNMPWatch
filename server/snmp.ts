@@ -12,8 +12,10 @@ const SYS_OIDS = {
 
 const IF_OIDS = {
   description: "1.3.6.1.2.1.2.2.1.2",
+  name: "1.3.6.1.2.1.31.1.1.1.1",
   operStatus: "1.3.6.1.2.1.2.2.1.8",
   highSpeed: "1.3.6.1.2.1.31.1.1.1.15",
+  speed: "1.3.6.1.2.1.2.2.1.5",
   inOctets: "1.3.6.1.2.1.31.1.1.1.6",
   outOctets: "1.3.6.1.2.1.31.1.1.1.10",
   inOctets32: "1.3.6.1.2.1.2.2.1.10",
@@ -735,7 +737,9 @@ export async function collectNetworkMetrics(input: {
 }) {
   const [
     descriptions,
+    names,
     statuses,
+    highSpeeds,
     speeds,
     inOctets,
     outOctets,
@@ -757,7 +761,9 @@ export async function collectNetworkMetrics(input: {
   const rowsByIndex = new Map<number, Record<string, unknown>>();
   const sources = [
     descriptions,
+    names,
     statuses,
+    highSpeeds,
     speeds,
     inOctets,
     outOctets,
@@ -768,8 +774,10 @@ export async function collectNetworkMetrics(input: {
   ];
   const keys = [
     "description",
+    "name",
     "operStatus",
     "highSpeed",
+    "speed",
     "inOctets",
     "outOctets",
     "inOctets32",
@@ -861,9 +869,11 @@ export async function collectNetworkMetrics(input: {
     })
   );
   for (const [index, row] of rowsByIndex) {
-    const name = textValue(row.description) || `Interface ${index}`;
+    const name =
+      textValue(row.name) || textValue(row.description) || `Interface ${index}`;
     const operStatus = numericValue(row.operStatus);
-    const speed = numericValue(row.highSpeed);
+    const speed =
+      numericValue(row.highSpeed) ?? scaledNumber(row.speed, 1_000_000);
     metrics.push(
       metric("interfaces", `port_${index}_status`, `${name} · estado`, {
         valueText:
@@ -1264,7 +1274,11 @@ function classifyDevice(result: Pick<SnmpResult, "sysDescr" | "sysName">) {
     return "facial" as const;
   if (/router|roteador|gateway|mikrotik|fortigate|firewall/.test(text))
     return "router" as const;
-  if (/switch|bridge|ethernet|catalyst|procurve|aruba cx/.test(text))
+  if (
+    /switch|bridge|ethernet|catalyst|procurve|aruba cx|cisco|dell networking|n[12]\d{3}|sg[- ]?\d+/.test(
+      text
+    )
+  )
     return "network" as const;
   if (/windows|linux|unix|server|servidor|vmware|hyper-v|proxmox/.test(text))
     return "server" as const;

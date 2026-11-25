@@ -193,6 +193,23 @@ function compareIpv4(left: string, right: string) {
   return toNumber(left) - toNumber(right);
 }
 
+function isNetworkDevice(device: {
+  deviceType: string;
+  manufacturer: string | null;
+  model: string | null;
+  name: string;
+}) {
+  if (["network", "router", "access_point"].includes(device.deviceType))
+    return true;
+  const text = [device.manufacturer, device.model, device.name]
+    .filter(Boolean)
+    .join(" ")
+    .toLocaleLowerCase();
+  return /switch|bridge|ethernet|catalyst|cisco|dell networking|n[12]\d{3}|sg[- ]?\d+/.test(
+    text
+  );
+}
+
 export default function Devices({
   deviceTypeFilter = "all",
 }: {
@@ -228,17 +245,11 @@ export default function Devices({
       : allDevices.filter(device => {
           if (deviceTypeFilter === "printer")
             return device.deviceType === "printer";
-          if (deviceTypeFilter === "network") {
-            return ["network", "router", "access_point"].includes(
-              device.deviceType
-            );
-          }
+          if (deviceTypeFilter === "network") return isNetworkDevice(device);
           return device.deviceType === deviceTypeFilter;
         });
   const isNetworkModule = deviceTypeFilter === "network";
-  const networkDevices = moduleDevices.filter(device =>
-    ["network", "router", "access_point"].includes(device.deviceType)
-  );
+  const networkDevices = moduleDevices.filter(isNetworkDevice);
   const trafficQuery = trpc.devices.networkTraffic.useQuery(
     { deviceIds: networkDevices.map(device => device.id) },
     {
