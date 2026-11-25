@@ -23,6 +23,12 @@ O retorno esperado do healthcheck do banco é `{"status":"ok","database":"connec
 
 O modo local não possui autenticação e deve ser usado somente em uma rede protegida. Para ativar o login Manus em outro ambiente, defina `AUTH_MODE=manus` e preencha as variáveis OAuth correspondentes.
 
+## Notificações por e-mail
+
+Abra **Configurações → Notificações por E-mail**, mantenha o servidor `smtp.gmail.com`, escolha `465 — SSL/TLS` ou `587 — STARTTLS`, informe o Gmail remetente e cadastre os destinatários. No Google, ative a verificação em duas etapas e crie uma **senha de aplicativo**; a senha normal da conta não deve ser usada. O campo de senha fica vazio após salvar e o valor é armazenado no backend criptografado com AES-256-GCM.
+
+Defina `SNMPWATCH_SMTP_ENCRYPTION_KEY` no ambiente com uma chave aleatória longa e estável antes de salvar a configuração. Em instalações legadas, se essa variável estiver vazia, o sistema usa `MANUS_JWT_SECRET` como fallback. Após salvar, use **Testar configuração SMTP**. Desativar o e-mail interrompe as tentativas SMTP, mas preserva as configurações e não altera o canal de notificações Manus.
+
 Start with the Webdev skill's default-template guide. Platform login, storage, payments and service contracts live in its shared references; read the relevant capability before extending its helper.
 
 `server/_core/publicConfig.ts` exposes only named public runtime values. Private keys stay server-side. The platform serves managed `/manus-storage/` assets; the application does not register a second proxy.

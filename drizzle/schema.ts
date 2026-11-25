@@ -99,6 +99,46 @@ export const alerts = mysqlTable("alerts", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+export const emailNotificationSettings = mysqlTable(
+  "emailNotificationSettings",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    smtpHost: varchar("smtpHost", { length: 255 })
+      .default("smtp.gmail.com")
+      .notNull(),
+    smtpPort: int("smtpPort").default(465).notNull(),
+    security: mysqlEnum("security", ["ssl", "starttls"])
+      .default("ssl")
+      .notNull(),
+    senderEmail: varchar("senderEmail", { length: 320 }).notNull(),
+    appPasswordEncrypted: text("appPasswordEncrypted").notNull(),
+    enabled: int("enabled").default(0).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    senderEmailUnique: uniqueIndex(
+      "emailNotificationSettings_sender_email_unique"
+    ).on(table.senderEmail),
+  })
+);
+
+export const emailNotificationRecipients = mysqlTable(
+  "emailNotificationRecipients",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    email: varchar("email", { length: 320 }).notNull(),
+    enabled: int("enabled").default(1).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    emailUnique: uniqueIndex("emailNotificationRecipients_email_unique").on(
+      table.email
+    ),
+  })
+);
+
 export const networkRanges = mysqlTable("networkRanges", {
   id: int("id").autoincrement().primaryKey(),
   cidr: varchar("cidr", { length: 18 }).notNull().unique(),
@@ -117,5 +157,9 @@ export type InsertDevice = typeof devices.$inferInsert;
 export type DeviceMetric = typeof deviceMetrics.$inferSelect;
 export type InsertDeviceMetric = typeof deviceMetrics.$inferInsert;
 export type Alert = typeof alerts.$inferSelect;
+export type EmailNotificationSetting =
+  typeof emailNotificationSettings.$inferSelect;
+export type EmailNotificationRecipient =
+  typeof emailNotificationRecipients.$inferSelect;
 export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;

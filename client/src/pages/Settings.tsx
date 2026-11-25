@@ -1,0 +1,278 @@
+import DashboardLayout from "@/components/DashboardLayout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { trpc } from "@/lib/trpc";
+import { Mail, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+export default function Settings() {
+  const query = trpc.emailNotifications.config.useQuery();
+  const utils = trpc.useUtils();
+  const [host, setHost] = useState("smtp.gmail.com");
+  const [port, setPort] = useState<465 | 587>(465);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [enabled, setEnabled] = useState(false);
+  const [recipient, setRecipient] = useState("");
+
+  useEffect(() => {
+    if (!query.data) return;
+    setHost(query.data.smtpHost);
+    setPort(query.data.smtpPort as 465 | 587);
+    setEmail(query.data.senderEmail);
+    setEnabled(query.data.enabled);
+  }, [query.data]);
+
+  const save = trpc.emailNotifications.save.useMutation({
+    onSuccess: async () => {
+      setPassword("");
+      await query.refetch();
+      toast.success("Configuração de e-mail salva com segurança");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const add = trpc.emailNotifications.addRecipient.useMutation({
+    onSuccess: async () => {
+      setRecipient("");
+      await utils.emailNotifications.config.invalidate();
+      toast.success("Destinatário adicionado");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const remove = trpc.emailNotifications.removeRecipient.useMutation({
+    onSuccess: () => void utils.emailNotifications.config.invalidate(),
+    onError: error => toast.error(error.message),
+  });
+  const test = trpc.emailNotifications.test.useMutation({
+    onSuccess: result =>
+      toast.success(`E-mail de teste enviado para ${result.recipient}`),
+    onError: error => toast.error(`Falha no teste SMTP: ${error.message}`),
+  });
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    save.mutate({
+      smtpHost: host as "smtp.gmail.com",
+      smtpPort: port,
+      security: port === 465 ? "ssl" : "starttls",
+      senderEmail: email,
+      appPassword: password || undefined,
+      enabled,
+    });
+  };
+
+  return (
+    <DashboardLayout>
+      <div className="mx-auto max-w-[1200px] px-5 py-7 lg:px-9 lg:py-9">
+        <header className="mb-8">
+          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Parâmetros
+            do sistema
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
+            Configurações
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            Ajuste os canais de notificação sem interromper o monitoramento
+            operacional.
+          </p>
+        </header>
+
+        <Tabs defaultValue="email" className="space-y-6">
+          <TabsList className="rounded-xl bg-muted/60 p-1">
+            <TabsTrigger value="general" className="rounded-lg">
+              Geral
+            </TabsTrigger>
+            <TabsTrigger value="email" className="rounded-lg">
+              Notificações por E-mail
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="general">
+            <Card className="rounded-2xl">
+              <CardContent className="p-6 text-sm text-muted-foreground">
+                As configurações gerais do monitoramento permanecem no canal
+                existente.
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="email" className="space-y-6">
+            <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+              <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Mail className="h-5 w-5 text-primary" /> Notificações por
+                    E-mail
+                  </CardTitle>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Envio adicional pelo Gmail SMTP. Use uma senha de
+                    aplicativo, nunca a senha normal da conta.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={
+                      enabled ? "border-emerald-300 text-emerald-700" : ""
+                    }
+                  >
+                    {enabled ? "Ativo" : "Desativado"}
+                  </Badge>
+                  <Switch
+                    checked={enabled}
+                    onCheckedChange={setEnabled}
+                    aria-label="Ativar notificações por e-mail"
+                  />
+                </div>
+              </CardHeader>
+              <CardContent className="p-6">
+                <form onSubmit={submit} className="grid gap-5 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Servidor SMTP</Label>
+                    <Input
+                      value={host}
+                      onChange={event => setHost(event.target.value)}
+                      placeholder="smtp.gmail.com"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Porta e segurança</Label>
+                    <select
+                      value={port}
+                      onChange={event =>
+                        setPort(Number(event.target.value) as 465 | 587)
+                      }
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                      <option value={465}>465 — SSL/TLS</option>
+                      <option value={587}>587 — STARTTLS</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>E-mail remetente Gmail</Label>
+                    <Input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={event => setEmail(event.target.value)}
+                      placeholder="monitoramento@gmail.com"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>
+                      Senha de aplicativo{" "}
+                      {query.data?.hasAppPassword
+                        ? "(deixe em branco para manter)"
+                        : "*"}
+                    </Label>
+                    <Input
+                      type="password"
+                      minLength={8}
+                      value={password}
+                      onChange={event => setPassword(event.target.value)}
+                      placeholder="16 caracteres"
+                      autoComplete="new-password"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
+                    <Button
+                      type="submit"
+                      disabled={save.isPending}
+                      className="rounded-xl bg-primary text-white hover:bg-primary/90"
+                    >
+                      {save.isPending ? "Salvando…" : "Salvar configuração"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={test.isPending || !query.data?.hasAppPassword}
+                      onClick={() => test.mutate({})}
+                      className="rounded-xl"
+                    >
+                      <ShieldCheck className="mr-2 h-4 w-4" />
+                      {test.isPending
+                        ? "Testando…"
+                        : "Testar configuração SMTP"}
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      A senha nunca é exibida nem retornada pela API.
+                    </span>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border-border bg-card">
+              <CardHeader className="border-b border-muted px-6 py-5">
+                <CardTitle className="text-lg">Destinatários ativos</CardTitle>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  A mesma notificação será enviada a todos os destinatários
+                  cadastrados.
+                </p>
+              </CardHeader>
+              <CardContent className="p-6">
+                <div className="flex gap-2">
+                  <Input
+                    type="email"
+                    value={recipient}
+                    onChange={event => setRecipient(event.target.value)}
+                    placeholder="alertas@empresa.com.br"
+                  />
+                  <Button
+                    type="button"
+                    disabled={add.isPending || !recipient}
+                    onClick={() => add.mutate({ email: recipient })}
+                    className="shrink-0 rounded-xl"
+                  >
+                    <Plus className="mr-2 h-4 w-4" />
+                    Adicionar
+                  </Button>
+                </div>
+                <div className="mt-5 divide-y divide-border">
+                  {query.data?.recipients.length ? (
+                    query.data.recipients.map(item => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between py-3"
+                      >
+                        <span className="text-sm text-foreground">
+                          {item.email}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remover ${item.email}`}
+                          onClick={() => remove.mutate({ id: item.id })}
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground" />
+                        </Button>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="py-5 text-sm text-muted-foreground">
+                      Nenhum destinatário cadastrado.
+                    </p>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void query.refetch()}
+                  className="mt-3 text-muted-foreground"
+                >
+                  <RefreshCw className="mr-2 h-3.5 w-3.5" />
+                  Atualizar lista
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </DashboardLayout>
+  );
+}

@@ -40,11 +40,12 @@
 - [ ] Usar inicialmente SNMPv2-MIB, IF-MIB, HOST-RESOURCES-MIB, Printer-MIB RFC 3805, extensões Printer-MIB e UPS-MIB RFC 1628.
 - [ ] Identificar automaticamente OIDs conhecidos e permitir OIDs personalizados e perfis por fabricante/modelo sem modificar o núcleo.
 
-## 7. Alertas e notificações — aberto
+## 7. Alertas e notificações — em andamento
 
 - [ ] Alertar offline/online, toner abaixo de 20%/10%, papel acabado, atolamento, switch indisponível, porta caída, temperatura acima do limite, ausência SNMP e falha recorrente.
 - [ ] Cada alerta deve ter dispositivo, ocorrência, data/hora, severidade, descrição, status aberto/reconhecido/resolvido e histórico de alterações.
-- [ ] Preparar notificações no sistema, e-mail, Telegram e WhatsApp somente através de integração autorizada.
+- [x] Preparar o canal adicional de e-mail via Gmail SMTP, com porta 465/SSL ou 587/STARTTLS, senha de aplicativo criptografada em AES-256-GCM, ativação independente, múltiplos destinatários, teste SMTP e tolerância a falhas sem bloquear o canal Manus.
+- [ ] Preparar notificações Telegram e WhatsApp somente através de integração autorizada.
 
 ## 8. Histórico e relatórios — aberto
 

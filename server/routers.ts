@@ -2,12 +2,19 @@ import { COOKIE_NAME } from "@shared/const";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  adminProcedure,
+  protectedProcedure,
+  publicProcedure,
+  router,
+} from "./_core/trpc";
 import {
   createDevice,
   deleteDevice,
   createNetworkRange,
+  addEmailNotificationRecipient,
   getDeviceById,
+  getEmailNotificationConfig,
   getOverview,
   listDeviceMetrics,
   listNetworkTrafficSummaries,
@@ -15,9 +22,11 @@ import {
   listNetworkRanges,
   recordDeviceCheck,
   replaceDeviceMetrics,
+  removeEmailNotificationRecipient,
   updateDevice,
   updateNetworkRangeDiscovery,
 } from "./db";
+import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
 import { isAuthDisabled } from "./_core/authMode";
 import {
   discoverHost,
@@ -54,6 +63,7 @@ const ipv4CidrSchema = z
     );
   }, "Informe uma rede IPv4 válida com prefixo entre /0 e /32");
 const localProcedure = isAuthDisabled ? publicProcedure : protectedProcedure;
+const localAdminProcedure = isAuthDisabled ? publicProcedure : adminProcedure;
 
 export const appRouter = router({
   system: systemRouter,
@@ -220,6 +230,71 @@ export const appRouter = router({
           description: input.description || null,
         })
       ),
+  }),
+
+  emailNotifications: router({
+    config: localAdminProcedure.query(async () => {
+      const { settings, recipients } = await getEmailNotificationConfig();
+      return {
+        smtpHost: settings?.smtpHost ?? "smtp.gmail.com",
+        smtpPort: settings?.smtpPort ?? 465,
+        security: settings?.security ?? "ssl",
+        senderEmail: settings?.senderEmail ?? "",
+        enabled: settings?.enabled === 1,
+        hasAppPassword: Boolean(settings?.appPasswordEncrypted),
+        recipients: recipients.map(item => ({
+          id: item.id,
+          email: item.email,
+          enabled: item.enabled === 1,
+        })),
+      };
+    }),
+    save: localAdminProcedure
+      .input(
+        z.object({
+          smtpHost: z.literal("smtp.gmail.com"),
+          smtpPort: z.union([z.literal(465), z.literal(587)]),
+          security: z.enum(["ssl", "starttls"]),
+          senderEmail: z.string().trim().email("Informe um e-mail válido"),
+          appPassword: z.string().trim().min(8).max(256).optional(),
+          enabled: z.boolean(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        if (
+          (input.smtpPort === 465 && input.security !== "ssl") ||
+          (input.smtpPort === 587 && input.security !== "starttls")
+        ) {
+          throw new Error("A porta e a segurança selecionadas não combinam");
+        }
+        await saveConfiguredEmail(input);
+        return { success: true } as const;
+      }),
+    addRecipient: localAdminProcedure
+      .input(
+        z.object({
+          email: z.string().trim().email("Informe um e-mail válido"),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await addEmailNotificationRecipient(input.email.toLowerCase());
+        } catch (error) {
+          if (String(error).toLowerCase().includes("duplicate"))
+            throw new Error("Este destinatário já está cadastrado");
+          throw error;
+        }
+      }),
+    removeRecipient: localAdminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(({ input }) => removeEmailNotificationRecipient(input.id)),
+    test: localAdminProcedure
+      .input(
+        z.object({
+          recipient: z.string().trim().email().optional(),
+        })
+      )
+      .mutation(({ input }) => testConfiguredEmail(input.recipient)),
   }),
 
   discovery: router({

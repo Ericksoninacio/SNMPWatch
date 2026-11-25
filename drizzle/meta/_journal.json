@@ -50,6 +50,13 @@
       "when": 1795148739196,
       "tag": "0006_add_thermostat_device_type",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1795531369415,
+      "tag": "0007_pale_thor",
+      "breakpoints": true
     }
   ]
 }

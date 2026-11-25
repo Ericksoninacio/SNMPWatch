@@ -7,6 +7,7 @@ import Groups from "@/pages/Groups";
 import ModulePage from "@/pages/ModulePage";
 import NetworkRanges from "@/pages/NetworkRanges";
 import Discovery from "@/pages/Discovery";
+import Settings from "@/pages/Settings";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -68,11 +69,7 @@ function Router() {
         <Groups />
       </Route>
       <Route path="/configuracoes">
-        <ModulePage
-          eyebrow="Parâmetros do sistema"
-          title="Configurações"
-          description="Intervalos, retenção, redes autorizadas, notificações e perfis de OID serão configuráveis nesta área."
-        />
+        <Settings />
       </Route>
       <Route path="/usuarios">
         <ModulePage

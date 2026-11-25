@@ -1,5 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { ENV } from "./env";
+import { sendConfiguredEmail } from "../emailNotifications";
 
 export type NotificationPayload = {
   title: string;
@@ -14,9 +15,7 @@ const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 
 const buildEndpointUrl = (baseUrl: string): string => {
-  const normalizedBase = baseUrl.endsWith("/")
-    ? baseUrl
-    : `${baseUrl}/`;
+  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
   return new URL(
     "webdevtoken.v1.WebDevService/SendNotification",
     normalizedBase
@@ -67,6 +66,14 @@ export async function notifyOwner(
   payload: NotificationPayload
 ): Promise<boolean> {
   const { title, content } = validatePayload(payload);
+
+  // Gmail is an optional additional channel and must never block this one.
+  void sendConfiguredEmail({ title, content }).catch(error => {
+    console.warn(
+      "[EmailNotification] Optional channel failed:",
+      error instanceof Error ? error.message : "unknown error"
+    );
+  });
 
   if (!ENV.forgeApiUrl) {
     throw new TRPCError({
