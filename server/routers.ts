@@ -117,9 +117,7 @@ export const appRouter = router({
           );
         else if (device.deviceType === "ups")
           await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
-        else if (
-          ["network", "router", "access_point"].includes(device.deviceType)
-        )
+        else if ("networkMetrics" in result)
           await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
         await recordDeviceCheck(device.id, { online: true });
         return { success: true, checkedAt: new Date() };

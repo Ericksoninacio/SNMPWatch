@@ -89,9 +89,7 @@ async function checkDevice(
       await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
     } else if (device.deviceType === "thermostat") {
       await replaceDeviceMetrics(device.id, result.environmentMetrics ?? []);
-    } else if (
-      ["network", "router", "access_point"].includes(device.deviceType)
-    ) {
+    } else if ("networkMetrics" in result) {
       await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
     }
     consecutiveFailures.delete(device.id);

@@ -1383,15 +1383,21 @@ export async function pollDevice(
     snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
     community: device.snmpCommunity,
   });
+  const collectsNetworkMetrics =
+    ["network", "router", "access_point"].includes(device.deviceType) ||
+    classifyDevice({
+      sysDescr: result.sysDescr,
+      sysName: result.sysName,
+    }) === "network";
   if (
     device.deviceType !== "printer" &&
     device.deviceType !== "ups" &&
     device.deviceType !== "thermostat" &&
-    !["network", "router", "access_point"].includes(device.deviceType)
+    !collectsNetworkMetrics
   )
     return result;
   try {
-    if (["network", "router", "access_point"].includes(device.deviceType)) {
+    if (collectsNetworkMetrics) {
       return {
         ...result,
         networkMetrics: await collectNetworkMetrics({
