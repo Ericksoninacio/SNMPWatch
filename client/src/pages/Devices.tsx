@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  DoorOpen,
   Droplets,
   ArrowDownAZ,
   ArrowUpAZ,
@@ -413,6 +414,11 @@ export default function Devices({
     onError: error =>
       toast.error(error.message || "Falha ao consultar o dispositivo"),
   });
+  const openFacialDoor = trpc.facial.openDoor.useMutation({
+    onSuccess: () => toast.success("Comando Abrir Porta enviado ao iDFace"),
+    onError: error =>
+      toast.error(error.message || "Falha ao abrir a porta do iDFace"),
+  });
   const openEdit = (device: (typeof devices)[number]) =>
     setDialog({
       id: device.id,
@@ -704,6 +710,19 @@ export default function Devices({
                     onRefresh={() =>
                       refreshDevice.mutate({ deviceId: device.id })
                     }
+                    onOpenDoor={() => {
+                      if (
+                        window.confirm(
+                          `Confirmar abertura da porta do dispositivo “${device.name}”?`
+                        )
+                      ) {
+                        openFacialDoor.mutate({ deviceId: device.id });
+                      }
+                    }}
+                    opening={
+                      openFacialDoor.isPending &&
+                      openFacialDoor.variables?.deviceId === device.id
+                    }
                     refreshing={
                       refreshDevice.isPending &&
                       refreshDevice.variables?.deviceId === device.id
@@ -743,6 +762,8 @@ function DeviceRow({
   onEdit,
   onDelete,
   onRefresh,
+  onOpenDoor,
+  opening,
   refreshing,
 }: {
   device: {
@@ -767,11 +788,14 @@ function DeviceRow({
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
+  onOpenDoor: () => void;
+  opening: boolean;
   refreshing: boolean;
 }) {
   const isUps = device.deviceType === "ups";
   const isPrinter = device.deviceType === "printer";
   const isThermostat = device.deviceType === "thermostat";
+  const isFacial = device.deviceType === "facial";
   const isNetworkDevice = ["network", "router", "access_point"].includes(
     device.deviceType
   );
@@ -894,17 +918,40 @@ function DeviceRow({
             )}
             <Button
               variant="outline"
-              size="icon"
+              size={isFacial ? "sm" : "icon"}
               onClick={onRefresh}
               disabled={refreshing}
-              className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
-              aria-label={`Forçar coleta de ${device.name}`}
-              title="Forçar coleta SNMP"
+              className={
+                isFacial
+                  ? "rounded-lg border-[#bcd2cf] text-primary"
+                  : "h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
+              }
+              aria-label={
+                isFacial
+                  ? `Atualizar ${device.name}`
+                  : `Forçar coleta de ${device.name}`
+              }
+              title={
+                isFacial ? "Atualizar dados do iDFace" : "Forçar coleta SNMP"
+              }
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
               />
+              {isFacial && <span className="ml-2">Atualizar</span>}
             </Button>
+            {isFacial && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onOpenDoor}
+                disabled={opening}
+                className="rounded-lg border-[#bcd2cf] text-primary"
+              >
+                <DoorOpen className="mr-2 h-3.5 w-3.5" />
+                {opening ? "Abrindo…" : "Abrir Porta"}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

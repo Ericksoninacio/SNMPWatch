@@ -37,6 +37,7 @@ import {
   pollDevice,
   testSnmpConnection,
 } from "./snmp";
+import { openIdFaceDoor } from "./idface";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -80,6 +81,20 @@ export const appRouter = router({
 
   overview: router({
     summary: localProcedure.query(() => getOverview()),
+  }),
+
+  facial: router({
+    openDoor: localProcedure
+      .input(z.object({ deviceId: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        const device = await getDeviceById(input.deviceId);
+        if (!device) throw new Error("Dispositivo não encontrado");
+        if (device.deviceType !== "facial")
+          throw new Error(
+            "O comando Abrir Porta só está disponível para iDFace"
+          );
+        return openIdFaceDoor(device.ipAddress);
+      }),
   }),
 
   devices: router({
