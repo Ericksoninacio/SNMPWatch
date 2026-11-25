@@ -11,6 +11,7 @@ import {
   InsertNetworkRange,
   InsertUser,
   networkRanges,
+  printerCollectionStates,
   users,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -194,6 +195,59 @@ export async function listDeviceMetrics(deviceId: number) {
     .from(deviceMetrics)
     .where(eq(deviceMetrics.deviceId, deviceId))
     .orderBy(deviceMetrics.category, deviceMetrics.id);
+}
+
+export async function upsertPrinterCollectionState(input: {
+  deviceId: number;
+  status:
+    | "ok"
+    | "not_reported"
+    | "unsupported"
+    | "communication_error"
+    | "stale";
+  lastAttemptAt: Date;
+  lastSuccessAt?: Date | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  durationMs?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const values = {
+    deviceId: input.deviceId,
+    status: input.status,
+    lastAttemptAt: input.lastAttemptAt,
+    lastSuccessAt: input.lastSuccessAt ?? null,
+    errorCode: input.errorCode ?? null,
+    errorMessage: input.errorMessage ?? null,
+    durationMs: input.durationMs ?? null,
+  };
+  await db
+    .insert(printerCollectionStates)
+    .values(values)
+    .onDuplicateKeyUpdate({
+      set: {
+        status: values.status,
+        lastAttemptAt: values.lastAttemptAt,
+        errorCode: values.errorCode,
+        errorMessage: values.errorMessage,
+        durationMs: values.durationMs,
+        ...(input.lastSuccessAt !== undefined
+          ? { lastSuccessAt: values.lastSuccessAt }
+          : {}),
+      },
+    });
+}
+
+export async function getPrinterCollectionState(deviceId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(printerCollectionStates)
+    .where(eq(printerCollectionStates.deviceId, deviceId))
+    .limit(1);
+  return rows[0];
 }
 
 export async function getEmailNotificationConfig() {

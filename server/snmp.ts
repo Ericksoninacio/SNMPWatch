@@ -106,6 +106,12 @@ export type SnmpResult = {
   upsMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   networkMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   environmentMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
+  printerCollectionStatus?:
+    | "ok"
+    | "not_reported"
+    | "unsupported"
+    | "communication_error";
+  printerCollectionError?: string | null;
 };
 
 function makeSession(
@@ -1433,14 +1439,22 @@ export async function pollDevice(
         }),
       };
     }
+    const printerMetrics = await collectPrinterMetrics({
+      ipAddress: device.ipAddress,
+      port: device.port,
+      snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+      community: device.snmpCommunity,
+    });
+    const hasPrinterData = printerMetrics.some(
+      item => item.category !== "status"
+    );
     return {
       ...result,
-      printerMetrics: await collectPrinterMetrics({
-        ipAddress: device.ipAddress,
-        port: device.port,
-        snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
-        community: device.snmpCommunity,
-      }),
+      printerMetrics,
+      printerCollectionStatus: hasPrinterData
+        ? ("ok" as const)
+        : ("not_reported" as const),
+      printerCollectionError: null,
     };
   } catch (error) {
     if (device.deviceType === "ups") {
@@ -1454,6 +1468,14 @@ export async function pollDevice(
       `[SNMP] Printer-MIB indisponível em ${device.ipAddress}:`,
       error
     );
-    return { ...result, printerMetrics: [] };
+    return {
+      ...result,
+      printerMetrics: [],
+      printerCollectionStatus: "communication_error" as const,
+      printerCollectionError:
+        error instanceof Error
+          ? error.message.slice(0, 500)
+          : "Falha na Printer-MIB",
+    };
   }
 }

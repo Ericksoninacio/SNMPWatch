@@ -81,6 +81,24 @@ export const deviceMetrics = mysqlTable(
   })
 );
 
+export const printerCollectionStates = mysqlTable("printerCollectionStates", {
+  id: int("id").autoincrement().primaryKey(),
+  deviceId: int("deviceId").notNull().unique(),
+  status: mysqlEnum("status", [
+    "ok",
+    "not_reported",
+    "unsupported",
+    "communication_error",
+    "stale",
+  ]).notNull(),
+  lastAttemptAt: timestamp("lastAttemptAt").defaultNow().notNull(),
+  lastSuccessAt: timestamp("lastSuccessAt"),
+  errorCode: varchar("errorCode", { length: 80 }),
+  errorMessage: text("errorMessage"),
+  durationMs: int("durationMs"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 export const alerts = mysqlTable("alerts", {
   id: int("id").autoincrement().primaryKey(),
   deviceId: int("deviceId").notNull(),
@@ -156,6 +174,10 @@ export type Device = typeof devices.$inferSelect;
 export type InsertDevice = typeof devices.$inferInsert;
 export type DeviceMetric = typeof deviceMetrics.$inferSelect;
 export type InsertDeviceMetric = typeof deviceMetrics.$inferInsert;
+export type PrinterCollectionState =
+  typeof printerCollectionStates.$inferSelect;
+export type InsertPrinterCollectionState =
+  typeof printerCollectionStates.$inferInsert;
 export type Alert = typeof alerts.$inferSelect;
 export type EmailNotificationSetting =
   typeof emailNotificationSettings.$inferSelect;

@@ -2,6 +2,7 @@ import {
   listDevicesForPolling,
   recordDeviceCheck,
   replaceDeviceMetrics,
+  upsertPrinterCollectionState,
   updateDevice,
 } from "./db";
 import { notifyOwner } from "./_core/notification";
@@ -90,6 +91,8 @@ async function checkDevice(
     return;
   }
   running.add(device.id);
+  const collectionStartedAt = Date.now();
+  const collectionAttemptedAt = new Date(collectionStartedAt);
   try {
     const result = await pollDevice(device);
     if (!device.manufacturer || !device.model) {
@@ -102,10 +105,26 @@ async function checkDevice(
       });
     }
     if (device.deviceType === "printer") {
-      await replaceDeviceMetrics(
-        device.id,
-        "printerMetrics" in result ? result.printerMetrics : []
-      );
+      const printerMetrics =
+        "printerMetrics" in result ? (result.printerMetrics ?? []) : [];
+      const printerCollectionStatus =
+        "printerCollectionStatus" in result
+          ? (result.printerCollectionStatus ?? "not_reported")
+          : "not_reported";
+      if (printerCollectionStatus === "ok")
+        await replaceDeviceMetrics(device.id, printerMetrics);
+      await upsertPrinterCollectionState({
+        deviceId: device.id,
+        status: printerCollectionStatus,
+        lastAttemptAt: collectionAttemptedAt,
+        lastSuccessAt: new Date(),
+        errorCode: null,
+        errorMessage:
+          "printerCollectionError" in result
+            ? (result.printerCollectionError ?? null)
+            : null,
+        durationMs: Date.now() - collectionStartedAt,
+      });
     } else if (device.deviceType === "ups") {
       await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
     } else if (device.deviceType === "thermostat") {
@@ -133,6 +152,15 @@ async function checkDevice(
     ) {
       notifyStatusChange(device, "offline", message);
     }
+    if (device.deviceType === "printer")
+      await upsertPrinterCollectionState({
+        deviceId: device.id,
+        status: "stale",
+        lastAttemptAt: collectionAttemptedAt,
+        errorCode: "communication_error",
+        errorMessage: message.slice(0, 500),
+        durationMs: Date.now() - collectionStartedAt,
+      });
   } finally {
     running.delete(device.id);
   }

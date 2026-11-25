@@ -1914,18 +1914,6 @@ function DeviceDialog({
 }) {
   const [form, setForm] = useState(state.form);
   const [result, setResult] = useState<string | null>(null);
-  const configQuery = trpc.devices.config.useQuery(
-    { id: state.id ?? 0 },
-    { enabled: Boolean(state.id) }
-  );
-  useEffect(() => {
-    if (configQuery.data?.snmpCommunity) {
-      setForm(current => ({
-        ...current,
-        snmpCommunity: configQuery.data.snmpCommunity,
-      }));
-    }
-  }, [configQuery.data]);
   const update = (key: keyof FormState, value: string) =>
     setForm(current => ({ ...current, [key]: value }));
   const test = trpc.devices.test.useMutation({
@@ -1941,7 +1929,7 @@ function DeviceDialog({
     onSuccess: onSaved,
     onError: error => toast.error(error.message),
   });
-  const payload = {
+  const basePayload = {
     name: form.name,
     ipAddress: form.ipAddress,
     port: Number(form.port),
@@ -1956,17 +1944,26 @@ function DeviceDialog({
       | "thermostat"
       | "other",
     snmpVersion: form.snmpVersion,
-    snmpCommunity: form.snmpCommunity,
     manufacturer: form.manufacturer || undefined,
     model: form.model || undefined,
     location: form.location || undefined,
     department: form.department || undefined,
     monitoringIntervalSec: Number(form.monitoringIntervalSec),
   };
+  const createPayload = {
+    ...basePayload,
+    snmpCommunity: form.snmpCommunity.trim(),
+  };
+  const editPayload = {
+    ...basePayload,
+    ...(form.snmpCommunity.trim()
+      ? { snmpCommunity: form.snmpCommunity.trim() }
+      : {}),
+  };
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (state.id) edit.mutate({ id: state.id, ...payload });
-    else create.mutate(payload);
+    if (state.id) edit.mutate({ id: state.id, ...editPayload });
+    else create.mutate(createPayload);
   };
   return (
     <Dialog
@@ -2039,13 +2036,15 @@ function DeviceDialog({
                 <option value="v2c">SNMPv2c</option>
               </select>
             </Field>
-            <Field label="Comunidade SNMP" required>
+            <Field label="Comunidade SNMP" required={!state.id}>
               <Input
                 type="text"
                 value={form.snmpCommunity}
                 onChange={e => update("snmpCommunity", e.target.value)}
-                placeholder="public"
-                required
+                placeholder={
+                  state.id ? "Deixe em branco para manter" : "public"
+                }
+                required={!state.id}
               />
             </Field>
             <Field label="Intervalo (segundos)">

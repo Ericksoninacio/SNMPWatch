@@ -16,6 +16,7 @@ import {
   getDeviceById,
   getEmailNotificationConfig,
   getOverview,
+  getPrinterCollectionState,
   listDeviceMetrics,
   listNetworkTrafficSummaries,
   listDevices,
@@ -130,7 +131,11 @@ export const appRouter = router({
         return {
           id: device.id,
           snmpVersion: device.snmpVersion,
-          snmpCommunity: device.snmpCommunity,
+          communityConfigured: Boolean(device.snmpCommunity),
+          collectionState:
+            device.deviceType === "printer"
+              ? await getPrinterCollectionState(device.id)
+              : null,
         };
       }),
     create: localProcedure
@@ -164,7 +169,16 @@ export const appRouter = router({
           department: input.department || null,
           groupName: input.groupName || null,
         });
-        return device;
+        if (!device) throw new Error("Dispositivo não foi criado");
+        return {
+          id: device.id,
+          name: device.name,
+          ipAddress: device.ipAddress,
+          port: device.port,
+          deviceType: device.deviceType,
+          snmpVersion: device.snmpVersion,
+          communityConfigured: Boolean(device.snmpCommunity),
+        };
       }),
     update: localProcedure
       .input(
@@ -175,7 +189,7 @@ export const appRouter = router({
           port: z.number().int().min(1).max(65535),
           deviceType: deviceTypeSchema,
           snmpVersion: z.enum(["v1", "v2c"]),
-          snmpCommunity: z.string().trim().min(1).max(160),
+          snmpCommunity: z.string().trim().min(1).max(160).optional(),
           manufacturer: z.string().trim().max(120).optional(),
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),
@@ -184,9 +198,10 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        const { id, ...values } = input;
+        const { id, snmpCommunity, ...values } = input;
         await updateDevice(id, {
           ...values,
+          ...(snmpCommunity ? { snmpCommunity } : {}),
           manufacturer: values.manufacturer || null,
           model: values.model || null,
           location: values.location || null,

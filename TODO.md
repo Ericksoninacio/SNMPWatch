@@ -1,66 +1,109 @@
-# SNMPWatch — entregas
+# SNMPWatch — entregas e pendências
 
-## 1. Fundação conectada ao banco — em andamento
+Este arquivo reflete o estado observado no código atual. A avaliação considera **implementado**, **parcial** e **aberto**.
 
-- [ ] A aplicação deve ter autenticação de usuários e controle de permissões usando o fluxo real de autenticação do projeto; não usar usuário ou login simulado.
-- [ ] O dashboard deve exibir total de dispositivos cadastrados, online, offline, impressoras com alertas, toner baixo, equipamentos com falhas, alertas não reconhecidos e disponibilidade geral calculada a partir dos registros persistidos.
-- [ ] O dashboard deve atualizar dados sem recarregar a página e deve mostrar estado vazio honesto quando não houver coleta ou dispositivo.
-- [ ] O cadastro manual deve persistir dispositivo, tipo, IP, porta, fabricante, modelo, localização, grupo/setor e configurações de intervalo sem expor credenciais na resposta.
+- `[x]` Implementado e funcional no código atual.
+- `[~]` Parcial: existe uma base funcional, mas faltam requisitos importantes ou há limitações conhecidas.
+- `[ ]` Aberto: ainda não implementado de forma funcional.
 
-## 2. Modelo de dispositivos e configurações SNMP — aberto
+## 1. Fundação, autenticação e dashboard
 
-- [ ] Suportar SNMP v1, v2c e v3; configurar individualmente versão, community para v1/v2c, usuário SNMPv3, autenticação, senha de autenticação, criptografia, senha de privacidade, timeout, tentativas e intervalo.
-- [ ] Permitir teste de comunicação SNMP e registrar falhas de comunicação, timeout e indisponibilidade sem travar a interface.
-- [ ] Priorizar SNMPv3 e proteger credenciais em repouso; não expor community, senha ou segredo em API, logs ou detalhes do dispositivo.
+- [~] **Autenticação e permissões:** o modelo de usuários possui `role` (`user`/`admin`) e existem procedimentos protegidos/admin, mas o modo padrão é `AUTH_MODE=none`, não há administração de usuários/permissões na interface e a operação local fica sem autenticação.
+- [~] **Dashboard:** exibe total, online, offline, desconhecidos, disponibilidade e falhas básicas. Ainda faltam contagem real de impressoras com alertas, suprimentos baixos e equipamentos com falhas detalhadas; alguns valores do resumo permanecem fixos ou derivados apenas do status offline.
+- [~] **Atualização sem recarregar:** há polling/atualizações da interface e worker de coleta, mas o dashboard ainda precisa validar estados vazios e indicadores com dados reais em todos os cenários.
+- [~] **Cadastro manual:** persiste dispositivo, tipo, IP, porta, fabricante, modelo, localização, setor/grupo e intervalo. A resposta de criação e alguns fluxos internos ainda podem carregar `snmpCommunity`; credenciais não estão totalmente isoladas da API.
+- [x] **Endpoint de saúde HTTP:** `/api/health` está disponível.
+- [x] **Endpoint de saúde do banco:** `/api/health/db` verifica a conexão MySQL.
 
-## 3. Coleta assíncrona e descoberta — aberto
+## 2. Modelo de dispositivos e configurações SNMP
 
-- [ ] Descobrir por IP inicial/final ou CIDR, com porta, versão e credenciais configuráveis, identificando apenas equipamentos que respondem ao SNMP.
-- [ ] Identificar fabricante, modelo, descrição, firmware, nome, MAC, localização e contato quando disponíveis; dados não disponíveis devem aparecer como “Não suportado” ou “Não informado”.
-- [ ] Permitir limitar a velocidade das consultas e restringir descoberta a redes autorizadas.
-- [ ] O serviço de coleta deve ser independente, assíncrono, com timeout, tentativas, intervalos por dispositivo/grupo e recuperação após reinicialização.
+- [~] **SNMP v1 e v2c:** coleta, teste de comunicação e descoberta funcionam para essas versões.
+- [ ] **SNMPv3:** o schema aceita `v3`, mas o coletor e o polling rejeitam explicitamente essa versão.
+- [~] **Configuração por dispositivo:** versão e community são configuráveis, além de porta e intervalo. Usuário SNMPv3, autenticação, privacidade, timeout e tentativas não estão persistidos no modelo do dispositivo.
+- [~] **Teste de comunicação:** existe teste com timeout e tentativas configuráveis na descoberta; ainda falta padronizar o tratamento e a persistência de falhas de teste na interface.
+- [ ] **Proteção das credenciais SNMP:** a community fica armazenada em texto simples e é retornada pelo endpoint de configuração; deve ser criptografada ou protegida e nunca devolvida em respostas, logs ou detalhes do dispositivo.
+- [x] **Timeout e tentativas na descoberta:** há parâmetros validados para o scan CIDR.
 
-## 4. Monitoramento de impressoras — aberto
+## 3. Coleta assíncrona e descoberta
 
-- [x] Coletar Printer-MIB de impressoras compatíveis no polling e persistir o snapshot atual por dispositivo.
-- [x] Monitorar suprimentos disponíveis, incluindo preto/ciano/magenta/amarelo e cartucho de manutenção, exibindo percentual quando fornecido.
-- [x] Exibir modelo, número de série, tipos de mídia e bandejas informadas pelo equipamento.
-- [ ] Monitorar informações gerais, estado online/offline/indisponível/em impressão/ociosa/aquecendo/erro/tampa aberta/papel ausente/atolamento/bandeja vazia e demais estados reportados.
-- [ ] Monitorar toner preto/ciano/magenta/amarelo, cartuchos, cilindro, unidade de imagem, fusão e outros suprimentos disponíveis, exibindo percentual quando fornecido.
-- [ ] Usar verde para normal, amarelo para baixo, vermelho para crítico e cinza para indisponível.
-- [ ] Monitorar total de páginas, monocromáticas, coloridas, cópias e variação por período quando fornecidos.
+- [x] **Descoberta por CIDR:** cadastra redes, expande IPv4/CIDR e identifica hosts que respondem ao SNMP.
+- [~] **Descoberta configurável:** porta, versão, community, timeout e tentativas são configuráveis; SNMPv3, perfis avançados e credenciais por rede ainda faltam.
+- [~] **Identificação automática:** coleta descrição, nome, localização, contato, object ID e tenta inferir fabricante/modelo/tipo. MAC, firmware e alguns campos adicionais ainda não são coletados de forma geral.
+- [~] **Controle de velocidade e redes autorizadas:** o scan usa concorrência fixa de 16 consultas e aceita CIDRs cadastrados, mas não possui rate limit configurável, fila de trabalho nem política explícita de autorização de redes.
+- [~] **Serviço de coleta independente:** existe worker de polling com timeout, retry para offline e proteção contra consultas duplicadas. A descoberta ainda ocorre dentro da requisição HTTP, e o estado do worker/filas não é recuperável como uma tarefa persistente após reinicialização.
+- [x] **Migrações automáticas na inicialização:** o servidor aplica as migrações Drizzle antes de iniciar.
 
-## 5. Monitoramento de rede — aberto
+## 4. Monitoramento de impressoras
 
-- [ ] Monitorar disponibilidade, identificação, firmware, temperatura, uptime, interfaces, status e velocidade das portas, tráfego de entrada/saída, erros, descartes, utilização, PoE e VLAN quando suportados.
-- [ ] Exibir gráficos de tráfego por interface e histórico de disponibilidade.
+- [x] **Printer-MIB básica:** coleta e persiste snapshot atual de identificação, suprimentos e bandejas quando o equipamento fornece os OIDs.
+- [x] **Suprimentos:** reconhece diversos tipos de toner/cartucho, corantes, fusor e unidade fotocondutora; calcula percentual quando nível máximo é informado.
+- [x] **Informações de modelo e número de série:** coletadas quando suportadas pelo equipamento.
+- [~] **Estado operacional:** o coletor atualmente grava estados padrão como “Não informado pelo equipamento”; ainda não interpreta de forma completa os estados da Printer-MIB como imprimindo, ociosa, atolamento, tampa aberta e falta de papel.
+- [~] **Suprimentos completos:** há suporte inicial a suprimentos, mas ainda faltam regras de alerta, classificação visual verde/amarelo/vermelho/cinza e cobertura consistente entre fabricantes.
+- [ ] **Contadores de páginas:** total, monocromáticas, coloridas, cópias e variação por período ainda não são coletados nem armazenados historicamente.
+- [ ] **Alertas de suprimentos e papel:** ainda não há motor funcional que transforme níveis/estados em alertas persistidos.
 
-## 6. OIDs e perfis — aberto
+## 5. Monitoramento de rede
 
-- [ ] Usar inicialmente SNMPv2-MIB, IF-MIB, HOST-RESOURCES-MIB, Printer-MIB RFC 3805, extensões Printer-MIB e UPS-MIB RFC 1628.
-- [ ] Identificar automaticamente OIDs conhecidos e permitir OIDs personalizados e perfis por fabricante/modelo sem modificar o núcleo.
+- [~] **Disponibilidade e identificação:** status, descrição, nome, object ID e uptime são coletados.
+- [~] **Interfaces:** coleta nome, descrição, estado operacional e velocidade das portas.
+- [~] **Tráfego:** calcula taxas de entrada/saída a partir de contadores SNMP e agrupa métricas por interface; a amostra anterior fica somente em memória.
+- [~] **Erros e descartes:** há coleta inicial de erros de entrada e descartes de saída, mas faltam cobertura e histórico completos.
+- [ ] **Temperatura, PoE e VLAN:** ainda não há suporte genérico.
+- [~] **Gráficos:** existem dados resumidos para a interface, mas ainda falta histórico persistido e gráficos completos por interface/período.
+- [ ] **Histórico de disponibilidade:** não implementado como série histórica persistida.
 
-## 7. Alertas e notificações — em andamento
+## 6. OIDs e perfis
 
-- [ ] Alertar offline/online, toner abaixo de 20%/10%, papel acabado, atolamento, switch indisponível, porta caída, temperatura acima do limite, ausência SNMP e falha recorrente.
-- [ ] Cada alerta deve ter dispositivo, ocorrência, data/hora, severidade, descrição, status aberto/reconhecido/resolvido e histórico de alterações.
-- [x] Preparar o canal adicional de e-mail via Gmail SMTP, com porta 465/SSL ou 587/STARTTLS, senha de aplicativo criptografada em AES-256-GCM, ativação independente, múltiplos destinatários, teste SMTP e tolerância a falhas sem bloquear o canal Manus.
-- [ ] Preparar notificações Telegram e WhatsApp somente através de integração autorizada.
+- [~] **OIDs padrão:** há uso inicial de SNMPv2-MIB, IF-MIB, Printer-MIB, UPS-MIB e ENTITY-SENSOR-MIB, além de OIDs específicos de alguns equipamentos.
+- [~] **Detecção por fabricante/modelo:** há heurísticas de classificação e alguns fallbacks de layouts de impressora.
+- [ ] **OIDs personalizados:** não há cadastro ou execução de OIDs definidos pelo usuário.
+- [ ] **Perfis por fabricante/modelo:** não há sistema de perfis extensível sem alterar o núcleo do coletor.
 
-## 8. Histórico e relatórios — aberto
+## 7. Alertas e notificações
 
-- [ ] Persistir históricos de disponibilidade, falhas, suprimentos, contadores, tráfego, alertas e alterações dos dispositivos.
-- [ ] Permitir filtros por dispositivo, fabricante, modelo, período, ocorrência e status.
-- [ ] Exportar relatórios em PDF e Excel.
+- [~] **Modelo de alertas:** a tabela `alerts` existe e o dashboard conta alertas abertos, mas não há rotas para criar, reconhecer, resolver ou consultar alertas.
+- [ ] **Alertas operacionais:** offline/online, toner, papel, atolamento, porta caída, temperatura, ausência SNMP e falha recorrente ainda não são gerados pelo motor de regras.
+- [ ] **Histórico de alertas:** faltam histórico de alterações, usuário responsável e transições completas de aberto/reconhecido/resolvido.
+- [x] **E-mail via Gmail SMTP:** configuração de Gmail, portas 465/587, senha de aplicativo criptografada com AES-256-GCM, múltiplos destinatários, teste e tolerância a falhas estão implementados.
+- [~] **Notificação de transição online/offline:** o polling envia notificações para o canal existente e para o e-mail opcional, mas isso não substitui o motor de alertas persistidos.
+- [ ] **Telegram e WhatsApp:** não implementados; dependem de integração autorizada.
 
-## 9. Administração e segurança — aberto
+## 8. Histórico e relatórios
 
-- [ ] Permitir edição, exclusão, grupos de dispositivos, setores, unidades, localizações, configurações por dispositivo/grupo, usuários e permissões.
-- [ ] Implementar HTTPS no ambiente publicado, hash seguro de senhas quando aplicável, auditoria, limitação de tentativas e restrição de IPs/redes monitoradas.
-- [ ] Usar Docker/Docker Compose, variáveis de ambiente, logs estruturados, backup do banco e documentação para Linux/Windows.
+- [~] **Snapshot atual:** métricas atuais por dispositivo são persistidas e substituídas a cada coleta.
+- [ ] **Histórico temporal:** disponibilidade, falhas, suprimentos, contadores, tráfego, alertas e alterações ainda não possuem tabelas/séries históricas completas.
+- [ ] **Filtros históricos:** ainda não há filtros funcionais por dispositivo, fabricante, modelo, período, ocorrência e status.
+- [ ] **Relatórios PDF e Excel:** as rotas existem como placeholder, mas não há geração/exportação funcional.
+- [ ] **Retenção e limpeza:** não há política de retenção, agregação ou limpeza de dados históricos.
 
-## 10. Qualidade e entrega — aberto
+## 9. Administração e segurança
 
-- [ ] Suportar dezenas ou centenas de dispositivos, evitar consultas desnecessárias, manter a interface responsiva durante coletas e recuperar monitoramento após reinicializações.
-- [ ] Cada etapa concluída deve registrar arquivos criados, alterações e testes executados.
-- [ ] A implantação deve manter o endpoint `/api/health`, build reproduzível e estrutura modular para expansão.
+- [~] **Grupos e setores:** há campos de grupo/setor e tela de grupos, mas faltam configurações completas por grupo e aplicação de políticas de monitoramento.
+- [~] **Usuários e permissões:** há tabela de usuários e papéis básicos, mas falta interface e controle completo de permissões.
+- [ ] **HTTPS obrigatório em produção:** não há configuração própria de HTTPS, proxy reverso ou requisito de ambiente seguro documentado como validação.
+- [~] **Segredos e credenciais:** senha SMTP é criptografada; communities SNMP ainda não são protegidas adequadamente.
+- [ ] **Auditoria:** não há registro de alterações, ações administrativas ou acessos.
+- [ ] **Limitação de tentativas e restrição de IPs:** não implementadas.
+- [x] **Docker/Compose:** Dockerfile e `docker-compose.yml` estão disponíveis, com MySQL persistente e migração na inicialização.
+- [~] **Backup e operação:** variáveis de ambiente e documentação local existem; backup automatizado, logs estruturados e procedimento de restauração ainda faltam.
+
+## 10. Qualidade e entrega
+
+- [~] **Escala para dezenas/centenas de dispositivos:** há polling concorrente e proteção contra duplicidade por dispositivo, mas falta teste de carga, fila controlada, limites de recursos e observabilidade.
+- [~] **Interface responsiva durante coleta:** as chamadas são assíncronas e há estados de carregamento, mas faltam testes de comportamento sob scans/coletas longas.
+- [~] **Recuperação após reinicialização:** o worker reinicia junto com o processo e usa dados persistidos do dispositivo; amostras temporárias de tráfego, filas e contexto da descoberta não são recuperados.
+- [x] **Build reproduzível:** `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test` e `pnpm build` foram executados com sucesso nesta auditoria.
+- [~] **Testes automatizados:** os testes existentes cobrem logout/autenticação de plataforma, mas ainda faltam testes para SNMP, polling, banco, alertas, descoberta, segurança e interface.
+- [x] **Estrutura modular inicial:** servidor, cliente, schema/migrações e integrações estão separados em módulos.
+- [~] **Documentação:** README cobre execução local, Docker, SMTP e healthchecks; faltam documentação operacional, segurança, SNMPv3, backup, troubleshooting e critérios de produção.
+
+## Prioridade sugerida para as próximas etapas
+
+1. Corrigir exposição e armazenamento da community SNMP; separar dados secretos das respostas da API.
+2. Implementar autenticação obrigatória em ambientes publicados e completar usuários/permissões.
+3. Implementar SNMPv3 com armazenamento seguro de credenciais.
+4. Criar histórico persistido de coletas, disponibilidade, tráfego, suprimentos e alertas.
+5. Implementar o motor de alertas e os fluxos de reconhecer/resolver.
+6. Completar o dashboard com dados reais, relatórios e filtros históricos.
+7. Adicionar testes de integração da coleta SNMP, polling, descoberta, alertas e segurança.

@@ -57,10 +57,6 @@ export default function Groups() {
   const [addedLocations, setAddedLocations] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingLocation, setEditingLocation] = useState("");
-  const configQuery = trpc.devices.config.useQuery(
-    { id: editingId ?? 0 },
-    { enabled: editingId !== null }
-  );
   const update = trpc.devices.update.useMutation({
     onSuccess: () => {
       toast.success("Localização atualizada");
@@ -125,11 +121,6 @@ export default function Groups() {
     setEditingLocation(device.location ?? "");
   };
   const saveLocation = (device: Device) => {
-    const community = configQuery.data?.snmpCommunity;
-    if (!community) {
-      toast.error("Não foi possível carregar a comunidade SNMP protegida");
-      return;
-    }
     update.mutate({
       id: device.id,
       name: device.name,
@@ -146,7 +137,6 @@ export default function Groups() {
         | "thermostat"
         | "other",
       snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
-      snmpCommunity: community,
       manufacturer: device.manufacturer ?? undefined,
       model: device.model ?? undefined,
       location: editingLocation.trim() || undefined,
@@ -363,9 +353,6 @@ export default function Groups() {
                             update.isPending &&
                             update.variables?.id === device.id
                           }
-                          configLoading={
-                            configQuery.isFetching && editingId === device.id
-                          }
                         />
                       ))}
                     </CardContent>
@@ -389,7 +376,6 @@ function DeviceLocationCard({
   onCancel,
   onSave,
   saving,
-  configLoading,
   locations,
 }: {
   device: Device;
@@ -400,7 +386,6 @@ function DeviceLocationCard({
   onCancel: () => void;
   onSave: () => void;
   saving: boolean;
-  configLoading: boolean;
   locations: string[];
 }) {
   return (
@@ -445,14 +430,10 @@ function DeviceLocationCard({
             <Button
               size="sm"
               onClick={onSave}
-              disabled={saving || configLoading}
+              disabled={saving}
               className="rounded-lg bg-primary text-white hover:bg-primary/90"
             >
-              {configLoading
-                ? "Carregando…"
-                : saving
-                  ? "Salvando…"
-                  : "Salvar local"}
+              {saving ? "Salvando…" : "Salvar local"}
             </Button>
             <Button
               size="sm"
