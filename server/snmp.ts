@@ -44,12 +44,12 @@ const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
   // Printer-MIB (RFC 3805): description, unit, max capacity and level are
-  // columns 4, 5, 6 and 7. Canon, Brother and HP agents commonly expose this
-  // standard layout; the legacy shifted layout below remains as fallback.
-  supplyName: "1.3.6.1.2.1.43.11.1.1.4",
-  supplyUnit: "1.3.6.1.2.1.43.11.1.1.5",
-  supplyMax: "1.3.6.1.2.1.43.11.1.1.6",
-  supplyLevel: "1.3.6.1.2.1.43.11.1.1.7",
+  // columns 6, 7, 8 and 9. Canon, Brother and HP agents commonly expose this
+  // standard layout; the old shifted layout below remains as fallback.
+  supplyName: "1.3.6.1.2.1.43.11.1.1.6",
+  supplyUnit: "1.3.6.1.2.1.43.11.1.1.7",
+  supplyMax: "1.3.6.1.2.1.43.11.1.1.8",
+  supplyLevel: "1.3.6.1.2.1.43.11.1.1.9",
   colorName: "1.3.6.1.2.1.43.12.1.1.6",
   trayMedia: "1.3.6.1.2.1.43.8.2.1.9",
   trayName: "1.3.6.1.2.1.43.8.2.1.3",
@@ -57,10 +57,10 @@ const PRINTER_OIDS = {
   trayLevel: "1.3.6.1.2.1.43.8.2.1.11",
   // A few older agents expose a vendor-shifted layout used by the previous
   // collector. Keep it as a fallback without mixing it with the standard OIDs.
-  legacySupplyName: "1.3.6.1.2.1.43.11.1.1.6",
-  legacySupplyUnit: "1.3.6.1.2.1.43.11.1.1.7",
-  legacySupplyMax: "1.3.6.1.2.1.43.11.1.1.8",
-  legacySupplyLevel: "1.3.6.1.2.1.43.11.1.1.9",
+  legacySupplyName: "1.3.6.1.2.1.43.11.1.1.3",
+  legacySupplyUnit: "1.3.6.1.2.1.43.11.1.1.4",
+  legacySupplyMax: "1.3.6.1.2.1.43.11.1.1.5",
+  legacySupplyLevel: "1.3.6.1.2.1.43.11.1.1.6",
   legacyTrayMedia: "1.3.6.1.2.1.43.8.2.1.12",
   legacyTrayName: "1.3.6.1.2.1.43.8.2.1.13",
 };
@@ -586,7 +586,12 @@ export async function collectPrinterMetrics(input: {
     );
 
   for (const [index, entry] of supplyRows) {
-    const name = textValue(entry.name) || `Suprimento ${index}`;
+    const rawName = textValue(entry.name).trim();
+    const colorName = textValue(colorMap.get(index)).trim();
+    const name =
+      rawName && !/^-?\d+$/.test(rawName)
+        ? rawName
+        : colorName || `Suprimento ${index}`;
     const level = numericValue(entry.level);
     const max = numericValue(entry.max);
     const rawUnit = numericValue(entry.unit);
