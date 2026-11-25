@@ -201,13 +201,20 @@ function isNetworkDevice(device: {
 }) {
   if (["network", "router", "access_point"].includes(device.deviceType))
     return true;
+  if (
+    ["printer", "ups", "server", "facial", "thermostat"].includes(
+      device.deviceType
+    )
+  )
+    return false;
   const text = [device.manufacturer, device.model, device.name]
     .filter(Boolean)
     .join(" ")
     .toLocaleLowerCase();
-  return /switch|bridge|ethernet|catalyst|cisco|dell networking|n[12]\d{3}|sg[- ]?\d+/.test(
-    text
-  );
+  const knownNetworkBrand =
+    /cisco|catalyst|dell(?: networking)?|intelbras/.test(text);
+  const knownNetworkModel = /switch|catalyst|n[12]\d{3}|sg[- ]?\d+/.test(text);
+  return knownNetworkBrand && knownNetworkModel;
 }
 
 export default function Devices({
