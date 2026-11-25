@@ -688,7 +688,7 @@ function DeviceIpLink({
 }) {
   return (
     <a
-      href={`http://${device.ipAddress}:${device.port}`}
+      href={`http://${device.ipAddress}`}
       target="_blank"
       rel="noreferrer"
       onClick={event => event.stopPropagation()}

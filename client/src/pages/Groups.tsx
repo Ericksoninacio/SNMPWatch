@@ -399,7 +399,7 @@ function DeviceLocationCard({
           <p className="mt-1 text-xs text-muted-foreground">
             {typeLabels[device.deviceType] || "Dispositivo"} ·{" "}
             <a
-              href={`http://${device.ipAddress}:${device.port}`}
+              href={`http://${device.ipAddress}`}
               target="_blank"
               rel="noreferrer"
               onClick={event => event.stopPropagation()}

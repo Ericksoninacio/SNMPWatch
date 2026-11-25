@@ -119,7 +119,7 @@ function DeviceIpLink({
 }) {
   return (
     <a
-      href={`http://${ipAddress}:${port}`}
+      href={`http://${ipAddress}`}
       target="_blank"
       rel="noreferrer"
       title="Abrir interface do equipamento para verificação"
