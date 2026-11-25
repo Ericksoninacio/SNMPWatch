@@ -13,8 +13,29 @@ const OFFLINE_RETRY_INTERVAL_SEC = 5;
 const NETWORK_TRAFFIC_INTERVAL_SEC = 10;
 const OFFLINE_CONFIRMATION_FAILURES = 3;
 
-function isNetworkDevice(deviceType: string) {
-  return ["network", "router", "access_point"].includes(deviceType);
+function isNetworkDevice(device: {
+  deviceType: string;
+  manufacturer: string | null;
+  model: string | null;
+  name: string;
+}) {
+  if (["network", "router", "access_point"].includes(device.deviceType))
+    return true;
+  if (
+    ["printer", "ups", "server", "facial", "thermostat"].includes(
+      device.deviceType
+    )
+  )
+    return false;
+  const text = [device.manufacturer, device.model, device.name]
+    .filter(Boolean)
+    .join(" ")
+    .toLocaleLowerCase();
+  return (
+    /\b(?:sg[- ]?\d+|n[12]\d{3}|c1300)\b/.test(text) ||
+    (/cisco|catalyst|dell(?: networking)?|intelbras/.test(text) &&
+      /switch|catalyst/.test(text))
+  );
 }
 
 function notifyStatusChange(
@@ -126,7 +147,7 @@ export async function runPollingCycle() {
         const intervalSec =
           device.status === "offline"
             ? OFFLINE_RETRY_INTERVAL_SEC
-            : isNetworkDevice(device.deviceType)
+            : isNetworkDevice(device)
               ? NETWORK_TRAFFIC_INTERVAL_SEC
               : device.monitoringIntervalSec;
         return (
