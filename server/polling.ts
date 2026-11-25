@@ -11,7 +11,7 @@ const running = new Set<number>();
 const consecutiveFailures = new Map<number, number>();
 const OFFLINE_RETRY_INTERVAL_SEC = 5;
 const NETWORK_TRAFFIC_INTERVAL_SEC = 10;
-const OFFLINE_CONFIRMATION_FAILURES = 2;
+const OFFLINE_CONFIRMATION_FAILURES = 3;
 
 function isNetworkDevice(deviceType: string) {
   return ["network", "router", "access_point"].includes(deviceType);
