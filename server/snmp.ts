@@ -114,6 +114,12 @@ export type SnmpResult = {
   printerCollectionError?: string | null;
 };
 
+type SnmpConnectionResult = Omit<SnmpResult, "printerMetrics"> & {
+  reachable: boolean;
+  partial: boolean;
+  error?: string;
+};
+
 function makeSession(
   target: string,
   community: string,
@@ -1259,16 +1265,38 @@ export async function testSnmpConnection(input: {
   community: string;
   timeoutMs?: number;
   retries?: number;
-}) {
-  const result = await readSession(
-    input.ipAddress,
-    input.community,
-    input.snmpVersion,
-    input.port,
-    input.timeoutMs,
-    input.retries
-  );
-  return { ...result, reachable: true };
+  tolerateMalformed?: boolean;
+}): Promise<SnmpConnectionResult> {
+  try {
+    const result = await readSession(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      input.timeoutMs,
+      input.retries
+    );
+    return { ...result, reachable: true, partial: false };
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Falha na consulta SNMP";
+    if (
+      input.tolerateMalformed &&
+      /Value read as integer .* is not an integer/i.test(message)
+    )
+      return {
+        sysName: null,
+        sysDescr: null,
+        sysLocation: null,
+        sysContact: null,
+        sysObjectID: null,
+        sysUpTime: null,
+        reachable: true,
+        partial: true,
+        error: message,
+      };
+    throw error;
+  }
 }
 
 export type DiscoveryResult = {

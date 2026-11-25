@@ -1918,7 +1918,11 @@ function DeviceDialog({
     setForm(current => ({ ...current, [key]: value }));
   const test = trpc.devices.test.useMutation({
     onSuccess: data =>
-      setResult(`Resposta recebida${data.sysName ? ` · ${data.sysName}` : ""}`),
+      setResult(
+        data.partial
+          ? "Resposta SNMP parcial recebida; o equipamento respondeu, mas um OID padrão retornou um valor inválido."
+          : `Resposta recebida${data.sysName ? ` · ${data.sysName}` : ""}`
+      ),
     onError: error => setResult(`Falha: ${error.message}`),
   });
   const create = trpc.devices.create.useMutation({

@@ -222,7 +222,11 @@ export const appRouter = router({
         })
       )
       .mutation(({ input }) =>
-        testSnmpConnection({ ...input, community: input.snmpCommunity })
+        testSnmpConnection({
+          ...input,
+          community: input.snmpCommunity,
+          tolerateMalformed: true,
+        })
       ),
   }),
 
