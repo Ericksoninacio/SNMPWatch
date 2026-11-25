@@ -952,18 +952,12 @@ function DeviceRow({
                       <MetricTile key={item.metricKey} metric={item} />
                     ))}
                   </MetricGroup>
-                  <MetricGroup title="Interfaces" columns="four">
-                    {interfaces.map(item => (
-                      <MetricTile key={item.metricKey} metric={item} />
-                    ))}
-                  </MetricGroup>
-                  <MetricGroup title="Erros e descartes" columns="four">
-                    {metrics
-                      .filter(item => item.category === "traffic")
-                      .map(item => (
-                        <MetricTile key={item.metricKey} metric={item} />
-                      ))}
-                  </MetricGroup>
+                  <NetworkInterfaceMetrics
+                    metrics={[
+                      ...interfaces,
+                      ...metrics.filter(item => item.category === "traffic"),
+                    ]}
+                  />
                 </>
               ) : (
                 <>
@@ -1725,6 +1719,78 @@ function UpsSummaryRow({
         </Button>
       </div>
     </div>
+  );
+}
+
+function NetworkInterfaceMetrics({
+  metrics,
+}: {
+  metrics: Array<{
+    metricKey: string;
+    label: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  }>;
+}) {
+  type PortMetric = (typeof metrics)[number];
+  const ports = new Map<
+    string,
+    { name: string; metrics: Map<string, PortMetric> }
+  >();
+  for (const metric of metrics) {
+    const match = /^port_(\d+)_(.+)$/.exec(metric.metricKey);
+    if (!match) continue;
+    const [, index, field] = match;
+    const name = metric.label.split(" · ")[0] || `Interface ${index}`;
+    const port = ports.get(index) ?? { name, metrics: new Map() };
+    port.metrics.set(field, metric);
+    ports.set(index, port);
+  }
+  const fieldLabels: Record<string, string> = {
+    status: "Estado",
+    speed: "Velocidade",
+    in_rate: "RX",
+    out_rate: "TX",
+    in_errors: "Erros de entrada",
+    out_discards: "Descartes de saída",
+  };
+  const fieldOrder = [
+    "status",
+    "speed",
+    "in_rate",
+    "out_rate",
+    "in_errors",
+    "out_discards",
+  ];
+  const groupedPorts = [...ports.entries()];
+  if (groupedPorts.length === 0) return null;
+  return (
+    <MetricGroup title="Interfaces" columns="four">
+      {groupedPorts.map(([index, port]) => (
+        <div
+          key={index}
+          className="rounded-lg border border-muted bg-card p-2.5"
+        >
+          <p className="mb-2 truncate font-mono text-xs font-semibold text-foreground">
+            {port.name}
+          </p>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {fieldOrder
+              .filter(field => port.metrics.has(field))
+              .map(field => {
+                const metric = port.metrics.get(field)!;
+                return (
+                  <MetricTile
+                    key={`${index}-${field}`}
+                    metric={{ ...metric, label: fieldLabels[field] ?? field }}
+                  />
+                );
+              })}
+          </div>
+        </div>
+      ))}
+    </MetricGroup>
   );
 }
 
