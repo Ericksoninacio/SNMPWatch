@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import {
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   MapPin,
   Pencil,
   Plus,
@@ -397,7 +398,17 @@ function DeviceLocationCard({
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {typeLabels[device.deviceType] || "Dispositivo"} ·{" "}
-            {device.ipAddress}:{device.port}
+            <a
+              href={`http://${device.ipAddress}:${device.port}`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={event => event.stopPropagation()}
+              title="Abrir interface do equipamento para verificação"
+              className="inline-flex items-center gap-1 font-mono text-primary hover:underline"
+            >
+              {device.ipAddress}:{device.port}
+              <ExternalLink className="h-3 w-3" />
+            </a>
           </p>
         </div>
         <StatusBadge status={device.status} />

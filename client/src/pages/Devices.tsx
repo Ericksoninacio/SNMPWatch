@@ -110,6 +110,27 @@ function formatRate(value: number | null) {
   return `${(value / 1_000).toFixed(1)} Kbps`;
 }
 
+function DeviceIpLink({
+  ipAddress,
+  port,
+}: {
+  ipAddress: string;
+  port: number;
+}) {
+  return (
+    <a
+      href={`http://${ipAddress}:${port}`}
+      target="_blank"
+      rel="noreferrer"
+      title="Abrir interface do equipamento para verificação"
+      className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
+    >
+      {ipAddress}:{port}
+      <ExternalLink className="h-3 w-3" />
+    </a>
+  );
+}
+
 type OfflineCopyDevice = {
   name: string;
   ipAddress: string;
@@ -786,6 +807,8 @@ function DeviceRow({
           onToggle={onToggle}
           onEdit={onEdit}
           onDelete={onDelete}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
         />
       ) : isPrinter ? (
         <PrinterSummaryRow
@@ -839,9 +862,7 @@ function DeviceRow({
             </div>
           </div>
           <div>
-            <p className="font-mono text-xs text-foreground">
-              {device.ipAddress}:{device.port}
-            </p>
+            <DeviceIpLink ipAddress={device.ipAddress} port={device.port} />
             <p className="mt-1 text-xs text-muted-foreground">
               SNMP {device.snmpVersion}
             </p>
@@ -871,6 +892,19 @@ function DeviceRow({
                 )}
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
+              aria-label={`Forçar coleta de ${device.name}`}
+              title="Forçar coleta SNMP"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -1064,9 +1098,7 @@ function ThermostatSummaryRow({
         </div>
       </div>
       <div>
-        <p className="font-mono text-xs text-primary">
-          {device.ipAddress}:{device.port}
-        </p>
+        <DeviceIpLink ipAddress={device.ipAddress} port={device.port} />
         <p className="mt-1 text-xs text-muted-foreground">
           SNMP {device.snmpVersion}
         </p>
@@ -1201,15 +1233,7 @@ function NetworkSummaryRow({
         </div>
       </div>
       <div>
-        <a
-          href={`http://${device.ipAddress}`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
-        >
-          {device.ipAddress}:{device.port}
-          <ExternalLink className="h-3 w-3" />
-        </a>
+        <DeviceIpLink ipAddress={device.ipAddress} port={device.port} />
         <p className="mt-1 text-xs text-muted-foreground">
           SNMP {device.snmpVersion}
         </p>
@@ -1432,15 +1456,7 @@ function PrinterSummaryRow({
         </div>
       </div>
       <div>
-        <a
-          href={`http://${device.ipAddress}`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
-        >
-          {device.ipAddress}:{device.port}
-          <ExternalLink className="h-3 w-3" />
-        </a>
+        <DeviceIpLink ipAddress={device.ipAddress} port={device.port} />
         <p className="mt-1 text-xs text-muted-foreground">
           SNMP {device.snmpVersion}
         </p>
@@ -1567,6 +1583,8 @@ function UpsSummaryRow({
   onToggle,
   onEdit,
   onDelete,
+  onRefresh,
+  refreshing,
 }: {
   device: {
     name: string;
@@ -1590,6 +1608,8 @@ function UpsSummaryRow({
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onRefresh: () => void;
+  refreshing: boolean;
 }) {
   const byKey = new Map(metrics.map(metric => [metric.metricKey, metric]));
   const source = byKey.get("ups_output_source")?.valueText;
@@ -1638,15 +1658,7 @@ function UpsSummaryRow({
         </div>
       </div>
       <div>
-        <a
-          href={`http://${device.ipAddress}`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
-        >
-          {device.ipAddress}:{device.port}
-          <ExternalLink className="h-3 w-3" />
-        </a>
+        <DeviceIpLink ipAddress={device.ipAddress} port={device.port} />
         <p className="mt-1 text-xs text-muted-foreground">
           SNMP {device.snmpVersion}
         </p>
@@ -1698,6 +1710,19 @@ function UpsSummaryRow({
         >
           <BatteryCharging className="mr-2 h-3.5 w-3.5" />
           {expanded ? "Ocultar" : "Métricas"}
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
+          aria-label={`Forçar coleta de ${device.name}`}
+          title="Forçar coleta SNMP"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+          />
         </Button>
         <Button
           variant="outline"

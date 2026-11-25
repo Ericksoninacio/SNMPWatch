@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   CircleDashed,
   Clock3,
+  ExternalLink,
   type LucideIcon,
   MonitorCheck,
   Plus,
@@ -193,7 +194,7 @@ export default function Home() {
                         {item.device.location ||
                           item.device.department ||
                           "Local não informado"}{" "}
-                        · {item.device.ipAddress}
+                        · <DeviceIpLink device={item.device} />
                       </p>
                     </div>
                     <span className="shrink-0 rounded-full bg-[#5a3820] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#f4c56f]">
@@ -353,9 +354,11 @@ export default function Home() {
                           {device.name}
                         </span>
                         <span className="mt-1 block truncate text-xs text-muted-foreground">
-                          {device.location ||
-                            device.department ||
-                            device.ipAddress}
+                          {device.location || device.department ? (
+                            `${device.location || device.department}`
+                          ) : (
+                            <DeviceIpLink device={device} />
+                          )}
                         </span>
                       </span>
                       <StatusBadge status={device.status} />
@@ -452,7 +455,7 @@ export default function Home() {
                               "Dispositivo"}
                           </p>
                           <p className="mt-1 font-mono text-[11px] text-[#a0aaa5] dark:text-[#9eafab]">
-                            {device.ipAddress}:{device.port} ·{" "}
+                            <DeviceIpLink device={device} /> ·{" "}
                             {formatLastContact(device.lastCheckedAt)}
                           </p>
                         </div>
@@ -676,6 +679,26 @@ function devicePath(deviceType: string) {
   if (deviceType === "facial") return "/facial";
   if (deviceType === "thermostat") return "/termostatos";
   return "/dispositivos";
+}
+
+function DeviceIpLink({
+  device,
+}: {
+  device: { ipAddress: string; port: number };
+}) {
+  return (
+    <a
+      href={`http://${device.ipAddress}:${device.port}`}
+      target="_blank"
+      rel="noreferrer"
+      onClick={event => event.stopPropagation()}
+      title="Abrir interface do equipamento para verificação"
+      className="inline-flex items-center gap-1 text-primary hover:underline"
+    >
+      {device.ipAddress}:{device.port}
+      <ExternalLink className="h-3 w-3" />
+    </a>
+  );
 }
 
 function formatLastContact(value: Date | string | null) {

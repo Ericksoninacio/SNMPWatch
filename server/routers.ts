@@ -23,6 +23,7 @@ import {
   listNetworkRanges,
   recordDeviceCheck,
   replaceDeviceMetrics,
+  upsertPrinterCollectionState,
   removeEmailNotificationRecipient,
   updateDevice,
   updateNetworkRangeDiscovery,
@@ -111,15 +112,45 @@ export const appRouter = router({
               ),
             model: device.model ?? result.sysDescr?.slice(0, 160) ?? null,
           });
-        if (device.deviceType === "printer")
-          await replaceDeviceMetrics(
-            device.id,
-            "printerMetrics" in result ? (result.printerMetrics ?? []) : []
-          );
-        else if (device.deviceType === "ups")
-          await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
-        else if ("networkMetrics" in result)
+        if (device.deviceType === "printer") {
+          const collectionStatus =
+            "printerCollectionStatus" in result
+              ? (result.printerCollectionStatus ?? "not_reported")
+              : "not_reported";
+          const printerMetrics =
+            "printerMetrics" in result ? (result.printerMetrics ?? []) : [];
+          if (collectionStatus === "ok")
+            await replaceDeviceMetrics(device.id, printerMetrics);
+          await upsertPrinterCollectionState({
+            deviceId: device.id,
+            status: collectionStatus,
+            lastAttemptAt: new Date(),
+            lastSuccessAt: collectionStatus === "ok" ? new Date() : undefined,
+            errorCode:
+              collectionStatus === "communication_error"
+                ? "communication_error"
+                : null,
+            errorMessage:
+              "printerCollectionError" in result
+                ? (result.printerCollectionError ?? null)
+                : null,
+            durationMs: null,
+          });
+        } else if (device.deviceType === "ups") {
+          if ((result.upsMetrics ?? []).length > 0)
+            await replaceDeviceMetrics(device.id, result.upsMetrics ?? []);
+        } else if (device.deviceType === "thermostat") {
+          if ((result.environmentMetrics ?? []).length > 0)
+            await replaceDeviceMetrics(
+              device.id,
+              result.environmentMetrics ?? []
+            );
+        } else if (
+          "networkMetrics" in result &&
+          (result.networkMetrics ?? []).length > 0
+        ) {
           await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
+        }
         await recordDeviceCheck(device.id, { online: true });
         return { success: true, checkedAt: new Date() };
       }),
