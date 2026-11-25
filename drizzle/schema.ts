@@ -6,6 +6,7 @@ import {
   text,
   timestamp,
   varchar,
+  double,
 } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
@@ -68,7 +69,7 @@ export const deviceMetrics = mysqlTable(
     category: varchar("category", { length: 40 }).notNull(),
     metricKey: varchar("metricKey", { length: 120 }).notNull(),
     label: varchar("label", { length: 160 }).notNull(),
-    valueNumeric: int("valueNumeric"),
+    valueNumeric: double("valueNumeric"),
     valueText: varchar("valueText", { length: 255 }),
     unit: varchar("unit", { length: 32 }),
     observedAt: timestamp("observedAt").defaultNow().notNull(),

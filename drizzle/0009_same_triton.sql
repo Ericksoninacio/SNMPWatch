@@ -1,0 +1,1 @@
+ALTER TABLE `deviceMetrics` MODIFY COLUMN `valueNumeric` double;

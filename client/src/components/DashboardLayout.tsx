@@ -524,7 +524,7 @@ function EnvironmentTopbar({
   }) => {
     if (!metric) return "Sem leitura";
     if (metric.valueNumeric !== null)
-      return `${metric.valueNumeric.toFixed(2)}${metric.valueText?.includes("%") ? " %" : " °C"}`;
+      return `${metric.valueNumeric.toFixed(1)}${metric.valueText?.includes("%") ? " %" : " °C"}`;
     return metric.valueText || "Sem leitura";
   };
   return (

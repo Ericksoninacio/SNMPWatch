@@ -983,7 +983,7 @@ export async function collectEnvironmentMetrics(input: {
     dcmMetrics.push(
       metric("environment", "dcm_se10_temperature", "Temperatura", {
         valueNumeric: dcmTemperature,
-        valueText: `${dcmTemperature.toFixed(2)} °C`,
+        valueText: `${dcmTemperature.toFixed(1)} °C`,
         unit: " °C",
       })
     );
@@ -991,7 +991,7 @@ export async function collectEnvironmentMetrics(input: {
     dcmMetrics.push(
       metric("environment", "dcm_se10_humidity", "Umidade", {
         valueNumeric: dcmHumidity,
-        valueText: `${dcmHumidity.toFixed(2)} %`,
+        valueText: `${dcmHumidity.toFixed(1)} %`,
         unit: " %",
       })
     );
