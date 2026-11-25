@@ -45,6 +45,8 @@ const DCM_SE10_OIDS = {
 const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
+  markerLifeCount: "1.3.6.1.2.1.43.10.2.1.4",
+  markerCounterUnit: "1.3.6.1.2.1.43.10.2.1.3",
   // Printer-MIB (RFC 3805): description, unit, max capacity and level are
   // columns 6, 7, 8 and 9. Canon, Brother and HP agents commonly expose this
   // standard layout; the old shifted layout below remains as fallback.
@@ -420,9 +422,13 @@ export async function collectPrinterMetrics(input: {
   port: number;
   snmpVersion: "v1" | "v2c";
   community: string;
+  sysDescr?: string | null;
+  sysName?: string | null;
 }) {
   const [
     general,
+    markerLifeCounts,
+    markerCounterUnits,
     supplyColorantIndices,
     supplyTypes,
     supplyNames,
@@ -448,6 +454,20 @@ export async function collectPrinterMetrics(input: {
       input.port,
       [PRINTER_OIDS.model, PRINTER_OIDS.serial],
       "identificação"
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.markerLifeCount
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.markerCounterUnit
     ),
     readSubtreeSafely(
       input.ipAddress,
@@ -668,6 +688,18 @@ export async function collectPrinterMetrics(input: {
 
   const model = textValue(generalMap.get(PRINTER_OIDS.model));
   const serial = textValue(generalMap.get(PRINTER_OIDS.serial));
+  if (input.sysDescr)
+    metrics.push(
+      metric("identification", "printer_sys_descr", "Descrição SNMP", {
+        valueText: input.sysDescr,
+      })
+    );
+  if (input.sysName)
+    metrics.push(
+      metric("identification", "printer_sys_name", "Nome SNMP", {
+        valueText: input.sysName,
+      })
+    );
   if (model)
     metrics.push(
       metric("identification", "printer_model", "Modelo", { valueText: model })
@@ -676,6 +708,16 @@ export async function collectPrinterMetrics(input: {
     metrics.push(
       metric("identification", "printer_serial", "Número de série", {
         valueText: serial,
+      })
+    );
+
+  const markerCount = numericValue(markerLifeCounts[0]?.value);
+  const markerUnit = numericValue(markerCounterUnits[0]?.value);
+  if (markerCount !== null)
+    metrics.push(
+      metric("usage", "printer_page_count", "Contagem total de páginas", {
+        valueNumeric: markerCount,
+        unit: markerUnit === 7 ? "impressões" : "unidades",
       })
     );
 
@@ -1505,6 +1547,8 @@ export async function pollDevice(
       port: device.port,
       snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
       community: device.snmpCommunity,
+      sysDescr: result.sysDescr,
+      sysName: result.sysName,
     });
     const hasPrinterData = printerMetrics.some(
       item => item.category !== "status"
