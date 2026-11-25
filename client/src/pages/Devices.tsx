@@ -1039,7 +1039,7 @@ function ThermostatSummaryRow({
   const formatValue = (metric: typeof temperature) => {
     if (!metric) return "Aguardando leitura";
     if (metric.valueNumeric !== null)
-      return `${metric.valueNumeric.toFixed(1)}${metric.unit ?? ""}`;
+      return `${Number(metric.valueNumeric.toFixed(2))}${metric.unit ?? ""}`;
     return metric.valueText || "Aguardando leitura";
   };
   const location =

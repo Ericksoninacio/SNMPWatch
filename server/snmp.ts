@@ -162,7 +162,7 @@ function readSession(
       reject(error);
     };
     attachSessionError(session, fail);
-    session.get(Object.values(SYS_OIDS), (error, varbinds) => {
+    session.get([SYS_OIDS.sysDescr], async (error, varbinds) => {
       if (settled) return;
       settled = true;
       session.close();
@@ -174,13 +174,42 @@ function readSession(
         const result = values.get(oid);
         return result === undefined || result === null ? null : String(result);
       };
+      const optionalOids: Array<[string, string]> = [
+        [SYS_OIDS.sysObjectID, "sysObjectID"],
+        [SYS_OIDS.sysUpTime, "sysUpTime"],
+        [SYS_OIDS.sysName, "sysName"],
+        [SYS_OIDS.sysLocation, "sysLocation"],
+        [SYS_OIDS.sysContact, "sysContact"],
+      ];
+      const optionalRows: Array<[string, RawVarbind[]]> = await Promise.all(
+        optionalOids.map(
+          async ([oid, label]) =>
+            [
+              label,
+              await readOidsSafely(
+                target,
+                community,
+                version,
+                port,
+                [oid],
+                label
+              ),
+            ] as [string, RawVarbind[]]
+        )
+      );
+      const optionalValues = new Map(
+        optionalRows.map(([label, rows]) => [
+          label,
+          rows.length > 0 ? String(rows[0].value) : null,
+        ])
+      );
       resolve({
         sysDescr: value(SYS_OIDS.sysDescr),
-        sysObjectID: value(SYS_OIDS.sysObjectID),
-        sysUpTime: value(SYS_OIDS.sysUpTime),
-        sysName: value(SYS_OIDS.sysName),
-        sysLocation: value(SYS_OIDS.sysLocation),
-        sysContact: value(SYS_OIDS.sysContact),
+        sysObjectID: optionalValues.get("sysObjectID") ?? null,
+        sysUpTime: optionalValues.get("sysUpTime") ?? null,
+        sysName: optionalValues.get("sysName") ?? null,
+        sysLocation: optionalValues.get("sysLocation") ?? null,
+        sysContact: optionalValues.get("sysContact") ?? null,
       });
     });
   });
@@ -335,6 +364,10 @@ function textValue(value: unknown) {
 function numericValue(value: unknown) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatSensorValue(value: number) {
+  return Number(value.toFixed(2)).toString();
 }
 
 function printerSupplyUnit(value: number | null) {
@@ -983,7 +1016,7 @@ export async function collectEnvironmentMetrics(input: {
     dcmMetrics.push(
       metric("environment", "dcm_se10_temperature", "Temperatura", {
         valueNumeric: dcmTemperature,
-        valueText: `${dcmTemperature.toFixed(1)} °C`,
+        valueText: `${formatSensorValue(dcmTemperature)} °C`,
         unit: " °C",
       })
     );
@@ -991,7 +1024,7 @@ export async function collectEnvironmentMetrics(input: {
     dcmMetrics.push(
       metric("environment", "dcm_se10_humidity", "Umidade", {
         valueNumeric: dcmHumidity,
-        valueText: `${dcmHumidity.toFixed(1)} %`,
+        valueText: `${formatSensorValue(dcmHumidity)} %`,
         unit: " %",
       })
     );
@@ -1049,7 +1082,7 @@ export async function collectEnvironmentMetrics(input: {
           `Sensor ${index} · temperatura`,
           {
             valueNumeric: value,
-            valueText: `${value.toFixed(1)} °C`,
+            valueText: `${formatSensorValue(value)} °C`,
             unit: " °C",
           }
         )
@@ -1062,7 +1095,7 @@ export async function collectEnvironmentMetrics(input: {
           `Sensor ${index} · umidade`,
           {
             valueNumeric: value,
-            valueText: `${value.toFixed(1)} %`,
+            valueText: `${formatSensorValue(value)} %`,
             unit: " %",
           }
         )
