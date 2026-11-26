@@ -167,7 +167,6 @@ function DashboardLayoutContent({
   setSidebarWidth,
 }: DashboardLayoutContentProps) {
   const { user, logout } = useAuth();
-  const { resolvedTheme, toggleTheme } = useTheme();
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
@@ -415,22 +414,6 @@ function DashboardLayoutContent({
             </SidebarMenu>
           </SidebarContent>
           <SidebarFooter className="border-t border-sidebar-border p-3">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="mb-2 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm text-sidebar-foreground transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center"
-              aria-label={`Ativar tema ${resolvedTheme === "dark" ? "claro" : "escuro"}`}
-              title={`Tema ${resolvedTheme === "dark" ? "Noite" : "Dia"} ativo — alternar`}
-            >
-              {resolvedTheme === "dark" ? (
-                <Moon className="h-4 w-4 shrink-0" />
-              ) : (
-                <Sun className="h-4 w-4 shrink-0" />
-              )}
-              <span className="group-data-[collapsible=icon]:hidden">
-                {resolvedTheme === "dark" ? "Noite" : "Dia"}
-              </span>
-            </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-sidebar-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center">
@@ -509,6 +492,7 @@ function EnvironmentTopbar({
   audioBlocked: boolean;
   onToggleAlerts: () => void;
 }) {
+  const { resolvedTheme, toggleTheme } = useTheme();
   const temperatureAlert =
     temperature?.valueNumeric !== null &&
     temperature?.valueNumeric !== undefined &&
@@ -552,6 +536,28 @@ function EnvironmentTopbar({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-pressed={resolvedTheme === "dark"}
+            aria-label={
+              resolvedTheme === "dark"
+                ? "Ativar tema claro"
+                : "Ativar tema escuro"
+            }
+            title={
+              resolvedTheme === "dark"
+                ? "Ativar tema claro"
+                : "Ativar tema escuro"
+            }
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {resolvedTheme === "dark" ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
           <button
             type="button"
             onClick={onToggleAlerts}

@@ -76,12 +76,16 @@ export function ThemeProvider({
   }, [theme]);
 
   const setTheme = useCallback((nextTheme: Theme) => {
+    document.documentElement.classList.add("theme-transition");
     setThemeState(nextTheme);
     try {
       localStorage.setItem(STORAGE_KEY, nextTheme);
     } catch {
       // Preferência permanece em memória quando o armazenamento está indisponível.
     }
+    window.setTimeout(() => {
+      document.documentElement.classList.remove("theme-transition");
+    }, 220);
   }, []);
 
   const toggleTheme = useCallback(() => {
