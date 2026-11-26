@@ -29,6 +29,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useLocation } from "wouter";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 const deviceTypeLabel: Record<string, string> = {
   printer: "Impressora",
@@ -140,25 +141,23 @@ export default function Home() {
       return priority(left.status) - priority(right.status);
     })
     .slice(0, 5);
-  const categorySummary = [
-    ["ups", "Nobreaks"],
-    ["network", "Rede"],
-    ["printer", "Impressoras"],
-    ["server", "Servidores"],
-    ["facial", "Facial"],
-    ["thermostat", "Termostatos"],
-  ].map(([type, label]) => {
-    const group = devices.filter(device =>
-      type === "network"
-        ? ["network", "router", "access_point"].includes(device.deviceType)
-        : device.deviceType === type
-    );
-    return {
-      label,
-      total: group.length,
-      attention: group.filter(device => device.status !== "online").length,
-    };
-  });
+  const statusSummary = [
+    {
+      label: "Normal",
+      value: devices.filter(device => device.status === "online").length,
+      color: "#1fa98f",
+    },
+    {
+      label: "Aviso",
+      value: devices.filter(device => device.status === "unknown").length,
+      color: "#e6b52f",
+    },
+    {
+      label: "Offline",
+      value: devices.filter(device => device.status === "offline").length,
+      color: "#d9474f",
+    },
+  ];
   const latestCheck = devices.reduce<Date | string | null>((latest, device) => {
     if (!device.lastCheckedAt) return latest;
     if (!latest) return device.lastCheckedAt;
@@ -417,35 +416,85 @@ export default function Home() {
             </CardContent>
           </Card>
           <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-            <CardHeader className="px-6 pb-3 pt-5">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                Visão por categoria
-              </p>
-              <CardTitle className="mt-2 text-lg text-foreground">
-                Saúde do inventário
-              </CardTitle>
+            <CardHeader className="flex-row items-start justify-between px-5 pb-2 pt-4">
+              <div>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                  Visão por categoria
+                </p>
+                <CardTitle className="mt-2 text-lg text-foreground">
+                  Saúde do inventário
+                </CardTitle>
+              </div>
+              <Button
+                variant="ghost"
+                onClick={() => setLocation("/dispositivos")}
+                className="-mr-2 text-xs text-primary hover:bg-accent"
+              >
+                Ver tudo <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+              </Button>
             </CardHeader>
-            <CardContent className="space-y-2 px-6 pb-5">
-              {categorySummary.map(item => (
-                <div
-                  key={item.label}
-                  className="flex items-center justify-between gap-3 text-sm"
-                >
-                  <span className="text-muted-foreground">{item.label}</span>
-                  <span className="font-mono text-foreground">
-                    {item.total}{" "}
-                    <span
-                      className={
-                        item.attention
-                          ? "text-[#b94b42] dark:text-[#f28b82]"
-                          : "text-[#2d7a45] dark:text-[#a9d7b4]"
-                      }
+            <CardContent className="grid grid-cols-[150px_1fr] items-center gap-4 px-5 pb-4">
+              <div className="relative h-[150px] w-[150px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={statusSummary}
+                      dataKey="value"
+                      nameKey="label"
+                      innerRadius={48}
+                      outerRadius={68}
+                      paddingAngle={2}
+                      stroke="hsl(var(--card))"
+                      strokeWidth={3}
                     >
-                      · {item.attention ? `${item.attention} atenção` : "ok"}
-                    </span>
+                      {statusSummary.map(item => (
+                        <Cell key={item.label} fill={item.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid #d8e2df",
+                        background: "hsl(var(--card))",
+                        fontSize: 12,
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-xl font-semibold text-foreground">
+                    {summary?.availability === null ||
+                    summary?.availability === undefined
+                      ? "—"
+                      : `${summary.availability}%`}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    saúde
                   </span>
                 </div>
-              ))}
+              </div>
+              <div className="space-y-2">
+                {statusSummary.map(item => (
+                  <div
+                    key={item.label}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    <span className="flex items-center gap-2 text-muted-foreground">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.label}
+                    </span>
+                    <span className="font-mono text-foreground">
+                      {item.value}
+                    </span>
+                  </div>
+                ))}
+                <div className="border-t border-border pt-2 text-xs text-muted-foreground">
+                  {devices.length} dispositivos monitorados
+                </div>
+              </div>
             </CardContent>
           </Card>
         </section>
@@ -701,7 +750,7 @@ function WeatherCard({
 
   return (
     <Card className="mt-5 overflow-hidden rounded-2xl border-[#bcd2cf] bg-card shadow-[0_12px_40px_rgba(28,46,49,0.05)] dark:border-[#385052]">
-      <CardHeader className="flex-row items-start justify-between gap-4 border-b border-border px-6 py-5">
+      <CardHeader className="flex-row items-start justify-between gap-4 border-b border-border px-5 py-4">
         <div>
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
             Clima local
@@ -722,9 +771,9 @@ function WeatherCard({
           Dados reais
         </span>
       </CardHeader>
-      <CardContent className="p-6">
-        <div className="grid gap-5 xl:grid-cols-[1.1fr_1fr]">
-          <div className="rounded-2xl border border-border bg-muted/30 p-5">
+      <CardContent className="p-5">
+        <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
+          <div className="rounded-2xl border border-border bg-muted/30 p-4">
             <div className="flex items-center gap-4">
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-primary">
                 <CurrentIcon className="h-9 w-9" />
@@ -738,7 +787,7 @@ function WeatherCard({
                 </p>
               </div>
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <WeatherStat
                 label="Máxima"
                 value={`${formatWeatherNumber(today.maxTemperature)}°`}
@@ -793,7 +842,7 @@ function WeatherCard({
             />
           </div>
         </div>
-        <div className="mt-6 border-t border-border pt-5">
+        <div className="mt-5 border-t border-border pt-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
               Próximos 7 dias
@@ -808,7 +857,7 @@ function WeatherCard({
               return (
                 <div
                   key={day.date}
-                  className="rounded-xl border border-border bg-card px-3 py-3 text-center"
+                  className="rounded-xl border border-border bg-card px-2.5 py-2.5 text-center"
                 >
                   <p className="text-[11px] font-semibold capitalize text-foreground">
                     {index === 0 ? "Hoje" : formatWeatherDay(day.date)}
@@ -929,11 +978,11 @@ function MetricCard({
   };
   return (
     <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-      <CardContent className="p-5">
+      <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium text-muted-foreground">{label}</p>
-            <p className="mt-3 text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+            <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground tabular-nums">
               {value}
             </p>
           </div>
@@ -943,7 +992,7 @@ function MetricCard({
             <Icon className="h-4 w-4" />
           </div>
         </div>
-        <p className="mt-4 truncate text-xs text-[#9aa39f] dark:text-[#9eafab]">
+        <p className="mt-3 truncate text-xs text-[#9aa39f] dark:text-[#9eafab]">
           {detail}
         </p>
       </CardContent>
