@@ -172,7 +172,7 @@ export default function Home() {
   return (
     <DashboardLayout>
       <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
+        <header className="mb-6 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
               <span className="h-1.5 w-1.5 rounded-full bg-primary" />
@@ -181,19 +181,7 @@ export default function Home() {
             <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
               Estado operacional
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Uma leitura objetiva da infraestrutura monitorada. Os indicadores
-              abaixo refletem apenas registros persistidos e coletas
-              confirmadas.
-            </p>
           </div>
-          <Button
-            onClick={() => setLocation("/dispositivos")}
-            className="h-11 rounded-xl bg-primary px-5 text-white shadow-sm hover:bg-primary/90"
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Adicionar dispositivo
-          </Button>
         </header>
 
         {batteryUps.length > 0 && (
@@ -750,15 +738,15 @@ function WeatherCard({
 
   return (
     <Card className="mt-5 overflow-hidden rounded-2xl border-[#bcd2cf] bg-card shadow-[0_12px_40px_rgba(28,46,49,0.05)] dark:border-[#385052]">
-      <CardHeader className="flex-row items-start justify-between gap-4 border-b border-border px-5 py-4">
-        <div>
+      <CardHeader className="flex-row items-center gap-3 border-b border-border px-5 py-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
             Clima local
           </p>
-          <CardTitle className="mt-2 text-xl text-foreground">
+          <CardTitle className="text-lg text-foreground">
             Condições em tempo real
           </CardTitle>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             -16.701356, -54.683864 · Open-Meteo · atualizado às{" "}
             {new Date(data.fetchedAt).toLocaleTimeString("pt-BR", {
               hour: "2-digit",
@@ -766,10 +754,6 @@ function WeatherCard({
             })}
           </p>
         </div>
-        <span className="hidden items-center gap-1.5 rounded-full border border-[#b8ddc1] bg-[#edf8ef] px-2.5 py-1 text-[11px] text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4] sm:inline-flex">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#43a85f]" />
-          Dados reais
-        </span>
       </CardHeader>
       <CardContent className="p-5">
         <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
