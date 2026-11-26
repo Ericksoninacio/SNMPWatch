@@ -2133,7 +2133,9 @@ function DeviceDialog({
                   value={form.snmpCommunity}
                   onChange={e => update("snmpCommunity", e.target.value)}
                   placeholder={
-                    state.id ? "Deixe em branco para manter" : "public ou zabbix"
+                    state.id
+                      ? "Deixe em branco para manter"
+                      : "public ou zabbix"
                   }
                   required={!state.id}
                   disabled={Boolean(state.id) && configQuery.isLoading}
