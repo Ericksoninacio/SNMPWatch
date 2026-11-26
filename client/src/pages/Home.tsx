@@ -737,7 +737,7 @@ function WeatherCard({
   const CurrentIcon = weatherIcon(data.current.weatherCode);
 
   return (
-    <Card className="mt-5 overflow-hidden rounded-2xl border-[#bcd2cf] bg-card shadow-[0_12px_40px_rgba(28,46,49,0.05)] dark:border-[#385052]">
+    <Card className="mt-5 gap-0 overflow-hidden rounded-2xl border-[#bcd2cf] bg-card shadow-[0_12px_40px_rgba(28,46,49,0.05)] dark:border-[#385052]">
       <CardHeader className="flex-row items-center gap-3 border-b border-border px-5 py-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
@@ -755,7 +755,7 @@ function WeatherCard({
           </p>
         </div>
       </CardHeader>
-      <CardContent className="p-5">
+      <CardContent className="p-5 pt-3">
         <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
           <div className="rounded-2xl border border-border bg-muted/30 p-4">
             <div className="flex items-center gap-4">
