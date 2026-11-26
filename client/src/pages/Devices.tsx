@@ -50,6 +50,7 @@ const typeOptions = [
   ["other", "Outro dispositivo"],
 ] as const;
 const typeLabels = Object.fromEntries(typeOptions);
+const snmpCommunityPresets = ["public", "zabbix"] as const;
 type FormState = {
   name: string;
   ipAddress: string;
@@ -1986,6 +1987,18 @@ function DeviceDialog({
 }) {
   const [form, setForm] = useState(state.form);
   const [result, setResult] = useState<string | null>(null);
+  const configQuery = trpc.devices.config.useQuery(
+    { id: state.id ?? 0 },
+    { enabled: Boolean(state.id) }
+  );
+  useEffect(() => {
+    if (configQuery.data && state.id) {
+      setForm(current => ({
+        ...current,
+        snmpCommunity: configQuery.data.snmpCommunity || "public",
+      }));
+    }
+  }, [configQuery.data, state.id]);
   const update = (key: keyof FormState, value: string) =>
     setForm(current => ({ ...current, [key]: value }));
   const test = trpc.devices.test.useMutation({
@@ -2113,15 +2126,31 @@ function DeviceDialog({
               </select>
             </Field>
             <Field label="Comunidade SNMP" required={!state.id}>
-              <Input
-                type="text"
-                value={form.snmpCommunity}
-                onChange={e => update("snmpCommunity", e.target.value)}
-                placeholder={
-                  state.id ? "Deixe em branco para manter" : "public"
-                }
-                required={!state.id}
-              />
+              <div className="space-y-2">
+                <Input
+                  type="text"
+                  list="snmp-community-presets"
+                  value={form.snmpCommunity}
+                  onChange={e => update("snmpCommunity", e.target.value)}
+                  placeholder={
+                    state.id ? "Deixe em branco para manter" : "public ou zabbix"
+                  }
+                  required={!state.id}
+                  disabled={Boolean(state.id) && configQuery.isLoading}
+                />
+                <datalist id="snmp-community-presets">
+                  {snmpCommunityPresets.map(community => (
+                    <option key={community} value={community} />
+                  ))}
+                </datalist>
+                <p className="text-[11px] leading-4 text-muted-foreground">
+                  Sugestões: public e zabbix. Você também pode digitar outra
+                  comunidade.
+                  {state.id && configQuery.isLoading
+                    ? " Carregando o valor salvo…"
+                    : ""}
+                </p>
+              </div>
             </Field>
             <Field label="Intervalo (segundos)">
               <Input

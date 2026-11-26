@@ -177,6 +177,7 @@ export const appRouter = router({
         return {
           id: device.id,
           snmpVersion: device.snmpVersion,
+          snmpCommunity: device.snmpCommunity,
           communityConfigured: Boolean(device.snmpCommunity),
           collectionState:
             device.deviceType === "printer"
