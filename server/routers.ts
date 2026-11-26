@@ -38,6 +38,7 @@ import {
   testSnmpConnection,
 } from "./snmp";
 import { openIdFaceDoor } from "./idface";
+import { getLocalWeatherForecast } from "./weather";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -81,6 +82,10 @@ export const appRouter = router({
 
   overview: router({
     summary: localProcedure.query(() => getOverview()),
+  }),
+
+  weather: router({
+    forecast: localProcedure.query(() => getLocalWeatherForecast()),
   }),
 
   facial: router({

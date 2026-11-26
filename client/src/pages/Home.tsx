@@ -12,13 +12,20 @@ import {
   CheckCircle2,
   CircleDashed,
   Clock3,
+  Cloud,
+  CloudLightning,
+  CloudRain,
+  CloudSun,
   ExternalLink,
   type LucideIcon,
+  Droplets,
   MonitorCheck,
   Plus,
   RadioTower,
   ServerCog,
+  Sun,
   WifiOff,
+  Wind,
   Zap,
 } from "lucide-react";
 import { useLocation } from "wouter";
@@ -35,6 +42,34 @@ const deviceTypeLabel: Record<string, string> = {
   other: "Outro dispositivo",
 };
 
+type WeatherForecast = {
+  timezone: string;
+  fetchedAt: string;
+  current: {
+    time: string;
+    temperature: number;
+    weatherCode: number;
+    precipitationMm: number;
+    precipitationProbability: number | null;
+    windKmh: number;
+    gustKmh: number;
+  };
+  daily: Array<{
+    date: string;
+    weatherCode: number;
+    maxTemperature: number;
+    minTemperature: number;
+    precipitationProbability: number;
+    precipitationMm: number;
+    rainMm: number;
+    showersMm: number;
+    windKmh: number;
+    gustKmh: number;
+    sunrise: string;
+    sunset: string;
+  }>;
+};
+
 export default function Home() {
   const { user } = useAuth();
   const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
@@ -46,6 +81,12 @@ export default function Home() {
   const devicesQuery = trpc.devices.list.useQuery(undefined, {
     enabled: authDisabled || Boolean(user),
     refetchInterval: 30_000,
+  });
+  const weatherQuery = trpc.weather.forecast.useQuery(undefined, {
+    enabled: authDisabled || Boolean(user),
+    refetchInterval: 30 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
   const summary = summaryQuery.data;
   const devices = devicesQuery.data ?? [];
@@ -311,6 +352,13 @@ export default function Home() {
             tone="amber"
           />
         </section>
+
+        <WeatherCard
+          data={weatherQuery.data}
+          isLoading={weatherQuery.isLoading}
+          isError={weatherQuery.isError}
+          onRetry={() => weatherQuery.refetch()}
+        />
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
           <Card className="rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)] dark:border-[#453a22] dark:bg-[#24211a]">
@@ -599,6 +647,264 @@ function UpsHighlight({
       </span>
     </span>
   );
+}
+
+function WeatherCard({
+  data,
+  isLoading,
+  isError,
+  onRetry,
+}: {
+  data: WeatherForecast | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+}) {
+  if (isLoading) {
+    return (
+      <Card className="mt-5 rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+        <CardContent className="flex min-h-44 items-center justify-center p-6 text-sm text-muted-foreground">
+          Consultando o clima local…
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (isError || !data || data.daily.length === 0) {
+    return (
+      <Card className="mt-5 rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+        <CardContent className="flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+              Clima local
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Não foi possível consultar a previsão agora. Nenhum valor foi
+              substituído por dados fictícios.
+            </p>
+          </div>
+          <Button variant="outline" className="rounded-xl" onClick={onRetry}>
+            Tentar novamente
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const today = data.daily[0];
+  const stormWarning = [data.current.weatherCode, today.weatherCode].some(
+    isStormCode
+  );
+  const rainExpected =
+    today.precipitationProbability > 0 || today.precipitationMm > 0;
+  const CurrentIcon = weatherIcon(data.current.weatherCode);
+
+  return (
+    <Card className="mt-5 overflow-hidden rounded-2xl border-[#bcd2cf] bg-card shadow-[0_12px_40px_rgba(28,46,49,0.05)] dark:border-[#385052]">
+      <CardHeader className="flex-row items-start justify-between gap-4 border-b border-border px-6 py-5">
+        <div>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
+            Clima local
+          </p>
+          <CardTitle className="mt-2 text-xl text-foreground">
+            Condições em tempo real
+          </CardTitle>
+          <p className="mt-1 text-xs text-muted-foreground">
+            -16.701356, -54.683864 · Open-Meteo · atualizado às{" "}
+            {new Date(data.fetchedAt).toLocaleTimeString("pt-BR", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </p>
+        </div>
+        <span className="hidden items-center gap-1.5 rounded-full border border-[#b8ddc1] bg-[#edf8ef] px-2.5 py-1 text-[11px] text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4] sm:inline-flex">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#43a85f]" />
+          Dados reais
+        </span>
+      </CardHeader>
+      <CardContent className="p-6">
+        <div className="grid gap-5 xl:grid-cols-[1.1fr_1fr]">
+          <div className="rounded-2xl border border-border bg-muted/30 p-5">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-primary">
+                <CurrentIcon className="h-9 w-9" />
+              </div>
+              <div>
+                <p className="text-4xl font-semibold tracking-tight text-foreground tabular-nums">
+                  {formatWeatherNumber(data.current.temperature)}°C
+                </p>
+                <p className="mt-1 text-sm font-medium text-foreground">
+                  {weatherDescription(data.current.weatherCode)}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <WeatherStat
+                label="Máxima"
+                value={`${formatWeatherNumber(today.maxTemperature)}°`}
+              />
+              <WeatherStat
+                label="Mínima"
+                value={`${formatWeatherNumber(today.minTemperature)}°`}
+              />
+              <WeatherStat
+                label="Chuva hoje"
+                value={
+                  rainExpected
+                    ? `${today.precipitationProbability}%`
+                    : "Não prevista"
+                }
+              />
+              <WeatherStat
+                label="Volume"
+                value={`${formatWeatherNumber(today.precipitationMm)} mm`}
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <WeatherFact
+              icon={Droplets}
+              label="Probabilidade de chuva"
+              value={`${today.precipitationProbability}% hoje`}
+            />
+            <WeatherFact
+              icon={Wind}
+              label="Vento"
+              value={`${formatWeatherNumber(data.current.windKmh)} km/h · rajadas ${formatWeatherNumber(data.current.gustKmh)} km/h`}
+            />
+            <WeatherFact
+              icon={rainExpected ? CloudRain : Sun}
+              label="Condição prevista"
+              value={
+                rainExpected
+                  ? "Há possibilidade de chuva"
+                  : "Sem chuva relevante prevista"
+              }
+            />
+            <WeatherFact
+              icon={CloudLightning}
+              label="Tempestades"
+              value={
+                stormWarning
+                  ? "Possibilidade indicada pela previsão"
+                  : "Nenhuma indicação hoje"
+              }
+              alert={stormWarning}
+            />
+          </div>
+        </div>
+        <div className="mt-6 border-t border-border pt-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+              Próximos 7 dias
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Valores em °C, mm e km/h
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+            {data.daily.map((day, index) => {
+              const DayIcon = weatherIcon(day.weatherCode);
+              return (
+                <div
+                  key={day.date}
+                  className="rounded-xl border border-border bg-card px-3 py-3 text-center"
+                >
+                  <p className="text-[11px] font-semibold capitalize text-foreground">
+                    {index === 0 ? "Hoje" : formatWeatherDay(day.date)}
+                  </p>
+                  <DayIcon className="mx-auto my-2 h-5 w-5 text-primary" />
+                  <p className="font-mono text-xs text-foreground">
+                    {formatWeatherNumber(day.maxTemperature)}°{" "}
+                    <span className="text-muted-foreground">
+                      / {formatWeatherNumber(day.minTemperature)}°
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {day.precipitationProbability}% ·{" "}
+                    {formatWeatherNumber(day.precipitationMm)} mm
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function WeatherStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-3 py-2.5">
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <p className="mt-1 text-sm font-semibold text-foreground">{value}</p>
+    </div>
+  );
+}
+
+function WeatherFact({
+  icon: Icon,
+  label,
+  value,
+  alert = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  alert?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-xl border p-3 ${alert ? "border-[#d7ad62] bg-[#fff8e9] dark:border-[#80652e] dark:bg-[#24211a]" : "border-border bg-muted/30"}`}
+    >
+      <div
+        className={`flex items-center gap-2 text-xs font-semibold ${alert ? "text-[#a76c16] dark:text-[#e4bd69]" : "text-foreground"}`}
+      >
+        <Icon className="h-4 w-4" />
+        {label}
+      </div>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{value}</p>
+    </div>
+  );
+}
+
+function weatherDescription(code: number) {
+  if (code === 0) return "Céu limpo";
+  if ([1, 2].includes(code)) return "Parcialmente nublado";
+  if (code === 3 || [45, 48].includes(code)) return "Nublado";
+  if ([51, 53, 55, 56, 57].includes(code)) return "Chuvisco";
+  if ([61, 63, 65, 66, 67].includes(code)) return "Chuva";
+  if ([71, 73, 75, 77].includes(code)) return "Neve / granizo";
+  if ([80, 81, 82].includes(code)) return "Pancadas de chuva";
+  if (isStormCode(code)) return "Tempestade";
+  return "Condição não informada";
+}
+
+function weatherIcon(code: number): LucideIcon {
+  if (code === 0) return Sun;
+  if ([1, 2].includes(code)) return CloudSun;
+  if (code === 3 || [45, 48].includes(code)) return Cloud;
+  if (isStormCode(code)) return CloudLightning;
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code))
+    return CloudRain;
+  return Cloud;
+}
+
+function isStormCode(code: number) {
+  return [95, 96, 99].includes(code);
+}
+
+function formatWeatherNumber(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function formatWeatherDay(date: string) {
+  return new Date(`${date}T12:00:00`)
+    .toLocaleDateString("pt-BR", { weekday: "short" })
+    .replace(".", "");
 }
 
 function MetricCard({
