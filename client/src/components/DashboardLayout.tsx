@@ -512,102 +512,106 @@ function EnvironmentTopbar({
     return metric.valueText || "Sem leitura";
   };
   return (
-    <div className="sticky top-0 z-40 flex h-14 min-h-14 items-center gap-3 border-b border-border bg-background/95 px-3 backdrop-blur sm:px-6">
-      {isMobile && (
-        <>
-          <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
-          <span className="hidden text-sm font-medium text-foreground sm:inline">
-            {activeLabel}
-          </span>
-        </>
-      )}
-      <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-destructive" : loading ? "bg-amber-500" : temperature || humidity ? "bg-emerald-600" : "bg-muted-foreground"}`}
-          />
-          <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-            Ambiente monitorado
-          </span>
-          {hasAlert && (
-            <span className="hidden rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive sm:inline">
-              Fora da faixa
-            </span>
+    <div className="relative z-40 h-0 max-md:h-14">
+      <div className="mx-auto flex h-12 max-w-[1440px] justify-end px-5 pt-4 lg:px-9 max-md:h-14 max-md:items-center max-md:px-0 max-md:pt-0">
+        <div className="flex w-full max-w-[760px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
+          {isMobile && (
+            <>
+              <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
+              <span className="hidden text-sm font-medium text-foreground sm:inline">
+                {activeLabel}
+              </span>
+            </>
           )}
-        </div>
-        <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-pressed={resolvedTheme === "dark"}
-            aria-label={
-              resolvedTheme === "dark"
-                ? "Ativar tema claro"
-                : "Ativar tema escuro"
-            }
-            title={
-              resolvedTheme === "dark"
-                ? "Ativar tema claro"
-                : "Ativar tema escuro"
-            }
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {resolvedTheme === "dark" ? (
-              <Sun className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onToggleAlerts}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${audioBlocked ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
-            aria-label={
-              alertsMuted
-                ? "Ativar som dos eventos"
-                : "Silenciar som dos eventos"
-            }
-            title={
-              audioBlocked
-                ? "O navegador bloqueou o áudio; clique para ativar"
-                : alertsMuted
-                  ? "Som dos eventos silenciado"
-                  : "Som dos eventos ativo"
-            }
-          >
-            {alertsMuted ? (
-              <VolumeX className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
-            )}
-            <span className="hidden sm:inline">
-              {audioBlocked
-                ? "Áudio bloqueado"
-                : alertsMuted
-                  ? "Som off"
-                  : "Som on"}
-            </span>
-          </button>
-          <span
-            className={
-              temperatureAlert
-                ? "font-semibold text-destructive"
-                : "text-foreground"
-            }
-          >
-            <Thermometer className="mr-1 inline h-3.5 w-3.5 text-primary" />
-            {loading ? "…" : formatValue(temperature)}
-          </span>
-          <span
-            className={
-              humidityAlert
-                ? "font-semibold text-destructive"
-                : "text-foreground"
-            }
-          >
-            <Droplets className="mr-1 inline h-3.5 w-3.5 text-primary" />
-            {loading ? "…" : formatValue(humidity)}
-          </span>
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-destructive" : loading ? "bg-amber-500" : temperature || humidity ? "bg-emerald-600" : "bg-muted-foreground"}`}
+              />
+              <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+                Ambiente monitorado
+              </span>
+              {hasAlert && (
+                <span className="hidden rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive sm:inline">
+                  Fora da faixa
+                </span>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-pressed={resolvedTheme === "dark"}
+                aria-label={
+                  resolvedTheme === "dark"
+                    ? "Ativar tema claro"
+                    : "Ativar tema escuro"
+                }
+                title={
+                  resolvedTheme === "dark"
+                    ? "Ativar tema claro"
+                    : "Ativar tema escuro"
+                }
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {resolvedTheme === "dark" ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleAlerts}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${audioBlocked ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
+                aria-label={
+                  alertsMuted
+                    ? "Ativar som dos eventos"
+                    : "Silenciar som dos eventos"
+                }
+                title={
+                  audioBlocked
+                    ? "O navegador bloqueou o áudio; clique para ativar"
+                    : alertsMuted
+                      ? "Som dos eventos silenciado"
+                      : "Som dos eventos ativo"
+                }
+              >
+                {alertsMuted ? (
+                  <VolumeX className="h-4 w-4" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+                <span className="hidden sm:inline">
+                  {audioBlocked
+                    ? "Áudio bloqueado"
+                    : alertsMuted
+                      ? "Som off"
+                      : "Som on"}
+                </span>
+              </button>
+              <span
+                className={
+                  temperatureAlert
+                    ? "font-semibold text-destructive"
+                    : "text-foreground"
+                }
+              >
+                <Thermometer className="mr-1 inline h-3.5 w-3.5 text-primary" />
+                {loading ? "…" : formatValue(temperature)}
+              </span>
+              <span
+                className={
+                  humidityAlert
+                    ? "font-semibold text-destructive"
+                    : "text-foreground"
+                }
+              >
+                <Droplets className="mr-1 inline h-3.5 w-3.5 text-primary" />
+                {loading ? "…" : formatValue(humidity)}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -181,6 +181,9 @@ export default function Home() {
             <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
               Estado operacional
             </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+              Uma leitura objetiva da infraestrutura monitorada.
+            </p>
           </div>
         </header>
 
@@ -347,8 +350,8 @@ export default function Home() {
           onRetry={() => weatherQuery.refetch()}
         />
 
-        <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
-          <Card className="rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)] dark:border-[#453a22] dark:bg-[#24211a]">
+        <section className="mt-5 grid gap-4 xl:grid-cols-[1.08fr_1.08fr_0.94fr]">
+          <Card className="h-full rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)] dark:border-[#453a22] dark:bg-[#24211a]">
             <CardHeader className="flex-row items-start justify-between px-6 pb-3 pt-5">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16] dark:text-[#e4bd69]">
@@ -403,7 +406,7 @@ export default function Home() {
               )}
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="h-full rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="flex-row items-start justify-between px-5 pb-2 pt-4">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
@@ -485,10 +488,8 @@ export default function Home() {
               </div>
             </CardContent>
           </Card>
-        </section>
 
-        <section className="mt-5 grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
-          <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <Card className="h-full overflow-hidden rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
@@ -521,7 +522,7 @@ export default function Home() {
                       key={device.id}
                       type="button"
                       onClick={() => setLocation(devicePath(device.deviceType))}
-                      className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition hover:bg-card"
+                      className="flex w-full items-center justify-between gap-4 px-5 py-3 text-left transition hover:bg-card"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary dark:bg-[#1e2e30]">
@@ -552,79 +553,6 @@ export default function Home() {
               )}
             </CardContent>
           </Card>
-
-          <Card className="rounded-2xl border-border bg-foreground text-white shadow-[0_12px_40px_rgba(28,46,49,0.08)] dark:border-[#283c3e] dark:bg-[#182628] dark:text-[#eef5f2] dark:shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
-            <CardHeader className="px-6 pb-3 pt-6">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#95c3c0]">
-                Sinal do sistema
-              </p>
-              <CardTitle className="mt-2 text-lg text-[#eef5f2]">
-                Prontidão da operação
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="px-6 pb-6">
-              <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-card/5 p-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#95c3c0]/15 text-[#95c3c0]">
-                  <CircleDashed className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold">
-                    Coletor SNMP · {collectorActive ? "Ativo" : "Verificando"}
-                  </p>
-                  <p className="mt-1 text-xs text-[#b6c3bf]">
-                    {latestCheck
-                      ? `Última rodada ${formatLastContact(latestCheck)}`
-                      : "Aguardando a primeira rodada de coleta"}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 space-y-3 text-sm">
-                <SystemLine
-                  label="Banco de dados"
-                  value={summary?.connected ? "Conectado" : "Verificando"}
-                  ok={summary?.connected === true}
-                />
-                <SystemLine
-                  label="Inventário"
-                  value={`${summary?.total ?? 0} dispositivos`}
-                  ok={Boolean(summary?.total)}
-                />
-                <SystemLine
-                  label="Alertas abertos"
-                  value={summary?.openAlerts ?? 0}
-                  ok={!summary?.openAlerts}
-                  onClick={() => setLocation("/alertas")}
-                />
-              </div>
-              <div className="mt-6 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-[#b6c3bf]">
-                <Clock3 className="h-3.5 w-3.5" />
-                Atualização automática a cada 30 segundos
-              </div>
-            </CardContent>
-          </Card>
-        </section>
-
-        <section className="mt-5 grid gap-5 md:grid-cols-3">
-          <SmallStatus
-            label="Impressoras com alertas"
-            value={
-              summaryQuery.isLoading ? "—" : (summary?.printersWithAlerts ?? 0)
-            }
-            icon={AlertTriangle}
-            tone="amber"
-          />
-          <SmallStatus
-            label="Suprimentos baixos"
-            value={summaryQuery.isLoading ? "—" : (summary?.lowSupplies ?? 0)}
-            icon={RadioTower}
-            tone="neutral"
-          />
-          <SmallStatus
-            label="Alertas não reconhecidos"
-            value={summaryQuery.isLoading ? "—" : (summary?.openAlerts ?? 0)}
-            icon={AlertTriangle}
-            tone="red"
-          />
         </section>
       </div>
     </DashboardLayout>
@@ -756,75 +684,49 @@ function WeatherCard({
         </div>
       </CardHeader>
       <CardContent className="p-5 pt-3">
-        <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
-          <div className="rounded-2xl border border-border bg-muted/30 p-4">
-            <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-primary">
-                <CurrentIcon className="h-9 w-9" />
-              </div>
-              <div>
-                <p className="text-4xl font-semibold tracking-tight text-foreground tabular-nums">
-                  {formatWeatherNumber(data.current.temperature)}°C
-                </p>
-                <p className="mt-1 text-sm font-medium text-foreground">
-                  {weatherDescription(data.current.weatherCode)}
-                </p>
-              </div>
+        <div className="grid items-stretch gap-4 xl:grid-cols-[1.35fr_0.85fr_0.95fr_1fr]">
+          <div className="flex items-center gap-4 rounded-2xl border border-border bg-muted/30 p-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-accent text-primary">
+              <CurrentIcon className="h-9 w-9" />
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <WeatherStat
-                label="Máxima"
-                value={`${formatWeatherNumber(today.maxTemperature)}°`}
-              />
-              <WeatherStat
-                label="Mínima"
-                value={`${formatWeatherNumber(today.minTemperature)}°`}
-              />
-              <WeatherStat
-                label="Chuva hoje"
-                value={
-                  rainExpected
-                    ? `${today.precipitationProbability}%`
-                    : "Não prevista"
-                }
-              />
-              <WeatherStat
-                label="Volume"
-                value={`${formatWeatherNumber(today.precipitationMm)} mm`}
-              />
+            <div className="min-w-0">
+              <p className="text-4xl font-semibold tracking-tight text-foreground tabular-nums">
+                {formatWeatherNumber(data.current.temperature)}°C
+              </p>
+              <p className="mt-1 text-sm font-medium text-foreground">
+                {weatherDescription(data.current.weatherCode)}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                <span>Máx. {formatWeatherNumber(today.maxTemperature)}°</span>
+                <span>Mín. {formatWeatherNumber(today.minTemperature)}°</span>
+                <span>{formatWeatherNumber(today.precipitationMm)} mm</span>
+              </div>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <WeatherFact
-              icon={Droplets}
-              label="Probabilidade de chuva"
-              value={`${today.precipitationProbability}% hoje`}
-            />
-            <WeatherFact
-              icon={Wind}
-              label="Vento"
-              value={`${formatWeatherNumber(data.current.windKmh)} km/h · rajadas ${formatWeatherNumber(data.current.gustKmh)} km/h`}
-            />
-            <WeatherFact
-              icon={rainExpected ? CloudRain : Sun}
-              label="Condição prevista"
-              value={
-                rainExpected
+          <WeatherFact
+            icon={Droplets}
+            label="Chuva"
+            value={`${today.precipitationProbability}% · ${formatWeatherNumber(today.precipitationMm)} mm`}
+          />
+          <WeatherFact
+            icon={Wind}
+            label="Vento"
+            value={`${formatWeatherNumber(data.current.windKmh)} km/h · rajadas ${formatWeatherNumber(data.current.gustKmh)} km/h`}
+          />
+          <WeatherFact
+            icon={CloudLightning}
+            label={
+              stormWarning ? "Possibilidade de tempestade" : "Condição prevista"
+            }
+            value={
+              stormWarning
+                ? "Possibilidade indicada pela previsão"
+                : rainExpected
                   ? "Há possibilidade de chuva"
                   : "Sem chuva relevante prevista"
-              }
-            />
-            <WeatherFact
-              icon={CloudLightning}
-              label="Tempestades"
-              value={
-                stormWarning
-                  ? "Possibilidade indicada pela previsão"
-                  : "Nenhuma indicação hoje"
-              }
-              alert={stormWarning}
-            />
-          </div>
+            }
+            alert={stormWarning}
+          />
         </div>
         <div className="mt-5 border-t border-border pt-4">
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -864,17 +766,6 @@ function WeatherCard({
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function WeatherStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2.5">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-sm font-semibold text-foreground">{value}</p>
-    </div>
   );
 }
 
@@ -1098,40 +989,5 @@ function SystemLine({
       <span className="text-[#b6c3bf]">{label}</span>
       <span className={ok ? "text-[#a9d7b4]" : "text-[#e6c37e]"}>{value}</span>
     </button>
-  );
-}
-function SmallStatus({
-  label,
-  value,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  icon: LucideIcon;
-  tone: "amber" | "red" | "neutral";
-}) {
-  const color =
-    tone === "red"
-      ? "text-[#b94b42] bg-[#fae9e7]"
-      : tone === "amber"
-        ? "text-[#a76c16] bg-[#fff3dc]"
-        : "text-[#68736e] bg-muted";
-  return (
-    <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-      <CardContent className="flex items-center gap-4 p-5">
-        <div
-          className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}
-        >
-          <Icon className="h-4 w-4" />
-        </div>
-        <div>
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <p className="mt-1 text-xl font-semibold text-foreground tabular-nums">
-            {value}
-          </p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
