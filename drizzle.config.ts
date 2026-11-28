@@ -1,15 +1,13 @@
 import { defineConfig } from "drizzle-kit";
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) {
-  throw new Error("DATABASE_URL is required to run drizzle commands");
-}
+const databasePath =
+  process.env.SQLITE_DATABASE_PATH || "./data/snmpwatch.sqlite";
 
 export default defineConfig({
   schema: "./drizzle/schema.ts",
-  out: "./drizzle",
-  dialect: "mysql",
+  out: "./drizzle-sqlite",
+  dialect: "sqlite",
   dbCredentials: {
-    url: connectionString,
+    url: databasePath,
   },
 });

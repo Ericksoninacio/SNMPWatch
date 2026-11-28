@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/mysql2/migrator";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import express from "express";
 import { createServer } from "http";
 import path from "node:path";
@@ -17,7 +17,7 @@ async function runDatabaseMigrations() {
   const db = await getDb();
   if (!db) return;
   await migrate(db, {
-    migrationsFolder: path.resolve(process.cwd(), "drizzle"),
+    migrationsFolder: path.resolve(process.cwd(), "drizzle-sqlite"),
   });
   console.log("[Database] Migrações aplicadas");
 }
@@ -37,7 +37,7 @@ async function startServer() {
         res.status(503).json({ status: "error", database: "not_configured" });
         return;
       }
-      await db.execute(sql`SELECT 1`);
+      await db.run(sql`SELECT 1`);
       res.json({ status: "ok", database: "connected" });
     } catch (error) {
       console.error("[Database] Health check failed:", error);

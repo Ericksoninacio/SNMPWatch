@@ -1,78 +1,89 @@
+import { sql } from "drizzle-orm";
 import {
-  int,
-  mysqlEnum,
-  mysqlTable,
-  uniqueIndex,
+  integer,
+  real,
+  sqliteTable,
   text,
-  timestamp,
-  varchar,
-  double,
-} from "drizzle-orm/mysql-core";
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
-export const users = mysqlTable("users", {
-  id: int("id").autoincrement().primaryKey(),
-  openId: varchar("openId", { length: 64 }).notNull().unique(),
+const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });
+const now = sql`(unixepoch() * 1000)`;
+
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  openId: text("openId").notNull().unique(),
   name: text("name"),
-  email: varchar("email", { length: 320 }),
-  loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  email: text("email"),
+  loginMethod: text("loginMethod"),
+  role: text("role", { enum: ["user", "admin"] })
+    .default("user")
+    .notNull(),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+  lastSignedIn: timestamp("lastSignedIn").default(now).notNull(),
 });
 
-export const devices = mysqlTable("devices", {
-  id: int("id").autoincrement().primaryKey(),
-  name: varchar("name", { length: 160 }).notNull(),
-  ipAddress: varchar("ipAddress", { length: 45 }).notNull(),
-  port: int("port").default(161).notNull(),
-  deviceType: mysqlEnum("deviceType", [
-    "printer",
-    "network",
-    "router",
-    "access_point",
-    "ups",
-    "server",
-    "facial",
-    "thermostat",
-    "other",
-  ])
+export const devices = sqliteTable("devices", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  ipAddress: text("ipAddress").notNull(),
+  port: integer("port").default(161).notNull(),
+  deviceType: text("deviceType", {
+    enum: [
+      "printer",
+      "network",
+      "router",
+      "access_point",
+      "ups",
+      "server",
+      "facial",
+      "thermostat",
+      "other",
+    ],
+  })
     .default("other")
     .notNull(),
-  manufacturer: varchar("manufacturer", { length: 120 }),
-  model: varchar("model", { length: 160 }),
-  location: varchar("location", { length: 200 }),
-  department: varchar("department", { length: 120 }),
-  groupName: varchar("groupName", { length: 120 }),
-  snmpVersion: mysqlEnum("snmpVersion", ["v1", "v2c", "v3"])
+  manufacturer: text("manufacturer"),
+  model: text("model"),
+  location: text("location"),
+  department: text("department"),
+  groupName: text("groupName"),
+  snmpVersion: text("snmpVersion", { enum: ["v1", "v2c", "v3"] })
     .default("v2c")
     .notNull(),
-  snmpCommunity: varchar("snmpCommunity", { length: 160 })
-    .default("public")
+  snmpCommunity: text("snmpCommunity").default("public").notNull(),
+  monitoringIntervalSec: integer("monitoringIntervalSec")
+    .default(300)
     .notNull(),
-  monitoringIntervalSec: int("monitoringIntervalSec").default(300).notNull(),
-  status: mysqlEnum("status", ["unknown", "online", "offline"])
+  status: text("status", { enum: ["unknown", "online", "offline"] })
     .default("unknown")
     .notNull(),
   lastSeenAt: timestamp("lastSeenAt"),
   lastCheckedAt: timestamp("lastCheckedAt"),
   lastError: text("lastError"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
 });
 
-export const deviceMetrics = mysqlTable(
+export const deviceMetrics = sqliteTable(
   "deviceMetrics",
   {
-    id: int("id").autoincrement().primaryKey(),
-    deviceId: int("deviceId").notNull(),
-    category: varchar("category", { length: 40 }).notNull(),
-    metricKey: varchar("metricKey", { length: 120 }).notNull(),
-    label: varchar("label", { length: 160 }).notNull(),
-    valueNumeric: double("valueNumeric"),
-    valueText: varchar("valueText", { length: 255 }),
-    unit: varchar("unit", { length: 32 }),
-    observedAt: timestamp("observedAt").defaultNow().notNull(),
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    deviceId: integer("deviceId").notNull(),
+    category: text("category").notNull(),
+    metricKey: text("metricKey").notNull(),
+    label: text("label").notNull(),
+    valueNumeric: real("valueNumeric"),
+    valueText: text("valueText"),
+    unit: text("unit"),
+    observedAt: timestamp("observedAt").default(now).notNull(),
   },
   table => ({
     deviceMetricKey: uniqueIndex("deviceMetrics_device_metric_key").on(
@@ -82,58 +93,61 @@ export const deviceMetrics = mysqlTable(
   })
 );
 
-export const printerCollectionStates = mysqlTable("printerCollectionStates", {
-  id: int("id").autoincrement().primaryKey(),
-  deviceId: int("deviceId").notNull().unique(),
-  status: mysqlEnum("status", [
-    "ok",
-    "not_reported",
-    "unsupported",
-    "communication_error",
-    "stale",
-  ]).notNull(),
-  lastAttemptAt: timestamp("lastAttemptAt").defaultNow().notNull(),
+export const printerCollectionStates = sqliteTable("printerCollectionStates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deviceId: integer("deviceId").notNull().unique(),
+  status: text("status", {
+    enum: ["ok", "not_reported", "unsupported", "communication_error", "stale"],
+  }).notNull(),
+  lastAttemptAt: timestamp("lastAttemptAt").default(now).notNull(),
   lastSuccessAt: timestamp("lastSuccessAt"),
-  errorCode: varchar("errorCode", { length: 80 }),
+  errorCode: text("errorCode"),
   errorMessage: text("errorMessage"),
-  durationMs: int("durationMs"),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  durationMs: integer("durationMs"),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
 });
 
-export const alerts = mysqlTable("alerts", {
-  id: int("id").autoincrement().primaryKey(),
-  deviceId: int("deviceId").notNull(),
-  type: varchar("type", { length: 80 }).notNull(),
-  severity: mysqlEnum("severity", ["info", "warning", "critical"])
+export const alerts = sqliteTable("alerts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deviceId: integer("deviceId").notNull(),
+  type: text("type").notNull(),
+  severity: text("severity", { enum: ["info", "warning", "critical"] })
     .default("warning")
     .notNull(),
   description: text("description").notNull(),
-  status: mysqlEnum("status", ["open", "acknowledged", "resolved"])
+  status: text("status", { enum: ["open", "acknowledged", "resolved"] })
     .default("open")
     .notNull(),
-  openedAt: timestamp("openedAt").defaultNow().notNull(),
+  openedAt: timestamp("openedAt").default(now).notNull(),
   acknowledgedAt: timestamp("acknowledgedAt"),
   resolvedAt: timestamp("resolvedAt"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
 });
 
-export const emailNotificationSettings = mysqlTable(
+export const emailNotificationSettings = sqliteTable(
   "emailNotificationSettings",
   {
-    id: int("id").autoincrement().primaryKey(),
-    smtpHost: varchar("smtpHost", { length: 255 })
-      .default("smtp.gmail.com")
-      .notNull(),
-    smtpPort: int("smtpPort").default(465).notNull(),
-    security: mysqlEnum("security", ["ssl", "starttls"])
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    smtpHost: text("smtpHost").default("smtp.gmail.com").notNull(),
+    smtpPort: integer("smtpPort").default(465).notNull(),
+    security: text("security", { enum: ["ssl", "starttls"] })
       .default("ssl")
       .notNull(),
-    senderEmail: varchar("senderEmail", { length: 320 }).notNull(),
+    senderEmail: text("senderEmail").notNull(),
     appPasswordEncrypted: text("appPasswordEncrypted").notNull(),
-    enabled: int("enabled").default(0).notNull(),
-    createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    enabled: integer("enabled").default(0).notNull(),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt")
+      .default(now)
+      .notNull()
+      .$onUpdate(() => new Date()),
   },
   table => ({
     senderEmailUnique: uniqueIndex(
@@ -142,14 +156,17 @@ export const emailNotificationSettings = mysqlTable(
   })
 );
 
-export const emailNotificationRecipients = mysqlTable(
+export const emailNotificationRecipients = sqliteTable(
   "emailNotificationRecipients",
   {
-    id: int("id").autoincrement().primaryKey(),
-    email: varchar("email", { length: 320 }).notNull(),
-    enabled: int("enabled").default(1).notNull(),
-    createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    email: text("email").notNull(),
+    enabled: integer("enabled").default(1).notNull(),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt")
+      .default(now)
+      .notNull()
+      .$onUpdate(() => new Date()),
   },
   table => ({
     emailUnique: uniqueIndex("emailNotificationRecipients_email_unique").on(
@@ -158,28 +175,36 @@ export const emailNotificationRecipients = mysqlTable(
   })
 );
 
-export const weatherSettings = mysqlTable("weatherSettings", {
-  id: int("id").autoincrement().primaryKey(),
-  enabled: int("enabled").default(1).notNull(),
-  latitude: double("latitude").notNull(),
-  longitude: double("longitude").notNull(),
-  locationName: varchar("locationName", { length: 200 }).notNull(),
-  displayName: varchar("displayName", { length: 200 }),
-  timezone: varchar("timezone", { length: 80 }).notNull(),
-  refreshIntervalMinutes: int("refreshIntervalMinutes").default(30).notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+export const weatherSettings = sqliteTable("weatherSettings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  enabled: integer("enabled").default(1).notNull(),
+  latitude: real("latitude").notNull(),
+  longitude: real("longitude").notNull(),
+  locationName: text("locationName").notNull(),
+  displayName: text("displayName"),
+  timezone: text("timezone").notNull(),
+  refreshIntervalMinutes: integer("refreshIntervalMinutes")
+    .default(30)
+    .notNull(),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
 });
 
-export const networkRanges = mysqlTable("networkRanges", {
-  id: int("id").autoincrement().primaryKey(),
-  cidr: varchar("cidr", { length: 18 }).notNull().unique(),
-  name: varchar("name", { length: 120 }),
+export const networkRanges = sqliteTable("networkRanges", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  cidr: text("cidr").notNull().unique(),
+  name: text("name"),
   description: text("description"),
-  enabled: int("enabled").default(1).notNull(),
+  enabled: integer("enabled").default(1).notNull(),
   lastDiscoveryAt: timestamp("lastDiscoveryAt"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
 });
 
 export type User = typeof users.$inferSelect;

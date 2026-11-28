@@ -1,5 +1,8 @@
 import { desc, eq, inArray } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import Database from "better-sqlite3";
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import {
   alerts,
   devices,
@@ -20,11 +23,18 @@ import { ENV } from "./_core/env";
 let _db: ReturnType<typeof drizzle> | null = null;
 
 export async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
+  if (!_db) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      const databasePath = resolve(
+        process.env.SQLITE_DATABASE_PATH || "./data/snmpwatch.sqlite"
+      );
+      mkdirSync(dirname(databasePath), { recursive: true });
+      const sqlite = new Database(databasePath);
+      sqlite.pragma("journal_mode = WAL");
+      sqlite.pragma("busy_timeout = 5000");
+      _db = drizzle(sqlite);
     } catch (error) {
-      console.warn("[Database] Failed to connect:", error);
+      console.warn("[Database] Falha ao abrir o SQLite:", error);
       _db = null;
     }
   }
@@ -71,10 +81,10 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
   if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
 
-  await db
-    .insert(users)
-    .values(values)
-    .onDuplicateKeyUpdate({ set: updateSet });
+  await db.insert(users).values(values).onConflictDoUpdate({
+    target: users.openId,
+    set: updateSet,
+  });
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -133,7 +143,7 @@ export async function createNetworkRange(input: InsertNetworkRange) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const result = await db.insert(networkRanges).values(input);
-  const insertedId = Number(result[0].insertId);
+  const insertedId = Number(result.lastInsertRowid);
   const rows = await db
     .select()
     .from(networkRanges)
@@ -158,7 +168,7 @@ export async function createDevice(input: InsertDevice) {
   if (!db) throw new Error("Database is not available");
 
   const result = await db.insert(devices).values(input);
-  const insertedId = Number(result[0].insertId);
+  const insertedId = Number(result.lastInsertRowid);
   return getDeviceById(insertedId);
 }
 
@@ -226,7 +236,8 @@ export async function upsertPrinterCollectionState(input: {
   await db
     .insert(printerCollectionStates)
     .values(values)
-    .onDuplicateKeyUpdate({
+    .onConflictDoUpdate({
+      target: printerCollectionStates.deviceId,
       set: {
         status: values.status,
         lastAttemptAt: values.lastAttemptAt,
@@ -303,7 +314,7 @@ export async function saveEmailNotificationSettings(input: {
     ...values,
     appPasswordEncrypted: input.appPasswordEncrypted,
   });
-  return { id: Number(result[0].insertId) };
+  return { id: Number(result.lastInsertRowid) };
 }
 
 export async function getWeatherSettings() {
@@ -342,7 +353,7 @@ export async function saveWeatherSettings(input: {
     return { id: current[0].id };
   }
   const result = await db.insert(weatherSettings).values(values);
-  return { id: Number(result[0].insertId) };
+  return { id: Number(result.lastInsertRowid) };
 }
 
 export async function exportApplicationBackup() {
@@ -432,47 +443,53 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     .from(emailNotificationSettings)
     .limit(1);
   const preservedAppPassword = currentEmailSettings[0]?.appPasswordEncrypted;
-  await db.transaction(async tx => {
-    await tx.delete(deviceMetrics);
-    await tx.delete(printerCollectionStates);
-    await tx.delete(alerts);
-    await tx.delete(devices);
-    await tx.delete(emailNotificationRecipients);
-    await tx.delete(emailNotificationSettings);
-    await tx.delete(networkRanges);
-    await tx.delete(weatherSettings);
+  db.transaction(tx => {
+    tx.delete(deviceMetrics).run();
+    tx.delete(printerCollectionStates).run();
+    tx.delete(alerts).run();
+    tx.delete(devices).run();
+    tx.delete(emailNotificationRecipients).run();
+    tx.delete(emailNotificationSettings).run();
+    tx.delete(networkRanges).run();
+    tx.delete(weatherSettings).run();
     if (tables.devices?.length)
-      await tx.insert(devices).values(normalizeRows(tables.devices) as never);
+      tx.insert(devices)
+        .values(normalizeRows(tables.devices) as never)
+        .run();
     if (tables.deviceMetrics?.length)
-      await tx
-        .insert(deviceMetrics)
-        .values(normalizeRows(tables.deviceMetrics) as never);
+      tx.insert(deviceMetrics)
+        .values(normalizeRows(tables.deviceMetrics) as never)
+        .run();
     if (tables.printerCollectionStates?.length)
-      await tx
-        .insert(printerCollectionStates)
-        .values(normalizeRows(tables.printerCollectionStates) as never);
+      tx.insert(printerCollectionStates)
+        .values(normalizeRows(tables.printerCollectionStates) as never)
+        .run();
     if (tables.alerts?.length)
-      await tx.insert(alerts).values(normalizeRows(tables.alerts) as never);
+      tx.insert(alerts)
+        .values(normalizeRows(tables.alerts) as never)
+        .run();
     if (tables.emailNotificationSettings?.length) {
       const rows = normalizeRows(tables.emailNotificationSettings).map(row => ({
         ...row,
         appPasswordEncrypted: preservedAppPassword ?? "",
       }));
       if (rows.length && rows[0].appPasswordEncrypted)
-        await tx.insert(emailNotificationSettings).values(rows as never);
+        tx.insert(emailNotificationSettings)
+          .values(rows as never)
+          .run();
     }
     if (tables.emailNotificationRecipients?.length)
-      await tx
-        .insert(emailNotificationRecipients)
-        .values(normalizeRows(tables.emailNotificationRecipients) as never);
+      tx.insert(emailNotificationRecipients)
+        .values(normalizeRows(tables.emailNotificationRecipients) as never)
+        .run();
     if (tables.networkRanges?.length)
-      await tx
-        .insert(networkRanges)
-        .values(normalizeRows(tables.networkRanges) as never);
+      tx.insert(networkRanges)
+        .values(normalizeRows(tables.networkRanges) as never)
+        .run();
     if (tables.weatherSettings?.length)
-      await tx
-        .insert(weatherSettings)
-        .values(normalizeRows(tables.weatherSettings) as never);
+      tx.insert(weatherSettings)
+        .values(normalizeRows(tables.weatherSettings) as never)
+        .run();
   });
   return { success: true as const };
 }
@@ -481,7 +498,7 @@ export async function addEmailNotificationRecipient(email: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const result = await db.insert(emailNotificationRecipients).values({ email });
-  return { id: Number(result[0].insertId), email };
+  return { id: Number(result.lastInsertRowid), email };
 }
 
 export async function removeEmailNotificationRecipient(id: number) {
