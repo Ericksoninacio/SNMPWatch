@@ -158,6 +158,19 @@ export const emailNotificationRecipients = mysqlTable(
   })
 );
 
+export const weatherSettings = mysqlTable("weatherSettings", {
+  id: int("id").autoincrement().primaryKey(),
+  enabled: int("enabled").default(1).notNull(),
+  latitude: double("latitude").notNull(),
+  longitude: double("longitude").notNull(),
+  locationName: varchar("locationName", { length: 200 }).notNull(),
+  displayName: varchar("displayName", { length: 200 }),
+  timezone: varchar("timezone", { length: 80 }).notNull(),
+  refreshIntervalMinutes: int("refreshIntervalMinutes").default(30).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 export const networkRanges = mysqlTable("networkRanges", {
   id: int("id").autoincrement().primaryKey(),
   cidr: varchar("cidr", { length: 18 }).notNull().unique(),
@@ -186,3 +199,4 @@ export type EmailNotificationRecipient =
   typeof emailNotificationRecipients.$inferSelect;
 export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;
+export type WeatherSetting = typeof weatherSettings.$inferSelect;

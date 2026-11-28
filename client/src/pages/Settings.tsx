@@ -7,12 +7,21 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
-import { Mail, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  LocateFixed,
+  Mail,
+  MapPin,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 export default function Settings() {
   const query = trpc.emailNotifications.config.useQuery();
+  const weatherQuery = trpc.weather.config.useQuery();
   const utils = trpc.useUtils();
   const [host, setHost] = useState("smtp.gmail.com");
   const [port, setPort] = useState<465 | 587>(465);
@@ -20,6 +29,14 @@ export default function Settings() {
   const [password, setPassword] = useState("");
   const [enabled, setEnabled] = useState(false);
   const [recipient, setRecipient] = useState("");
+  const [weatherEnabled, setWeatherEnabled] = useState(true);
+  const [weatherSearch, setWeatherSearch] = useState("");
+  const [locationName, setLocationName] = useState("Rondonópolis, MT");
+  const [displayName, setDisplayName] = useState("");
+  const [latitude, setLatitude] = useState("-16.701356");
+  const [longitude, setLongitude] = useState("-54.683864");
+  const [timezone, setTimezone] = useState("America/Cuiaba");
+  const [refreshMinutes, setRefreshMinutes] = useState<15 | 30 | 60>(30);
 
   useEffect(() => {
     if (!query.data) return;
@@ -28,6 +45,17 @@ export default function Settings() {
     setEmail(query.data.senderEmail);
     setEnabled(query.data.enabled);
   }, [query.data]);
+
+  useEffect(() => {
+    if (!weatherQuery.data) return;
+    setWeatherEnabled(weatherQuery.data.enabled);
+    setLocationName(weatherQuery.data.locationName);
+    setDisplayName(weatherQuery.data.displayName ?? "");
+    setLatitude(String(weatherQuery.data.latitude));
+    setLongitude(String(weatherQuery.data.longitude));
+    setTimezone(weatherQuery.data.timezone);
+    setRefreshMinutes(weatherQuery.data.refreshIntervalMinutes as 15 | 30 | 60);
+  }, [weatherQuery.data]);
 
   const save = trpc.emailNotifications.save.useMutation({
     onSuccess: async () => {
@@ -53,6 +81,17 @@ export default function Settings() {
     onSuccess: result =>
       toast.success(`E-mail de teste enviado para ${result.recipient}`),
     onError: error => toast.error(`Falha no teste SMTP: ${error.message}`),
+  });
+  const geocode = trpc.weather.geocode.useQuery(
+    { query: weatherSearch },
+    { enabled: weatherSearch.trim().length >= 2 }
+  );
+  const weatherSave = trpc.weather.save.useMutation({
+    onSuccess: async () => {
+      await utils.weather.config.invalidate();
+      toast.success("Configuração climática salva");
+    },
+    onError: error => toast.error(error.message),
   });
 
   const submit = (event: React.FormEvent) => {
@@ -91,6 +130,9 @@ export default function Settings() {
             </TabsTrigger>
             <TabsTrigger value="email" className="rounded-lg">
               Notificações por E-mail
+            </TabsTrigger>
+            <TabsTrigger value="weather" className="rounded-lg">
+              Clima Local
             </TabsTrigger>
           </TabsList>
           <TabsContent value="general">
@@ -268,6 +310,176 @@ export default function Settings() {
                   <RefreshCw className="mr-2 h-3.5 w-3.5" />
                   Atualizar lista
                 </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="weather">
+            <Card className="rounded-2xl border-border bg-card">
+              <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <MapPin className="h-5 w-5 text-primary" /> Monitoramento
+                    climático
+                  </CardTitle>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Configure o local usado pelo card de clima do Dashboard.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Badge variant="outline">
+                    {weatherEnabled ? "Ativo" : "Desativado"}
+                  </Badge>
+                  <Switch
+                    checked={weatherEnabled}
+                    onCheckedChange={setWeatherEnabled}
+                    aria-label="Habilitar monitoramento climático no Dashboard"
+                  />
+                </div>
+              </CardHeader>
+              <CardContent className="p-6">
+                <form
+                  className="space-y-6"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    weatherSave.mutate({
+                      enabled: weatherEnabled,
+                      latitude: Number(latitude),
+                      longitude: Number(longitude),
+                      locationName,
+                      displayName: displayName || undefined,
+                      timezone,
+                      refreshIntervalMinutes: refreshMinutes,
+                    });
+                  }}
+                >
+                  <div className="space-y-2">
+                    <Label>Buscar cidade ou município</Label>
+                    <Input
+                      value={weatherSearch}
+                      onChange={event => setWeatherSearch(event.target.value)}
+                      placeholder="Rondonópolis, MT"
+                    />
+                    {geocode.data?.length ? (
+                      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+                        {geocode.data.map(item => (
+                          <button
+                            type="button"
+                            key={item.id}
+                            className="block w-full px-3 py-2 text-left text-sm hover:bg-accent"
+                            onClick={() => {
+                              setLocationName(
+                                `${item.name}${item.region ? `, ${item.region}` : ""}`
+                              );
+                              setLatitude(String(item.latitude));
+                              setLongitude(String(item.longitude));
+                              setTimezone(item.timezone);
+                              setWeatherSearch("");
+                            }}
+                          >
+                            {item.name}
+                            {item.region ? `, ${item.region}` : ""}{" "}
+                            <span className="text-muted-foreground">
+                              · {item.country}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Nome da localidade</Label>
+                      <Input
+                        value={locationName}
+                        onChange={event => setLocationName(event.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Nome de exibição (opcional)</Label>
+                      <Input
+                        value={displayName}
+                        onChange={event => setDisplayName(event.target.value)}
+                        placeholder="Pátio Rondonópolis"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Latitude</Label>
+                      <Input
+                        inputMode="decimal"
+                        value={latitude}
+                        onChange={event => setLatitude(event.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Longitude</Label>
+                      <Input
+                        inputMode="decimal"
+                        value={longitude}
+                        onChange={event => setLongitude(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-xl"
+                    onClick={() => {
+                      if (!navigator.geolocation)
+                        return toast.error(
+                          "Geolocalização indisponível neste navegador"
+                        );
+                      navigator.geolocation.getCurrentPosition(
+                        position => {
+                          setLatitude(String(position.coords.latitude));
+                          setLongitude(String(position.coords.longitude));
+                          toast.success("Coordenadas atuais preenchidas");
+                        },
+                        error =>
+                          toast.error(
+                            error.message ||
+                              "Não foi possível obter sua localização"
+                          )
+                      );
+                    }}
+                  >
+                    <LocateFixed className="mr-2 h-4 w-4" /> Usar minha
+                    localização atual
+                  </Button>
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Intervalo de atualização</Label>
+                      <select
+                        value={refreshMinutes}
+                        onChange={event =>
+                          setRefreshMinutes(
+                            Number(event.target.value) as 15 | 30 | 60
+                          )
+                        }
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      >
+                        <option value={15}>A cada 15 minutos</option>
+                        <option value={30}>A cada 30 minutos</option>
+                        <option value={60}>A cada 1 hora</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Fuso horário</Label>
+                      <Input
+                        value={timezone}
+                        onChange={event => setTimezone(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={weatherSave.isPending}
+                    className="rounded-xl"
+                  >
+                    {weatherSave.isPending
+                      ? "Salvando…"
+                      : "Salvar configurações"}
+                  </Button>
+                </form>
               </CardContent>
             </Card>
           </TabsContent>

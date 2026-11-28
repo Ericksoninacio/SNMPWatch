@@ -1,7 +1,11 @@
-const WEATHER_LOCATION = {
+export const DEFAULT_WEATHER_SETTINGS = {
+  enabled: true,
   latitude: -16.701356,
   longitude: -54.683864,
+  locationName: "Rondonópolis, MT",
+  displayName: "",
   timezone: "America/Cuiaba",
+  refreshIntervalMinutes: 30,
 };
 
 type OpenMeteoResponse = {
@@ -17,10 +21,7 @@ type OpenMeteoResponse = {
     wind_speed_10m: number;
     wind_gusts_10m: number;
   };
-  hourly: {
-    time: string[];
-    precipitation_probability: number[];
-  };
+  hourly: { time: string[]; precipitation_probability: number[] };
   daily: {
     time: string[];
     weather_code: number[];
@@ -37,8 +38,14 @@ type OpenMeteoResponse = {
   };
 };
 
+export type WeatherSettings = typeof DEFAULT_WEATHER_SETTINGS;
 export type WeatherForecast = {
-  location: typeof WEATHER_LOCATION;
+  location: {
+    latitude: number;
+    longitude: number;
+    name: string;
+    displayName: string;
+  };
   gridPoint: { latitude: number; longitude: number; elevation: number };
   timezone: string;
   fetchedAt: string;
@@ -67,11 +74,13 @@ export type WeatherForecast = {
   }>;
 };
 
-export async function getLocalWeatherForecast(): Promise<WeatherForecast> {
+export async function getLocalWeatherForecast(
+  settings: WeatherSettings
+): Promise<WeatherForecast> {
   const params = new URLSearchParams({
-    latitude: String(WEATHER_LOCATION.latitude),
-    longitude: String(WEATHER_LOCATION.longitude),
-    timezone: WEATHER_LOCATION.timezone,
+    latitude: String(settings.latitude),
+    longitude: String(settings.longitude),
+    timezone: settings.timezone,
     forecast_days: "7",
     current:
       "temperature_2m,weather_code,precipitation,wind_speed_10m,wind_gusts_10m",
@@ -83,9 +92,8 @@ export async function getLocalWeatherForecast(): Promise<WeatherForecast> {
     `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
     { signal: AbortSignal.timeout(10_000) }
   );
-  if (!response.ok) {
+  if (!response.ok)
     throw new Error(`Open-Meteo respondeu HTTP ${response.status}`);
-  }
   const data = (await response.json()) as OpenMeteoResponse;
   const currentHourIndex = data.hourly.time.findIndex(
     time =>
@@ -96,9 +104,13 @@ export async function getLocalWeatherForecast(): Promise<WeatherForecast> {
     currentHourIndex >= 0
       ? (data.hourly.precipitation_probability[currentHourIndex] ?? null)
       : null;
-
   return {
-    location: WEATHER_LOCATION,
+    location: {
+      latitude: settings.latitude,
+      longitude: settings.longitude,
+      name: settings.locationName,
+      displayName: settings.displayName || settings.locationName,
+    },
     gridPoint: {
       latitude: data.latitude,
       longitude: data.longitude,

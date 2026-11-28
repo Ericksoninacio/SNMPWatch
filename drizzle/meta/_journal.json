@@ -71,6 +71,13 @@
       "when": 1795599350204,
       "tag": "0009_same_triton",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1795860096684,
+      "tag": "0010_weather_settings",
+      "breakpoints": true
     }
   ]
 }

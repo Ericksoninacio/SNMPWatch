@@ -44,6 +44,12 @@ const deviceTypeLabel: Record<string, string> = {
 };
 
 type WeatherForecast = {
+  location: {
+    latitude: number;
+    longitude: number;
+    name: string;
+    displayName: string;
+  };
   timezone: string;
   fetchedAt: string;
   current: {
@@ -83,9 +89,16 @@ export default function Home() {
     enabled: authDisabled || Boolean(user),
     refetchInterval: 30_000,
   });
-  const weatherQuery = trpc.weather.forecast.useQuery(undefined, {
+  const weatherConfigQuery = trpc.weather.config.useQuery(undefined, {
     enabled: authDisabled || Boolean(user),
-    refetchInterval: 30 * 60_000,
+    refetchInterval: 60_000,
+  });
+  const weatherQuery = trpc.weather.forecast.useQuery(undefined, {
+    enabled:
+      (authDisabled || Boolean(user)) &&
+      weatherConfigQuery.data?.enabled === true,
+    refetchInterval:
+      (weatherConfigQuery.data?.refreshIntervalMinutes ?? 30) * 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
@@ -343,12 +356,14 @@ export default function Home() {
           />
         </section>
 
-        <WeatherCard
-          data={weatherQuery.data}
-          isLoading={weatherQuery.isLoading}
-          isError={weatherQuery.isError}
-          onRetry={() => weatherQuery.refetch()}
-        />
+        {weatherConfigQuery.data?.enabled !== false && (
+          <WeatherCard
+            data={weatherQuery.data}
+            isLoading={weatherQuery.isLoading || weatherConfigQuery.isLoading}
+            isError={weatherQuery.isError}
+            onRetry={() => weatherQuery.refetch()}
+          />
+        )}
 
         <section className="mt-5 grid gap-4 xl:grid-cols-[1.08fr_1.08fr_0.94fr]">
           <Card className="h-full rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)] dark:border-[#453a22] dark:bg-[#24211a]">
@@ -675,7 +690,8 @@ function WeatherCard({
             Condições em tempo real
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            -16.701356, -54.683864 · Open-Meteo · atualizado às{" "}
+            {data.location.displayName} · {data.location.latitude.toFixed(6)},{" "}
+            {data.location.longitude.toFixed(6)} · Open-Meteo · atualizado às{" "}
             {new Date(data.fetchedAt).toLocaleTimeString("pt-BR", {
               hour: "2-digit",
               minute: "2-digit",
