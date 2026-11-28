@@ -392,32 +392,30 @@ type ApplicationBackup = {
 };
 
 function restoreDate(value: unknown) {
-  return typeof value === "string" ? new Date(value) : value;
+  if (value instanceof Date) return value;
+  if (typeof value === "string" || typeof value === "number") {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime()))
+      throw new Error("O backup contém uma data inválida");
+    return date;
+  }
+  if (value && typeof value === "object" && "$date" in value) {
+    return restoreDate((value as { $date: unknown }).$date);
+  }
+  return value;
 }
 
 function normalizeRows(rows: BackupRow[]) {
   return rows.map(row => {
     const normalized = { ...row };
-    for (const field of [
-      "createdAt",
-      "updatedAt",
-      "lastSignedIn",
-      "lastSeenAt",
-      "lastCheckedAt",
-      "lastAttemptAt",
-      "lastSuccessAt",
-      "openedAt",
-      "acknowledgedAt",
-      "resolvedAt",
-      "observedAt",
-      "discoveredAt",
-    ]) {
+    for (const field of Object.keys(normalized)) {
       if (
-        field in normalized &&
+        field.endsWith("At") &&
         normalized[field] !== null &&
         normalized[field] !== undefined
-      )
+      ) {
         normalized[field] = restoreDate(normalized[field]);
+      }
     }
     return normalized;
   });
