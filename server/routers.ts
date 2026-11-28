@@ -29,6 +29,8 @@ import {
   updateNetworkRangeDiscovery,
   getWeatherSettings,
   saveWeatherSettings,
+  exportApplicationBackup,
+  restoreApplicationBackup,
 } from "./db";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
 import { isAuthDisabled } from "./_core/authMode";
@@ -437,6 +439,28 @@ export const appRouter = router({
         })
       )
       .mutation(({ input }) => testConfiguredEmail(input.recipient)),
+  }),
+
+  backup: router({
+    export: localAdminProcedure.query(() => exportApplicationBackup()),
+    restore: localAdminProcedure
+      .input(
+        z.object({
+          version: z.literal(1),
+          exportedAt: z.string().optional(),
+          tables: z.object({
+            devices: z.array(z.record(z.string(), z.any())),
+            deviceMetrics: z.array(z.record(z.string(), z.any())),
+            printerCollectionStates: z.array(z.record(z.string(), z.any())),
+            alerts: z.array(z.record(z.string(), z.any())),
+            emailNotificationSettings: z.array(z.record(z.string(), z.any())),
+            emailNotificationRecipients: z.array(z.record(z.string(), z.any())),
+            networkRanges: z.array(z.record(z.string(), z.any())),
+            weatherSettings: z.array(z.record(z.string(), z.any())),
+          }),
+        })
+      )
+      .mutation(async ({ input }) => restoreApplicationBackup(input)),
   }),
 
   discovery: router({

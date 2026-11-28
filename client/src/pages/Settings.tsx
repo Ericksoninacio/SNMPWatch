@@ -8,6 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
 import {
+  ArchiveRestore,
+  Download,
   LocateFixed,
   Mail,
   MapPin,
@@ -15,14 +17,19 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
+  Upload,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 export default function Settings() {
   const query = trpc.emailNotifications.config.useQuery();
   const weatherQuery = trpc.weather.config.useQuery();
+  const backupQuery = trpc.backup.export.useQuery(undefined, {
+    enabled: false,
+  });
   const utils = trpc.useUtils();
+  const restoreInputRef = useRef<HTMLInputElement>(null);
   const [host, setHost] = useState("smtp.gmail.com");
   const [port, setPort] = useState<465 | 587>(465);
   const [email, setEmail] = useState("");
@@ -93,6 +100,65 @@ export default function Settings() {
     },
     onError: error => toast.error(error.message),
   });
+  const restore = trpc.backup.restore.useMutation({
+    onSuccess: () => {
+      toast.success("Backup restaurado com sucesso");
+      window.location.reload();
+    },
+    onError: error =>
+      toast.error(`Não foi possível restaurar o backup: ${error.message}`),
+  });
+
+  const downloadBackup = async () => {
+    try {
+      const backup = await backupQuery.refetch();
+      if (!backup.data) throw new Error("O servidor não retornou o backup");
+      const blob = new Blob([JSON.stringify(backup.data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `snmpwatch-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success("Backup baixado com sucesso");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível gerar o backup"
+      );
+    }
+  };
+
+  const readBackupFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const backup = JSON.parse(String(reader.result)) as {
+          version?: number;
+          tables?: unknown;
+        };
+        if (backup.version !== 1 || !backup.tables)
+          throw new Error("Arquivo de backup incompatível");
+        if (
+          !window.confirm(
+            "A restauração substituirá os dispositivos, métricas, alertas, redes e configurações atuais. Deseja continuar?"
+          )
+        )
+          return;
+        restore.mutate(backup as never);
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Arquivo de backup inválido"
+        );
+      }
+    };
+    reader.onerror = () =>
+      toast.error("Não foi possível ler o arquivo selecionado");
+    reader.readAsText(file);
+  };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -136,12 +202,68 @@ export default function Settings() {
             </TabsTrigger>
           </TabsList>
           <TabsContent value="general">
-            <Card className="rounded-2xl">
-              <CardContent className="p-6 text-sm text-muted-foreground">
-                As configurações gerais do monitoramento permanecem no canal
-                existente.
-              </CardContent>
-            </Card>
+            <div className="space-y-6">
+              <Card className="rounded-2xl">
+                <CardContent className="p-6 text-sm text-muted-foreground">
+                  As configurações gerais do monitoramento permanecem no canal
+                  existente.
+                </CardContent>
+              </Card>
+              <Card className="rounded-2xl border-border bg-card">
+                <CardHeader className="border-b border-muted px-6 py-5">
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <ArchiveRestore className="h-5 w-5 text-primary" /> Backup e
+                    restauração
+                  </CardTitle>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Exporte os dados persistidos do SNMPWatch para um arquivo ou
+                    restaure uma cópia anterior.
+                  </p>
+                </CardHeader>
+                <CardContent className="space-y-4 p-6">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                    O backup inclui dispositivos, métricas, alertas, redes,
+                    estados e configurações. A senha SMTP não é exportada por
+                    segurança; uma restauração mantém a senha já cadastrada no
+                    servidor.
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      type="button"
+                      className="rounded-xl"
+                      onClick={() => void downloadBackup()}
+                      disabled={backupQuery.isFetching}
+                    >
+                      <Download className="mr-2 h-4 w-4" />
+                      {backupQuery.isFetching
+                        ? "Gerando backup…"
+                        : "Baixar backup"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="rounded-xl"
+                      onClick={() => restoreInputRef.current?.click()}
+                      disabled={restore.isPending}
+                    >
+                      <Upload className="mr-2 h-4 w-4" />
+                      {restore.isPending ? "Restaurando…" : "Restaurar backup"}
+                    </Button>
+                    <input
+                      ref={restoreInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      className="hidden"
+                      onChange={event => {
+                        const file = event.target.files?.[0];
+                        if (file) readBackupFile(file);
+                        event.target.value = "";
+                      }}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
           <TabsContent value="email" className="space-y-6">
             <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">

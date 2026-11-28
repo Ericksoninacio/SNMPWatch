@@ -345,6 +345,140 @@ export async function saveWeatherSettings(input: {
   return { id: Number(result[0].insertId) };
 }
 
+export async function exportApplicationBackup() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [
+    deviceRows,
+    metricRows,
+    printerStateRows,
+    alertRows,
+    emailSettingsRows,
+    recipientRows,
+    networkRows,
+    weatherRows,
+  ] = await Promise.all([
+    db.select().from(devices),
+    db.select().from(deviceMetrics),
+    db.select().from(printerCollectionStates),
+    db.select().from(alerts),
+    db.select().from(emailNotificationSettings),
+    db.select().from(emailNotificationRecipients),
+    db.select().from(networkRanges),
+    db.select().from(weatherSettings),
+  ]);
+  return {
+    version: 1 as const,
+    exportedAt: new Date().toISOString(),
+    tables: {
+      devices: deviceRows,
+      deviceMetrics: metricRows,
+      printerCollectionStates: printerStateRows,
+      alerts: alertRows,
+      emailNotificationSettings: emailSettingsRows.map(
+        ({ appPasswordEncrypted: _secret, ...settings }) => settings
+      ),
+      emailNotificationRecipients: recipientRows,
+      networkRanges: networkRows,
+      weatherSettings: weatherRows,
+    },
+  };
+}
+
+type BackupRow = Record<string, unknown>;
+type ApplicationBackup = {
+  version: 1;
+  tables: Record<string, BackupRow[]>;
+};
+
+function restoreDate(value: unknown) {
+  return typeof value === "string" ? new Date(value) : value;
+}
+
+function normalizeRows(rows: BackupRow[]) {
+  return rows.map(row => {
+    const normalized = { ...row };
+    for (const field of [
+      "createdAt",
+      "updatedAt",
+      "lastSignedIn",
+      "lastSeenAt",
+      "lastCheckedAt",
+      "lastAttemptAt",
+      "lastSuccessAt",
+      "openedAt",
+      "acknowledgedAt",
+      "resolvedAt",
+      "observedAt",
+      "discoveredAt",
+    ]) {
+      if (
+        field in normalized &&
+        normalized[field] !== null &&
+        normalized[field] !== undefined
+      )
+        normalized[field] = restoreDate(normalized[field]);
+    }
+    return normalized;
+  });
+}
+
+export async function restoreApplicationBackup(backup: ApplicationBackup) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const tables = backup.tables;
+  const currentEmailSettings = await db
+    .select({
+      appPasswordEncrypted: emailNotificationSettings.appPasswordEncrypted,
+    })
+    .from(emailNotificationSettings)
+    .limit(1);
+  const preservedAppPassword = currentEmailSettings[0]?.appPasswordEncrypted;
+  await db.transaction(async tx => {
+    await tx.delete(deviceMetrics);
+    await tx.delete(printerCollectionStates);
+    await tx.delete(alerts);
+    await tx.delete(devices);
+    await tx.delete(emailNotificationRecipients);
+    await tx.delete(emailNotificationSettings);
+    await tx.delete(networkRanges);
+    await tx.delete(weatherSettings);
+    if (tables.devices?.length)
+      await tx.insert(devices).values(normalizeRows(tables.devices) as never);
+    if (tables.deviceMetrics?.length)
+      await tx
+        .insert(deviceMetrics)
+        .values(normalizeRows(tables.deviceMetrics) as never);
+    if (tables.printerCollectionStates?.length)
+      await tx
+        .insert(printerCollectionStates)
+        .values(normalizeRows(tables.printerCollectionStates) as never);
+    if (tables.alerts?.length)
+      await tx.insert(alerts).values(normalizeRows(tables.alerts) as never);
+    if (tables.emailNotificationSettings?.length) {
+      const rows = normalizeRows(tables.emailNotificationSettings).map(row => ({
+        ...row,
+        appPasswordEncrypted: preservedAppPassword ?? "",
+      }));
+      if (rows.length && rows[0].appPasswordEncrypted)
+        await tx.insert(emailNotificationSettings).values(rows as never);
+    }
+    if (tables.emailNotificationRecipients?.length)
+      await tx
+        .insert(emailNotificationRecipients)
+        .values(normalizeRows(tables.emailNotificationRecipients) as never);
+    if (tables.networkRanges?.length)
+      await tx
+        .insert(networkRanges)
+        .values(normalizeRows(tables.networkRanges) as never);
+    if (tables.weatherSettings?.length)
+      await tx
+        .insert(weatherSettings)
+        .values(normalizeRows(tables.weatherSettings) as never);
+  });
+  return { success: true as const };
+}
+
 export async function addEmailNotificationRecipient(email: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
