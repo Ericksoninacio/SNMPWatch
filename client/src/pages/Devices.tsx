@@ -27,6 +27,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Printer,
   RadioTower,
   RefreshCw,
   Search,
@@ -445,7 +446,7 @@ export default function Devices({
     });
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
+      <div className="screen-only mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
         <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
@@ -461,30 +462,38 @@ export default function Devices({
               {moduleDescription}
             </p>
           </div>
-          <Button
-            onClick={() =>
-              setDialog({
-                form: {
-                  ...blankForm(),
-                  deviceType: newDeviceType,
-                },
-              })
-            }
-            className="h-11 rounded-xl bg-primary px-5 text-white hover:bg-primary/90"
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            {deviceTypeFilter === "printer"
-              ? "Nova impressora"
-              : deviceTypeFilter === "ups"
-                ? "Novo nobreak"
-                : deviceTypeFilter === "server"
-                  ? "Novo servidor"
-                  : deviceTypeFilter === "facial"
-                    ? "Novo iDFace Facial"
-                    : deviceTypeFilter === "thermostat"
-                      ? "Novo termostato"
-                      : "Novo dispositivo"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {isNetworkModule && (
+              <Button type="button" variant="outline" onClick={() => window.print()} className="h-11 rounded-xl">
+                <Printer className="mr-2 h-4 w-4" />
+                Imprimir relatório
+              </Button>
+            )}
+            <Button
+              onClick={() =>
+                setDialog({
+                  form: {
+                    ...blankForm(),
+                    deviceType: newDeviceType,
+                  },
+                })
+              }
+              className="h-11 rounded-xl bg-primary px-5 text-white hover:bg-primary/90"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {deviceTypeFilter === "printer"
+                ? "Nova impressora"
+                : deviceTypeFilter === "ups"
+                  ? "Novo nobreak"
+                  : deviceTypeFilter === "server"
+                    ? "Novo servidor"
+                    : deviceTypeFilter === "facial"
+                      ? "Novo iDFace Facial"
+                      : deviceTypeFilter === "thermostat"
+                        ? "Novo termostato"
+                        : "Novo dispositivo"}
+            </Button>
+          </div>
         </header>
         <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-0 flex-1">
@@ -745,6 +754,13 @@ export default function Devices({
           lista.
         </p>
       </div>
+      {isNetworkModule && (
+        <NetworkPrintReport
+          devices={devices}
+          trafficByDevice={trafficByDevice}
+          generatedAt={new Date()}
+        />
+      )}
       {dialog && (
         <DeviceDialog
           state={dialog}
@@ -757,6 +773,97 @@ export default function Devices({
         />
       )}
     </DashboardLayout>
+  );
+}
+
+function NetworkPrintReport({
+  devices,
+  trafficByDevice,
+  generatedAt,
+}: {
+  devices: Array<{
+    id: number;
+    name: string;
+    ipAddress: string;
+    port: number;
+    manufacturer: string | null;
+    model: string | null;
+    location: string | null;
+    department: string | null;
+    snmpVersion: string;
+    status: string;
+    lastCheckedAt: Date | string | null;
+  }>;
+  trafficByDevice: Map<number, TrafficSummary>;
+  generatedAt: Date;
+}) {
+  return (
+    <main className="network-print-report">
+      <header className="mb-6 border-b-2 border-black pb-4">
+        <h1 className="text-2xl font-bold">Relatório de equipamentos de rede</h1>
+        <p className="mt-1 text-sm">SNMPWatch · Gerado em {generatedAt.toLocaleString("pt-BR")}</p>
+        <p className="mt-2 text-xs">Inventário atual de switches, roteadores e access points monitorados.</p>
+      </header>
+      <section className="mb-6 grid grid-cols-4 gap-3 text-sm">
+        <div className="border border-black p-2"><b>Total</b><br />{devices.length}</div>
+        <div className="border border-black p-2"><b>Online</b><br />{devices.filter(device => device.status === "online").length}</div>
+        <div className="border border-black p-2"><b>Offline</b><br />{devices.filter(device => device.status === "offline").length}</div>
+        <div className="border border-black p-2"><b>Com tráfego</b><br />{devices.filter(device => trafficByDevice.get(device.id)?.hasRate).length}</div>
+      </section>
+      <div className="space-y-6">
+        {devices.map(device => <NetworkPrintDevice key={device.id} device={device} traffic={trafficByDevice.get(device.id)} />)}
+      </div>
+      <footer className="mt-8 border-t border-black pt-2 text-[10px]">Relatório gerado pelo SNMPWatch. Os valores representam a última coleta disponível no momento da impressão.</footer>
+    </main>
+  );
+}
+
+function NetworkPrintDevice({
+  device,
+  traffic,
+}: {
+  device: {
+    id: number;
+    name: string;
+    ipAddress: string;
+    port: number;
+    manufacturer: string | null;
+    model: string | null;
+    location: string | null;
+    department: string | null;
+    snmpVersion: string;
+    status: string;
+    lastCheckedAt: Date | string | null;
+  };
+  traffic?: TrafficSummary;
+}) {
+  const metricsQuery = trpc.devices.metrics.useQuery({ deviceId: device.id });
+  const metrics = metricsQuery.data ?? [];
+  const byKey = new Map(metrics.map(metric => [metric.metricKey, metric]));
+  const ports = new Map<string, { name: string; status: string; speed: string; errors: string; discards: string }>();
+  for (const metric of metrics) {
+    const match = /^port_(\d+)_(.+)$/.exec(metric.metricKey);
+    if (!match) continue;
+    const [, index, field] = match;
+    const port = ports.get(index) ?? { name: metric.label.split(" · ")[0] || `Interface ${index}`, status: "—", speed: "—", errors: "0", discards: "0" };
+    const value = metric.valueNumeric !== null ? `${metric.valueNumeric}${metric.unit ? ` ${metric.unit}` : ""}` : metric.valueText || "—";
+    if (field === "status") port.status = value;
+    if (field === "speed") port.speed = value;
+    if (field === "in_errors") port.errors = value;
+    if (field === "out_discards") port.discards = value;
+    ports.set(index, port);
+  }
+  const uptime = byKey.get("network_uptime")?.valueText || traffic?.uptimeText || "—";
+  return (
+    <section className="break-inside-avoid border border-black p-3">
+      <div className="flex items-start justify-between gap-4 border-b border-black pb-2">
+        <div><h2 className="text-lg font-bold">{device.name}</h2><p className="text-xs">{device.manufacturer || "Fabricante não informado"}{device.model ? ` · ${device.model}` : ""} · {device.location || device.department || "Local não informado"}</p></div>
+        <div className="text-right text-xs"><b>{device.status.toUpperCase()}</b><br />Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "—"}</div>
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-3 text-xs"><p><b>IP / porta</b><br />{device.ipAddress}:{device.port}</p><p><b>Protocolo</b><br />SNMP {device.snmpVersion}</p><p><b>Uptime</b><br />{uptime}</p><p><b>Tráfego</b><br />RX {formatRate(traffic?.rxBps ?? null)} · TX {formatRate(traffic?.txBps ?? null)}</p></div>
+      <table className="mt-3 w-full border-collapse text-[10px]"><thead><tr className="border-y border-black text-left"><th className="p-1">Interface</th><th className="p-1">Estado</th><th className="p-1">Velocidade</th><th className="p-1">Erros</th><th className="p-1">Descartes</th></tr></thead><tbody>{[...ports.entries()].sort(([left], [right]) => Number(left) - Number(right)).map(([index, port]) => <tr key={index} className="border-b border-gray-300"><td className="p-1 font-mono">{port.name}</td><td className="p-1">{port.status}</td><td className="p-1">{port.speed}</td><td className="p-1">{port.errors}</td><td className="p-1">{port.discards}</td></tr>)}</tbody></table>
+      {ports.size === 0 && <p className="mt-3 text-xs">Nenhuma interface registrada na última coleta.</p>}
+    </section>
   );
 }
 

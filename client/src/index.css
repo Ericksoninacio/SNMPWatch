@@ -246,3 +246,37 @@
     border-color: #453a22 !important;
   }
 }
+
+.network-print-report {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .screen-only,
+  [data-slot="sidebar"],
+  [data-slot="sidebar-content"] {
+    display: none !important;
+  }
+
+  .network-print-report {
+    display: block !important;
+    color: #000 !important;
+    font-family: Arial, sans-serif;
+  }
+
+  .network-print-report .break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
