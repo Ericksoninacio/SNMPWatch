@@ -27,7 +27,8 @@ function labelForPort(port: number | null, remotePort: string | null) {
 export default function Topology() {
   const query = trpc.devices.topology.useQuery(undefined, { refetchInterval: 30000 });
   const graph = query.data;
-  const networkDevices = graph?.devices.filter(device => ["network", "router", "access_point"].includes(device.deviceType)) ?? [];
+  const networkDevices = graph?.devices.filter(device => device.deviceType === "network") ?? [];
+  const switchIds = useMemo(() => new Set(networkDevices.map(device => device.id)), [networkDevices]);
   const stpByDevice = useMemo(() => new Map((graph?.stp ?? []).map(snapshot => [snapshot.deviceId, snapshot])), [graph?.stp]);
   const [positions, setPositions] = useState<Map<number, Point>>(new Map());
   const [zoom, setZoom] = useState(0.82);
@@ -74,11 +75,12 @@ export default function Topology() {
       });
     });
     return next;
-  }, [graph?.links, layoutMode, networkDevices, positions, rootId, towerAnchorId]);
+  }, [layoutMode, networkDevices, positions, towerAnchorId]);
 
   const linksForRender = useMemo(() => {
     const seen = new Set<string>();
     return (graph?.links ?? []).flatMap(link => {
+      if (!switchIds.has(link.deviceId)) return [];
       const remote = networkDevices.find(device => device.name === link.remoteSystemName || device.ipAddress === link.remoteManagementAddress);
       if (!remote || remote.id === link.deviceId) return [];
       const key = [link.deviceId, remote.id].sort((a, b) => a - b).join(":");
@@ -87,7 +89,7 @@ export default function Topology() {
       const port = (graph?.ports ?? []).find(item => item.deviceId === link.deviceId && item.portIndex === link.localPort);
       return [{ link, remote, port }];
     });
-  }, [graph?.links, graph?.ports, networkDevices]);
+  }, [graph?.links, graph?.ports, networkDevices, switchIds]);
 
   function svgPoint(event: PointerEvent<SVGElement>): Point {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -136,10 +138,10 @@ export default function Topology() {
       },
       // O payload é composto somente por dados topológicos; credenciais SNMP
       // e comunidades nunca são retornadas por devices.topology.
-      devices: graph.devices,
-      spanningTree: graph.stp,
-      ports: graph.ports,
-      links: graph.links,
+      devices: graph.devices.filter(device => switchIds.has(device.id)),
+      spanningTree: graph.stp.filter(snapshot => switchIds.has(snapshot.deviceId)),
+      ports: graph.ports.filter(port => switchIds.has(port.deviceId)),
+      links: graph.links.filter(link => switchIds.has(link.deviceId)),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
