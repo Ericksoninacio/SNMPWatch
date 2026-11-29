@@ -31,6 +31,10 @@ Abra **Configurações → Notificações por E-mail**, mantenha o servidor `smt
 
 Defina `SNMPWATCH_SMTP_ENCRYPTION_KEY` no ambiente com uma chave aleatória longa e estável antes de salvar a configuração. Em instalações legadas, se essa variável estiver vazia, o sistema usa `MANUS_JWT_SECRET` como fallback. Após salvar, use **Testar configuração SMTP**. Desativar o e-mail interrompe as tentativas SMTP, mas preserva as configurações e não altera o canal de notificações Manus.
 
+## Exportação seletiva da topologia
+
+Em **Topologia**, marque somente os switches que deseja compartilhar no painel **Dispositivos para exportar**. Use **Selecionar todos** ou **Limpar seleção** conforme necessário e clique em **Exportar em partes**. O navegador baixará seis arquivos JSON menores: um manifesto e cinco partes com dispositivos, Spanning Tree, portas STP, enlaces LLDP e layout. Os arquivos pertencem ao mesmo conjunto quando possuem o mesmo `exportId` no manifesto e nas partes. Nenhuma credencial SNMP ou community é incluída, e somente os switches selecionados entram nos dados exportados.
+
 Start with the Webdev skill's default-template guide. Platform login, storage, payments and service contracts live in its shared references; read the relevant capability before extending its helper.
 
 `server/_core/publicConfig.ts` exposes only named public runtime values. Private keys stay server-side. The platform serves managed `/manus-storage/` assets; the application does not register a second proxy.

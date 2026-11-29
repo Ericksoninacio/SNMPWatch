@@ -33,6 +33,10 @@ O backend persiste `stpSnapshots`, `stpPorts` e `topologyLinks` em SQLite, atual
 
 Esta fase não mistura STP com roteamento: gateway, tabela de rotas, caminho até a internet e redundância L3 serão uma camada posterior. PVST/PVST+ e MSTP proprietários serão adicionados por perfis quando a MIB específica do fabricante estiver disponível.
 
+### Exportação seletiva da topologia
+
+Na página `/topologia`, o usuário pode marcar os switches que deseja compartilhar antes de exportar. A exportação considera somente os equipamentos selecionados e seus snapshots STP, portas STP e enlaces LLDP de origem correspondente; o mapa operacional continua exibindo todos os switches descobertos. Para evitar arquivos grandes, o botão **Exportar em partes** gera um conjunto de JSON menores: `00-manifest.json`, `01-dispositivos.json`, `02-spanning-tree.json`, `03-portas-stp.json`, `04-enlaces-lldp.json` e `05-layout.json`. Todos carregam o mesmo `exportId`, e o manifesto registra os nomes dos arquivos, o escopo `switches-only` e as quantidades para conferência. Credenciais SNMP e communities nunca fazem parte do pacote.
+
 ## Histórico e retenção
 
 Cada coleta grava somente métricas observadas, com `observedAt`, `deviceId`, `metricType`, `metricKey`, valor numérico/textual e unidade. Estado e disponibilidade possuem tabela própria de eventos para calcular uptime; contadores de páginas e tráfego preservam leituras brutas para calcular variação por período. Alertas possuem ciclo aberto/reconhecido/resolvido e trilha de alterações. A retenção será configurável por ambiente/grupo e preparada para agregação diária, evitando consultas desnecessárias em centenas de dispositivos.
