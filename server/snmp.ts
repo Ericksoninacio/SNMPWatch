@@ -1590,6 +1590,7 @@ export function inferManufacturer(text: string) {
     "HP",
     "Hewlett-Packard",
     "Cisco",
+    "Intelbras",
     "Aruba",
     "MikroTik",
     "Fortinet",

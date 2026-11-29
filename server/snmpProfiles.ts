@@ -175,8 +175,8 @@ export const CISCO_CATALYST_1300_PROFILE: SnmpProfile = {
 
 export const GENERIC_SG1002_PROFILE: SnmpProfile = {
   key: "generic-sg-1002",
-  name: "Switch SG 1002",
-  manufacturer: "Genérico",
+  name: "Intelbras SG 1002",
+  manufacturer: "Intelbras",
   model: "SG 1002",
   deviceType: "network",
   sysObjectIds: [],

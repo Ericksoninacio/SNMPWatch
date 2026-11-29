@@ -7,6 +7,7 @@ import {
   DELL_EMC_N1524P_PROFILE,
   DELL_EMC_N1548P_PROFILE,
   GENERIC_NETWORK_PROFILE,
+  GENERIC_SG1002_PROFILE,
   INTELBRAS_S2352G_PROFILE,
   detectAutomaticSnmpProfile,
   resolveSnmpProfile,
@@ -64,6 +65,10 @@ describe("SNMP profiles", () => {
     expect(resolveSnmpProfile({ model: "INTELBRAS S2352G-PB" }).profile).toBe(
       INTELBRAS_S2352G_PROFILE
     );
+    expect(
+      resolveSnmpProfile({ model: "SG 1002 PoE L2+ Gigabit Ethernet Switch" })
+        .profile
+    ).toBe(GENERIC_SG1002_PROFILE);
     expect(
       resolveSnmpProfile({ model: "Catalyst 1300 Series Managed Switch" })
         .profile
