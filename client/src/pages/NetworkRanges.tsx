@@ -5,8 +5,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
-import { Cable, CheckCircle2, Plus, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import {
+  Cable,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 const examples = [
@@ -21,6 +28,20 @@ export default function NetworkRanges() {
   const rangesQuery = trpc.networkRanges.list.useQuery();
   const utils = trpc.useUtils();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingRange, setEditingRange] = useState<{
+    id: number;
+    cidr: string;
+    name: string | null;
+    description: string | null;
+  } | null>(null);
+  const deleteMutation = trpc.networkRanges.delete.useMutation({
+    onSuccess: async () => {
+      await utils.networkRanges.list.invalidate();
+      toast.success("Rede excluída");
+    },
+    onError: error =>
+      toast.error(error.message || "Não foi possível excluir a rede"),
+  });
 
   return (
     <DashboardLayout>
@@ -40,7 +61,10 @@ export default function NetworkRanges() {
             </p>
           </div>
           <Button
-            onClick={() => setDialogOpen(true)}
+            onClick={() => {
+              setEditingRange(null);
+              setDialogOpen(true);
+            }}
             className="h-11 rounded-xl bg-primary px-5 text-white hover:bg-primary/90"
           >
             <Plus className="mr-2 h-4 w-4" />
@@ -99,12 +123,41 @@ export default function NetworkRanges() {
                         </p>
                       </div>
                     </div>
-                    <Badge
-                      variant="outline"
-                      className="w-fit rounded-full border-[#b8ddc1] bg-[#edf8ef] px-2.5 py-1 text-[11px] text-[#2d7a45]"
-                    >
-                      <CheckCircle2 className="mr-1 h-3 w-3" /> Ativa
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="w-fit rounded-full border-[#b8ddc1] bg-[#edf8ef] px-2.5 py-1 text-[11px] text-[#2d7a45]"
+                      >
+                        <CheckCircle2 className="mr-1 h-3 w-3" /> Ativa
+                      </Badge>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-lg"
+                        onClick={() => {
+                          setEditingRange(range);
+                          setDialogOpen(true);
+                        }}
+                      >
+                        <Pencil className="mr-1.5 h-3.5 w-3.5" /> Editar
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        disabled={deleteMutation.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Excluir a faixa ${range.cidr}? Esta ação não pode ser desfeita.`
+                            )
+                          )
+                            deleteMutation.mutate({ id: range.id });
+                        }}
+                      >
+                        <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Excluir
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -132,7 +185,11 @@ export default function NetworkRanges() {
       <NetworkRangeDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onCreated={() => void utils.networkRanges.list.invalidate()}
+        range={editingRange}
+        onSaved={() => {
+          void utils.networkRanges.list.invalidate();
+          setEditingRange(null);
+        }}
       />
     </DashboardLayout>
   );
@@ -141,11 +198,18 @@ export default function NetworkRanges() {
 function NetworkRangeDialog({
   open,
   onOpenChange,
-  onCreated,
+  range,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated: () => void;
+  range: {
+    id: number;
+    cidr: string;
+    name: string | null;
+    description: string | null;
+  } | null;
+  onSaved: () => void;
 }) {
   const [cidr, setCidr] = useState("");
   const [name, setName] = useState("");
@@ -153,7 +217,7 @@ function NetworkRangeDialog({
   const createMutation = trpc.networkRanges.create.useMutation({
     onSuccess: () => {
       toast.success("Rede cadastrada");
-      onCreated();
+      onSaved();
       onOpenChange(false);
       setCidr("");
       setName("");
@@ -162,13 +226,35 @@ function NetworkRangeDialog({
     onError: error =>
       toast.error(error.message || "Não foi possível cadastrar a rede"),
   });
+  const updateMutation = trpc.networkRanges.update.useMutation({
+    onSuccess: () => {
+      toast.success("Rede atualizada");
+      onSaved();
+      onOpenChange(false);
+    },
+    onError: error =>
+      toast.error(error.message || "Não foi possível atualizar a rede"),
+  });
+  useEffect(() => {
+    if (range) {
+      setCidr(range.cidr);
+      setName(range.name ?? "");
+      setDescription(range.description ?? "");
+    } else {
+      setCidr("");
+      setName("");
+      setDescription("");
+    }
+  }, [range]);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    createMutation.mutate({
+    const values = {
       cidr,
       name: name || undefined,
       description: description || undefined,
-    });
+    };
+    if (range) updateMutation.mutate({ id: range.id, ...values });
+    else createMutation.mutate(values);
   };
   return (
     <div
@@ -179,7 +265,7 @@ function NetworkRangeDialog({
           Cadastro manual
         </p>
         <h2 className="mt-2 text-xl font-semibold text-foreground">
-          Adicionar rede monitorada
+          {range ? "Editar rede monitorada" : "Adicionar rede monitorada"}
         </h2>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           Informe uma rede IPv4 em formato CIDR. Exemplos:{" "}
@@ -222,10 +308,14 @@ function NetworkRangeDialog({
             </Button>
             <Button
               type="submit"
-              disabled={createMutation.isPending}
+              disabled={createMutation.isPending || updateMutation.isPending}
               className="rounded-xl bg-primary text-white hover:bg-primary/90"
             >
-              {createMutation.isPending ? "Salvando…" : "Salvar rede"}
+              {createMutation.isPending || updateMutation.isPending
+                ? "Salvando…"
+                : range
+                  ? "Salvar alterações"
+                  : "Salvar rede"}
             </Button>
           </div>
         </form>

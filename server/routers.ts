@@ -27,6 +27,8 @@ import {
   removeEmailNotificationRecipient,
   updateDevice,
   updateNetworkRangeDiscovery,
+  updateNetworkRange,
+  deleteNetworkRange,
   getWeatherSettings,
   saveWeatherSettings,
   exportApplicationBackup,
@@ -374,6 +376,26 @@ export const appRouter = router({
           description: input.description || null,
         })
       ),
+    update: localProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          cidr: ipv4CidrSchema,
+          name: z.string().trim().max(120).optional(),
+          description: z.string().trim().max(500).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { id, ...values } = input;
+        return updateNetworkRange(id, {
+          cidr: values.cidr,
+          name: values.name || null,
+          description: values.description || null,
+        });
+      }),
+    delete: localProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(({ input }) => deleteNetworkRange(input.id)),
   }),
 
   emailNotifications: router({

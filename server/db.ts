@@ -152,6 +152,23 @@ export async function createNetworkRange(input: InsertNetworkRange) {
   return rows[0];
 }
 
+export async function updateNetworkRange(
+  id: number,
+  input: Pick<InsertNetworkRange, "cidr" | "name" | "description">
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(networkRanges).set(input).where(eq(networkRanges.id, id));
+  return { id };
+}
+
+export async function deleteNetworkRange(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(networkRanges).where(eq(networkRanges.id, id));
+  return { id };
+}
+
 export async function getDeviceById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
