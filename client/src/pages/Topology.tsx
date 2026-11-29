@@ -124,32 +124,57 @@ export default function Topology() {
 
   function endDrag() { dragRef.current = null; }
 
-  function exportTopology() {
-    if (!graph) return;
-    const payload = {
-      format: "snmpwatch-topology",
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      layout: {
-        mode: layoutMode,
-        zoom,
-        pan,
-        positions: Object.fromEntries(Array.from(computedPositions.entries()).map(([id, point]) => [String(id), point])),
-      },
-      // O payload é composto somente por dados topológicos; credenciais SNMP
-      // e comunidades nunca são retornadas por devices.topology.
-      devices: graph.devices.filter(device => switchIds.has(device.id)),
-      spanningTree: graph.stp.filter(snapshot => switchIds.has(snapshot.deviceId)),
-      ports: graph.ports.filter(port => switchIds.has(port.deviceId)),
-      links: graph.links.filter(link => switchIds.has(link.deviceId)),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+  function downloadJson(filename: string, data: unknown) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `snmpwatch-topologia-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+    anchor.download = filename;
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportTopology() {
+    if (!graph) return;
+    const exportedAt = new Date().toISOString();
+    const stamp = exportedAt.replace(/[:.]/g, "-");
+    const prefix = `snmpwatch-topologia-${stamp}`;
+    const devices = graph.devices.filter(device => switchIds.has(device.id));
+    const spanningTree = graph.stp.filter(snapshot => switchIds.has(snapshot.deviceId));
+    const ports = graph.ports.filter(port => switchIds.has(port.deviceId));
+    const links = graph.links.filter(link => switchIds.has(link.deviceId));
+    const layout = {
+      mode: layoutMode,
+      zoom,
+      pan,
+      positions: Object.fromEntries(Array.from(computedPositions.entries()).map(([id, point]) => [String(id), point])),
+    };
+    const files = {
+      devices: `${prefix}-01-dispositivos.json`,
+      spanningTree: `${prefix}-02-spanning-tree.json`,
+      ports: `${prefix}-03-portas-stp.json`,
+      links: `${prefix}-04-enlaces-lldp.json`,
+      layout: `${prefix}-05-layout.json`,
+    };
+    // Cada arquivo usa o mesmo exportId e o manifest informa como remontar o conjunto.
+    // Credenciais SNMP e comunidades nunca são retornadas por devices.topology.
+    downloadJson(`${prefix}-00-manifest.json`, {
+      format: "snmpwatch-topology-parts",
+      version: 1,
+      exportId: prefix,
+      exportedAt,
+      scope: "switches-only",
+      files,
+      counts: { devices: devices.length, spanningTree: spanningTree.length, ports: ports.length, links: links.length },
+    });
+    const parts = [
+      [files.devices, { exportId: prefix, type: "devices", data: devices }],
+      [files.spanningTree, { exportId: prefix, type: "spanningTree", data: spanningTree }],
+      [files.ports, { exportId: prefix, type: "ports", data: ports }],
+      [files.links, { exportId: prefix, type: "links", data: links }],
+      [files.layout, { exportId: prefix, type: "layout", data: layout }],
+    ] as const;
+    parts.forEach(([filename, data], index) => window.setTimeout(() => downloadJson(filename, data), (index + 1) * 180));
   }
 
   return (
@@ -161,7 +186,7 @@ export default function Topology() {
             <h1 className="text-3xl font-semibold tracking-tight lg:text-[38px]">Topologia de rede</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. O posicionamento pode ser ajustado arrastando os equipamentos.</p>
           </div>
-          <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar dados</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
+          <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar em partes</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
         </header>
 
         <div className="mb-6 grid gap-4 md:grid-cols-4"><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Equipamentos</p><p className="mt-2 text-3xl font-semibold">{networkDevices.length}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Root Bridge</p><p className="mt-2 truncate text-lg font-semibold">{networkDevices.find(device => device.id === rootId)?.name ?? "Não identificado"}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Enlaces LLDP</p><p className="mt-2 text-3xl font-semibold">{graph?.links.length ?? 0}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Zoom</p><p className="mt-2 text-lg font-semibold">{Math.round(zoom * 100)}%</p></CardContent></Card></div>
