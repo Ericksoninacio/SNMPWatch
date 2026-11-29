@@ -39,12 +39,15 @@ export default function Topology() {
     const snapshot = stpByDevice.get(device.id);
     return snapshot?.bridgeId && snapshot.bridgeId === snapshot.rootBridgeId;
   })?.id;
+  // Sem Root Bridge confirmado, usamos apenas um âncora visual neutra para
+  // manter a composição vertical. O nó não recebe o rótulo ROOT BRIDGE.
+  const towerAnchorId = rootId ?? networkDevices[0]?.id;
 
   const computedPositions = useMemo(() => {
     if (layoutMode === "map" && positions.size === networkDevices.length && networkDevices.every(device => positions.has(device.id))) return positions;
     const next = new Map<number, Point>();
-    const root = rootId ? networkDevices.find(device => device.id === rootId) : undefined;
-    const ordered = root ? [root, ...networkDevices.filter(device => device.id !== root.id)] : networkDevices;
+    const anchor = towerAnchorId ? networkDevices.find(device => device.id === towerAnchorId) : undefined;
+    const ordered = anchor ? [anchor, ...networkDevices.filter(device => device.id !== anchor.id)] : networkDevices;
     if (layoutMode === "map") {
       const layerSize = Math.max(1, Math.ceil(Math.sqrt(ordered.length)));
       ordered.forEach((device, index) => {
@@ -57,11 +60,11 @@ export default function Topology() {
     // O modo Torre cresce verticalmente: o Root Bridge fica no topo,
     // cada coluna recebe no máximo dois switches empilhados e o próximo
     // switch abre uma nova coluna lateral.
-    const towerDevices = root ? ordered.slice(1) : ordered;
+    const towerDevices = ordered.slice(1);
     const columnCount = Math.max(1, Math.ceil(towerDevices.length / 2));
     const columnGap = Math.max(220, Math.min(330, (WIDTH - 320) / Math.max(1, columnCount)));
     const firstColumnX = WIDTH / 2 - ((columnCount - 1) * columnGap) / 2;
-    if (root) next.set(root.id, { x: WIDTH / 2, y: 95 });
+    if (anchor) next.set(anchor.id, { x: WIDTH / 2, y: 95 });
     towerDevices.forEach((device, index) => {
       const column = Math.floor(index / 2);
       const row = index % 2;
@@ -71,7 +74,7 @@ export default function Topology() {
       });
     });
     return next;
-  }, [graph?.links, layoutMode, networkDevices, positions, rootId]);
+  }, [graph?.links, layoutMode, networkDevices, positions, rootId, towerAnchorId]);
 
   const linksForRender = useMemo(() => {
     const seen = new Set<string>();
