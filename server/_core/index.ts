@@ -9,7 +9,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { getDb } from "../db";
+import { ensureLocalAdmin, getDb } from "../db";
 import { startPollingWorker } from "../polling";
 import { serveStatic, setupVite } from "./vite";
 
@@ -19,6 +19,7 @@ async function runDatabaseMigrations() {
   await migrate(db, {
     migrationsFolder: path.resolve(process.cwd(), "drizzle-sqlite"),
   });
+  await ensureLocalAdmin();
   console.log("[Database] Migrações aplicadas");
 }
 

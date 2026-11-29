@@ -13,6 +13,8 @@ const now = sql`(unixepoch() * 1000)`;
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   openId: text("openId").notNull().unique(),
+  username: text("username").unique(),
+  passwordHash: text("passwordHash"),
   name: text("name"),
   email: text("email"),
   loginMethod: text("loginMethod"),

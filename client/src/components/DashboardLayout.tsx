@@ -53,6 +53,7 @@ import { useLocation } from "wouter";
 import { useTheme } from "@/contexts/ThemeContext";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/" },
@@ -94,6 +95,49 @@ function parseOperationalEvents(signature: string) {
   }
 }
 
+function LocalLoginForm() {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const login = trpc.auth.localLogin.useMutation({
+    onSuccess: () => window.location.reload(),
+  });
+  return (
+    <form
+      className="mt-8 space-y-3"
+      onSubmit={event => {
+        event.preventDefault();
+        login.mutate({ username, password });
+      }}
+    >
+      <Input
+        value={username}
+        onChange={event => setUsername(event.target.value)}
+        placeholder="Usuário"
+        autoComplete="username"
+        required
+      />
+      <Input
+        value={password}
+        onChange={event => setPassword(event.target.value)}
+        placeholder="Senha"
+        type="password"
+        autoComplete="current-password"
+        required
+      />
+      {login.error && (
+        <p className="text-sm text-[#b94b42]">{login.error.message}</p>
+      )}
+      <Button
+        type="submit"
+        disabled={login.isPending}
+        className="h-11 w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
+      >
+        {login.isPending ? "Entrando…" : "Entrar no SNMPWatch"}
+      </Button>
+    </form>
+  );
+}
+
 export default function DashboardLayout({
   children,
 }: {
@@ -105,6 +149,7 @@ export default function DashboardLayout({
   });
   const { loading, user } = useAuth();
   const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
+  const localAuth = window.__MANUS_CONFIG__?.authMode === "local";
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -135,12 +180,16 @@ export default function DashboardLayout({
           <p className="mt-3 text-sm leading-6 text-muted-foreground">
             Entre para acompanhar os equipamentos autorizados da sua rede.
           </p>
-          <Button
-            onClick={() => startLogin()}
-            className="mt-8 h-11 w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            Entrar no SNMPWatch
-          </Button>
+          {localAuth ? (
+            <LocalLoginForm />
+          ) : (
+            <Button
+              onClick={() => startLogin()}
+              className="mt-8 h-11 w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              Entrar no SNMPWatch
+            </Button>
+          )}
         </div>
       </div>
     );

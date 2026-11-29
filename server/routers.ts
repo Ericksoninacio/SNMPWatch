@@ -1,4 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -35,6 +36,7 @@ import {
   restoreApplicationBackup,
   listUsers,
   updateUserRole,
+  createLocalUser,
 } from "./db";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
 import { isAuthDisabled } from "./_core/authMode";
@@ -48,6 +50,12 @@ import {
 import { openIdFaceDoor } from "./idface";
 import { DEFAULT_WEATHER_SETTINGS, getLocalWeatherForecast } from "./weather";
 import { BUILTIN_SNMP_PROFILES } from "./snmpProfiles";
+import {
+  authenticateLocalUser,
+  createLocalSession,
+  LOCAL_COOKIE_NAME,
+} from "./_core/localAuth";
+import { hashPassword } from "./passwords";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -82,16 +90,67 @@ const localAdminProcedure = isAuthDisabled ? publicProcedure : adminProcedure;
 export const appRouter = router({
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query(opts => {
+      if (!opts.ctx.user) return null;
+      const { passwordHash: _passwordHash, ...safeUser } = opts.ctx.user;
+      return safeUser;
+    }),
+    localLogin: publicProcedure
+      .input(
+        z.object({
+          username: z.string().trim().min(1).max(80),
+          password: z.string().min(1).max(200),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        const user = await authenticateLocalUser(
+          input.username,
+          input.password
+        );
+        if (!user)
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "Usuário ou senha inválidos",
+          });
+        const token = await createLocalSession(user.username!);
+        ctx.res.cookie(LOCAL_COOKIE_NAME, token, {
+          ...getSessionCookieOptions(ctx.req),
+          maxAge: 365 * 24 * 60 * 60 * 1000,
+        });
+        return { success: true as const };
+      }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      ctx.res.clearCookie(LOCAL_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
   }),
 
   users: router({
     list: adminProcedure.query(() => listUsers()),
+    create: adminProcedure
+      .input(
+        z.object({
+          username: z
+            .string()
+            .trim()
+            .min(1)
+            .max(80)
+            .regex(/^[a-zA-Z0-9._-]+$/),
+          password: z.string().min(1).max(200),
+          name: z.string().trim().max(120).optional(),
+          role: z.enum(["user", "admin"]),
+        })
+      )
+      .mutation(async ({ input }) =>
+        createLocalUser({
+          username: input.username,
+          passwordHash: await hashPassword(input.password),
+          name: input.name,
+          role: input.role,
+        })
+      ),
     setRole: adminProcedure
       .input(
         z.object({

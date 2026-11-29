@@ -9,21 +9,21 @@ React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user t
 
 ## Execução local no Windows (sem Docker)
 
-Instale Node.js 22+, pnpm 10.18+ e MySQL 8. Crie o banco `snmpwatch` e configure o arquivo `.env` com `DATABASE_URL=mysql://snmpwatch:SENHA@127.0.0.1:3306/snmpwatch` e `AUTH_MODE=none`. Depois execute `pnpm install`, `pnpm db:migrate` e `pnpm dev`. Acesse `http://localhost:3000`.
+Instale Node.js 22+, pnpm 10.18+ e MySQL 8. Crie o banco `snmpwatch` e configure o arquivo `.env` com `DATABASE_URL=mysql://snmpwatch:SENHA@127.0.0.1:3306/snmpwatch` e `AUTH_MODE=local`. Depois execute `pnpm install`, `pnpm db:migrate` e `pnpm dev`. Acesse `http://localhost:3000` e entre com `admin`/`admin`.
 
 O comando `pnpm dev` não depende de `NODE_ENV=...`, portanto funciona diretamente no Prompt de Comando do Windows. Para verificar a conexão real com o MySQL, use `http://localhost:3000/api/health/db`.
 
 ## Execução opcional com Docker Compose
 
-Copie `.env.example` para `.env` e suba a aplicação com `docker compose up --build`. Por padrão, o Compose usa `AUTH_MODE=none`, adequado para uma instalação local na rede da empresa, sem redirecionar para o login Manus. O Compose inicia o MySQL com volume persistente e o app em `http://localhost:3000`. Para parar os containers sem apagar o banco, use `docker compose down`; para remover também os dados locais, use `docker compose down -v`.
+Copie `.env.example` para `.env` e suba a aplicação com `docker compose up --build`. Por padrão, o Compose usa `AUTH_MODE=local`, cria `admin`/`admin` na primeira inicialização e permite cadastrar outros usuários. O Compose inicia o MySQL com volume persistente e o app em `http://localhost:3000`. Para parar os containers sem apagar o banco, use `docker compose down`; para remover também os dados locais, use `docker compose down -v`.
 
 Na inicialização, o container da aplicação executa automaticamente `pnpm db:migrate` antes de abrir o servidor. Assim, as tabelas de dispositivos, alertas e usuários são criadas no MySQL local antes do primeiro cadastro.
 
-Em produção (`NODE_ENV=production`), a autenticação Manus OAuth é obrigatória, independentemente de `AUTH_MODE=none`. Usuários autenticados recebem o papel `user` por padrão; administradores podem promover ou rebaixar usuários na tela **Usuários**, sem que o último administrador possa ser removido.
+O modo `local` cria automaticamente o usuário inicial `admin` com senha `admin`. A senha deve ser alterada depois da primeira entrada quando a instalação estiver acessível por outras pessoas. Na tela **Usuários**, um administrador pode cadastrar contas e marcar o checkbox **Administrador**; o último administrador não pode ser removido. Para manter o login Manus legado, defina `AUTH_MODE=manus`.
 
 O retorno esperado do healthcheck do banco é `{"status":"ok","database":"connected"}`. O endpoint `http://localhost:3000/api/health` verifica somente se o servidor HTTP está ativo.
 
-O modo local não possui autenticação e deve ser usado somente em uma rede protegida. Para ativar o login Manus em outro ambiente, defina `AUTH_MODE=manus` e preencha as variáveis OAuth correspondentes.
+O login local usa sessão própria assinada e armazena somente hash scrypt das senhas. Para ativar o login Manus em outro ambiente, defina `AUTH_MODE=manus` e preencha as variáveis OAuth correspondentes.
 
 ## Notificações por e-mail
 

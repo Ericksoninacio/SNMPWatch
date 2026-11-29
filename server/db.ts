@@ -20,6 +20,7 @@ import {
   users,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { hashPassword } from "./passwords";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -100,6 +101,57 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getUserByUsername(username: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db
+    .select()
+    .from(users)
+    .where(eq(users.username, username))
+    .limit(1);
+  return result[0];
+}
+
+export async function ensureLocalAdmin() {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.username, "admin"))
+    .limit(1);
+  if (existing.length > 0) return;
+  await db.insert(users).values({
+    openId: "local:admin",
+    username: "admin",
+    passwordHash: await hashPassword("admin"),
+    name: "Administrador",
+    email: null,
+    loginMethod: "local",
+    role: "admin",
+  });
+  console.warn("[Auth] Usuário local inicial criado: admin/admin");
+}
+
+export async function createLocalUser(input: {
+  username: string;
+  passwordHash: string;
+  name?: string | null;
+  role: "user" | "admin";
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(users).values({
+    openId: `local:${input.username}`,
+    username: input.username,
+    passwordHash: input.passwordHash,
+    name: input.name ?? input.username,
+    loginMethod: "local",
+    role: input.role,
+  });
+  return { success: true as const };
+}
+
 export async function listUsers() {
   const db = await getDb();
   if (!db) return [];
@@ -107,6 +159,7 @@ export async function listUsers() {
     .select({
       id: users.id,
       openId: users.openId,
+      username: users.username,
       name: users.name,
       email: users.email,
       loginMethod: users.loginMethod,

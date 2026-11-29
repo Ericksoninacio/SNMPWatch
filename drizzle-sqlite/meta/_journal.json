@@ -15,6 +15,13 @@
       "when": 1795947357631,
       "tag": "0001_square_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795950953192,
+      "tag": "0002_local-auth",
+      "breakpoints": true
     }
   ]
 }
