@@ -1828,6 +1828,7 @@ function NetworkInterfaceMetrics({
   }
   const fieldLabels: Record<string, string> = {
     status: "Estado",
+    mac: "MAC",
     speed: "Velocidade",
     in_rate: "RX",
     out_rate: "TX",
@@ -1836,40 +1837,82 @@ function NetworkInterfaceMetrics({
   };
   const fieldOrder = [
     "status",
+    "mac",
     "speed",
     "in_rate",
     "out_rate",
     "in_errors",
     "out_discards",
   ];
-  const groupedPorts = [...ports.entries()];
+  const groupedPorts = [...ports.entries()].sort(
+    ([left], [right]) => Number(left) - Number(right)
+  );
   if (groupedPorts.length === 0) return null;
+
+  const formatMetricValue = (metric?: PortMetric) => {
+    if (!metric) return "—";
+    if (metric.valueNumeric !== null) {
+      return `${metric.valueNumeric}${metric.unit ? ` ${metric.unit}` : ""}`;
+    }
+    return translatePrinterText(metric.valueText || "Não informado");
+  };
+
+  const statusTone = (metric?: PortMetric) => {
+    const value =
+      `${metric?.valueText ?? ""} ${metric?.valueNumeric ?? ""}`.toLowerCase();
+    if (/up|ativo|online|operacional|1/.test(value)) return "text-[#2d7a45]";
+    if (/down|inativo|offline|falha|0/.test(value)) return "text-[#b94b42]";
+    return "text-muted-foreground";
+  };
+
   return (
-    <MetricGroup title="Interfaces" columns="four">
-      {groupedPorts.map(([index, port]) => (
-        <div
-          key={index}
-          className="rounded-lg border border-muted bg-card p-2.5"
-        >
-          <p className="mb-2 truncate font-mono text-xs font-semibold text-foreground">
-            {port.name}
-          </p>
-          <div className="grid gap-1.5 sm:grid-cols-2">
-            {fieldOrder
-              .filter(field => port.metrics.has(field))
-              .map(field => {
-                const metric = port.metrics.get(field)!;
-                return (
-                  <MetricTile
-                    key={`${index}-${field}`}
-                    metric={{ ...metric, label: fieldLabels[field] ?? field }}
-                  />
-                );
-              })}
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+          Interfaces
+        </p>
+        <span className="font-mono text-[10px] text-muted-foreground">
+          {groupedPorts.length} {groupedPorts.length === 1 ? "porta" : "portas"}
+        </span>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-muted bg-card">
+        <div className="min-w-[860px]">
+          <div className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(145px,1.2fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] gap-3 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+            <span>Porta</span>
+            {fieldOrder.map(field => (
+              <span key={field}>{fieldLabels[field]}</span>
+            ))}
+          </div>
+          <div className="divide-y divide-muted/70">
+            {groupedPorts.map(([index, port]) => (
+              <div
+                key={index}
+                className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(145px,1.2fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20"
+              >
+                <span
+                  className="truncate font-mono font-semibold text-foreground"
+                  title={port.name}
+                >
+                  {port.name}
+                </span>
+                {fieldOrder.map(field => {
+                  const metric = port.metrics.get(field);
+                  return (
+                    <span
+                      key={`${index}-${field}`}
+                      className={`truncate ${field === "status" ? `font-semibold ${statusTone(metric)}` : "text-foreground"}`}
+                      title={formatMetricValue(metric)}
+                    >
+                      {formatMetricValue(metric)}
+                    </span>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         </div>
-      ))}
-    </MetricGroup>
+      </div>
+    </div>
   );
 }
 
