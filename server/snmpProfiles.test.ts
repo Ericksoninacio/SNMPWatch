@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  CISCO_CATALYST_1300_PROFILE,
   DELL_EMC_N2048_PROFILE,
+  DELL_EMC_N2024_PROFILE,
+  DELL_EMC_N1524_PROFILE,
+  DELL_EMC_N1524P_PROFILE,
+  DELL_EMC_N1548P_PROFILE,
   GENERIC_NETWORK_PROFILE,
+  INTELBRAS_S2352G_PROFILE,
   detectAutomaticSnmpProfile,
   resolveSnmpProfile,
 } from "./snmpProfiles";
@@ -40,6 +46,28 @@ describe("SNMP profiles", () => {
       source: "automatic",
       profile: { key: DELL_EMC_N2048_PROFILE.key },
     });
+  });
+
+  it("detects other network families present in the legacy backup", () => {
+    expect(
+      resolveSnmpProfile({ model: "Dell Networking N2024, 6.6.3.17" }).profile
+    ).toBe(DELL_EMC_N2024_PROFILE);
+    expect(
+      resolveSnmpProfile({ model: "Dell Networking N1524, 6.8.1.9" }).profile
+    ).toBe(DELL_EMC_N1524_PROFILE);
+    expect(
+      resolveSnmpProfile({ model: "Dell Networking N1548P, 6.8.1.0" }).profile
+    ).toBe(DELL_EMC_N1548P_PROFILE);
+    expect(
+      resolveSnmpProfile({ model: "Dell Networking N1524P, 6.3.3.14" }).profile
+    ).toBe(DELL_EMC_N1524P_PROFILE);
+    expect(resolveSnmpProfile({ model: "INTELBRAS S2352G-PB" }).profile).toBe(
+      INTELBRAS_S2352G_PROFILE
+    );
+    expect(
+      resolveSnmpProfile({ model: "Catalyst 1300 Series Managed Switch" })
+        .profile
+    ).toBe(CISCO_CATALYST_1300_PROFILE);
   });
 
   it("falls back to the generic profile without a match", () => {

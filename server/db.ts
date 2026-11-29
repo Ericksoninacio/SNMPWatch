@@ -15,6 +15,7 @@ import {
   InsertUser,
   networkRanges,
   printerCollectionStates,
+  snmpProfiles,
   weatherSettings,
   users,
 } from "../drizzle/schema";
@@ -387,6 +388,7 @@ export async function exportApplicationBackup() {
     recipientRows,
     networkRows,
     weatherRows,
+    profileRows,
   ] = await Promise.all([
     db.select().from(devices),
     db.select().from(deviceMetrics),
@@ -396,9 +398,10 @@ export async function exportApplicationBackup() {
     db.select().from(emailNotificationRecipients),
     db.select().from(networkRanges),
     db.select().from(weatherSettings),
+    db.select().from(snmpProfiles),
   ]);
   return {
-    version: 1 as const,
+    version: 2 as const,
     exportedAt: new Date().toISOString(),
     tables: {
       devices: deviceRows,
@@ -411,13 +414,14 @@ export async function exportApplicationBackup() {
       emailNotificationRecipients: recipientRows,
       networkRanges: networkRows,
       weatherSettings: weatherRows,
+      snmpProfiles: profileRows,
     },
   };
 }
 
 type BackupRow = Record<string, unknown>;
 type ApplicationBackup = {
-  version: 1;
+  version: 1 | 2;
   tables: Record<string, BackupRow[]>;
 };
 
@@ -451,6 +455,15 @@ function normalizeRows(rows: BackupRow[]) {
   });
 }
 
+function normalizeDeviceRows(rows: BackupRow[]) {
+  return normalizeRows(rows).map(row => ({
+    ...row,
+    // Backups v1 predate the profile columns. Keep restored devices automatic.
+    snmpProfileMode: row.snmpProfileMode ?? "automatic",
+    manualSnmpProfileKey: row.manualSnmpProfileKey ?? null,
+  }));
+}
+
 export async function restoreApplicationBackup(backup: ApplicationBackup) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -471,9 +484,10 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     tx.delete(emailNotificationSettings).run();
     tx.delete(networkRanges).run();
     tx.delete(weatherSettings).run();
+    tx.delete(snmpProfiles).run();
     if (tables.devices?.length)
       tx.insert(devices)
-        .values(normalizeRows(tables.devices) as never)
+        .values(normalizeDeviceRows(tables.devices) as never)
         .run();
     if (tables.deviceMetrics?.length)
       tx.insert(deviceMetrics)
@@ -508,6 +522,10 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     if (tables.weatherSettings?.length)
       tx.insert(weatherSettings)
         .values(normalizeRows(tables.weatherSettings) as never)
+        .run();
+    if (tables.snmpProfiles?.length)
+      tx.insert(snmpProfiles)
+        .values(normalizeRows(tables.snmpProfiles) as never)
         .run();
   });
   return { success: true as const };

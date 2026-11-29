@@ -496,7 +496,7 @@ export const appRouter = router({
     restore: localAdminProcedure
       .input(
         z.object({
-          version: z.literal(1),
+          version: z.union([z.literal(1), z.literal(2)]),
           exportedAt: z.string().optional(),
           tables: z.object({
             devices: z.array(z.record(z.string(), z.any())),
@@ -507,6 +507,10 @@ export const appRouter = router({
             emailNotificationRecipients: z.array(z.record(z.string(), z.any())),
             networkRanges: z.array(z.record(z.string(), z.any())),
             weatherSettings: z.array(z.record(z.string(), z.any())),
+            snmpProfiles: z
+              .array(z.record(z.string(), z.any()))
+              .optional()
+              .default([]),
           }),
         })
       )

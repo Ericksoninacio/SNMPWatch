@@ -58,7 +58,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **OIDs padrão:** há uso inicial de SNMPv2-MIB, IF-MIB, Printer-MIB, UPS-MIB e ENTITY-SENSOR-MIB, além de OIDs específicos de alguns equipamentos.
 - [~] **Detecção por fabricante/modelo:** há heurísticas de classificação e alguns fallbacks de layouts de impressora.
 - [ ] **OIDs personalizados:** não há cadastro ou execução de OIDs definidos pelo usuário.
-- [~] **Perfis por fabricante/modelo:** Fase 1 implementada com schema SQLite, catálogo built-in, modo automático/manual, prioridade manual e perfil Dell EMC Networking N2048; ainda faltam OIDs personalizados e execução extensível por cadastro.
+- [~] **Perfis por fabricante/modelo:** Fase 1 implementada com schema SQLite, catálogo built-in ampliado (Dell N-Series, Intelbras, Cisco, SG 1002, DCM SE-10, iDFace, impressora e UPS), modo automático/manual, prioridade manual e compatibilidade de backup v1/v2; ainda faltam OIDs proprietários personalizados e execução extensível por cadastro.
 
 ## 7. Alertas e notificações
 

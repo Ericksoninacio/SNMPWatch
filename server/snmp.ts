@@ -1506,6 +1506,7 @@ export async function pollDevice(
   const resolvedProfile = resolveSnmpProfile({
     mode: device.snmpProfileMode,
     manualProfileKey: device.manualSnmpProfileKey,
+    deviceType: device.deviceType,
     sysObjectID: result.sysObjectID,
     sysDescr: result.sysDescr,
     sysName: result.sysName,
