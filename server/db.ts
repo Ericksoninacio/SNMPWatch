@@ -100,6 +100,45 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function listUsers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: users.id,
+      openId: users.openId,
+      name: users.name,
+      email: users.email,
+      loginMethod: users.loginMethod,
+      role: users.role,
+      createdAt: users.createdAt,
+      lastSignedIn: users.lastSignedIn,
+    })
+    .from(users)
+    .orderBy(desc(users.lastSignedIn));
+}
+
+export async function updateUserRole(userId: number, role: "user" | "admin") {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const target = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!target[0]) throw new Error("Usuário não encontrado");
+  if (target[0].role === "admin" && role === "user") {
+    const adminCount = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.role, "admin"));
+    if (adminCount.length <= 1)
+      throw new Error("Não é possível remover o último administrador");
+  }
+  await db.update(users).set({ role }).where(eq(users.id, userId));
+  return { success: true as const };
+}
+
 export async function listDevices() {
   const db = await getDb();
   if (!db) return null;

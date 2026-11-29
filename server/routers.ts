@@ -33,6 +33,8 @@ import {
   saveWeatherSettings,
   exportApplicationBackup,
   restoreApplicationBackup,
+  listUsers,
+  updateUserRole,
 } from "./db";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
 import { isAuthDisabled } from "./_core/authMode";
@@ -86,6 +88,18 @@ export const appRouter = router({
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+  }),
+
+  users: router({
+    list: adminProcedure.query(() => listUsers()),
+    setRole: adminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          role: z.enum(["user", "admin"]),
+        })
+      )
+      .mutation(({ input }) => updateUserRole(input.userId, input.role)),
   }),
 
   overview: router({

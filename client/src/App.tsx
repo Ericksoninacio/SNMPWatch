@@ -8,6 +8,7 @@ import ModulePage from "@/pages/ModulePage";
 import NetworkRanges from "@/pages/NetworkRanges";
 import Discovery from "@/pages/Discovery";
 import Settings from "@/pages/Settings";
+import Users from "@/pages/Users";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -72,11 +73,7 @@ function Router() {
         <Settings />
       </Route>
       <Route path="/usuarios">
-        <ModulePage
-          eyebrow="Acesso"
-          title="Usuários"
-          description="Permissões e administração de usuários usarão o modelo de autenticação real do projeto."
-        />
+        <Users />
       </Route>
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

@@ -1882,31 +1882,41 @@ function NetworkInterfaceMetrics({
             ))}
           </div>
           <div className="divide-y divide-muted/70">
-            {groupedPorts.map(([index, port]) => (
-              <div
-                key={index}
-                className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20"
-              >
-                <span
-                  className="truncate font-mono font-semibold text-foreground"
-                  title={port.name}
-                >
-                  {port.name}
-                </span>
-                {fieldOrder.map(field => {
-                  const metric = port.metrics.get(field);
-                  return (
+            {groupedPorts.map(([index, port]) =>
+              (() => {
+                const hasErrors = ["in_errors", "out_discards"].some(
+                  field => (port.metrics.get(field)?.valueNumeric ?? 0) > 0
+                );
+                const rowClass = hasErrors
+                  ? "bg-[#af2315] text-white hover:bg-[#af2315]"
+                  : "text-foreground hover:bg-muted/20";
+                return (
+                  <div
+                    key={index}
+                    className={`grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs ${rowClass}`}
+                  >
                     <span
-                      key={`${index}-${field}`}
-                      className={`truncate ${field === "status" ? `font-semibold ${statusTone(metric)}` : "text-foreground"}`}
-                      title={formatMetricValue(metric)}
+                      className="truncate font-mono font-semibold"
+                      title={port.name}
                     >
-                      {formatMetricValue(metric)}
+                      {port.name}
                     </span>
-                  );
-                })}
-              </div>
-            ))}
+                    {fieldOrder.map(field => {
+                      const metric = port.metrics.get(field);
+                      return (
+                        <span
+                          key={`${index}-${field}`}
+                          className={`truncate ${hasErrors ? "text-white" : field === "status" ? `font-semibold ${statusTone(metric)}` : "text-foreground"}`}
+                          title={formatMetricValue(metric)}
+                        >
+                          {formatMetricValue(metric)}
+                        </span>
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            )}
           </div>
         </div>
       </div>

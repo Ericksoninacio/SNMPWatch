@@ -8,7 +8,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 
 ## 1. Fundação, autenticação e dashboard
 
-- [~] **Autenticação e permissões:** o modelo de usuários possui `role` (`user`/`admin`) e existem procedimentos protegidos/admin, mas o modo padrão é `AUTH_MODE=none`, não há administração de usuários/permissões na interface e a operação local fica sem autenticação.
+- [~] **Autenticação e permissões:** o login Manus é obrigatório em produção, procedimentos protegidos/admin são aplicados e a tela de usuários permite alterar papéis sem remover o último administrador; o modo local continua sem login por decisão operacional e ainda falta uma política de provisionamento/convite inicial para o primeiro administrador.
 - [~] **Dashboard:** exibe total, online, offline, desconhecidos, disponibilidade e falhas básicas. Ainda faltam contagem real de impressoras com alertas, suprimentos baixos e equipamentos com falhas detalhadas; alguns valores do resumo permanecem fixos ou derivados apenas do status offline.
 - [~] **Atualização sem recarregar:** há polling/atualizações da interface e worker de coleta, mas o dashboard ainda precisa validar estados vazios e indicadores com dados reais em todos os cenários.
 - [~] **Cadastro manual:** persiste dispositivo, tipo, IP, porta, fabricante, modelo, localização, setor/grupo e intervalo. A resposta de criação e alguns fluxos internos ainda podem carregar `snmpCommunity`; credenciais não estão totalmente isoladas da API.

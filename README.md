@@ -19,6 +19,8 @@ Copie `.env.example` para `.env` e suba a aplicação com `docker compose up --b
 
 Na inicialização, o container da aplicação executa automaticamente `pnpm db:migrate` antes de abrir o servidor. Assim, as tabelas de dispositivos, alertas e usuários são criadas no MySQL local antes do primeiro cadastro.
 
+Em produção (`NODE_ENV=production`), a autenticação Manus OAuth é obrigatória, independentemente de `AUTH_MODE=none`. Usuários autenticados recebem o papel `user` por padrão; administradores podem promover ou rebaixar usuários na tela **Usuários**, sem que o último administrador possa ser removido.
+
 O retorno esperado do healthcheck do banco é `{"status":"ok","database":"connected"}`. O endpoint `http://localhost:3000/api/health` verifica somente se o servidor HTTP está ativo.
 
 O modo local não possui autenticação e deve ser usado somente em uma rede protegida. Para ativar o login Manus em outro ambiente, defina `AUTH_MODE=manus` e preencha as variáveis OAuth correspondentes.
