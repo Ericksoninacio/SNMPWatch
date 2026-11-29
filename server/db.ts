@@ -16,6 +16,9 @@ import {
   networkRanges,
   printerCollectionStates,
   snmpProfiles,
+  stpPorts,
+  stpSnapshots,
+  topologyLinks,
   weatherSettings,
   users,
 } from "../drizzle/schema";
@@ -731,6 +734,58 @@ export async function replaceDeviceMetrics(
       .insert(deviceMetrics)
       .values(metrics.map(metric => ({ ...metric, deviceId })));
   }
+}
+
+export async function replaceTopology(deviceId: number, topology: {
+  stp: {
+    protocol: string;
+    rootBridgeId: string | null;
+    bridgeId: string | null;
+    bridgePriority: number | null;
+    bridgeMac: string | null;
+    rootPort: number | null;
+    rootPathCost: number | null;
+    topologyChanges: number | null;
+    lastTopologyChange: string | null;
+    ports: Array<{ portIndex: number; priority: number | null; state: string; role: string | null; pathCost: number | null; designatedBridge: string | null }>;
+  };
+  lldp: Array<{ localPort: number; remoteChassisId: string | null; remotePortId: string | null; remoteSystemName: string | null; remoteManagementAddress: string | null; capabilities: string | null }>;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const observedAt = new Date();
+  await db.delete(stpSnapshots).where(eq(stpSnapshots.deviceId, deviceId));
+  await db.delete(stpPorts).where(eq(stpPorts.deviceId, deviceId));
+  await db.delete(topologyLinks).where(eq(topologyLinks.deviceId, deviceId));
+  const { ports, ...snapshot } = topology.stp;
+  await db.insert(stpSnapshots).values({ deviceId, ...snapshot, observedAt });
+  if (ports.length)
+    await db.insert(stpPorts).values(ports.map(port => ({ deviceId, ...port, observedAt })));
+  if (topology.lldp.length)
+    await db.insert(topologyLinks).values(topology.lldp.map(link => ({
+      deviceId,
+      localPort: link.localPort,
+      localPortName: null,
+      remoteChassisId: link.remoteChassisId,
+      remotePortId: link.remotePortId,
+      remoteSystemName: link.remoteSystemName,
+      remoteManagementAddress: link.remoteManagementAddress,
+      capabilities: link.capabilities,
+      source: "lldp",
+      observedAt,
+    })));
+}
+
+export async function listTopologyGraph() {
+  const db = await getDb();
+  if (!db) return { devices: [], stp: [], ports: [], links: [] };
+  const [deviceRows, stpRows, portRows, linkRows] = await Promise.all([
+    db.select({ id: devices.id, name: devices.name, ipAddress: devices.ipAddress, deviceType: devices.deviceType, status: devices.status, lastCheckedAt: devices.lastCheckedAt }).from(devices),
+    db.select().from(stpSnapshots),
+    db.select().from(stpPorts),
+    db.select().from(topologyLinks),
+  ]);
+  return { devices: deviceRows, stp: stpRows, ports: portRows, links: linkRows };
 }
 
 export async function recordDeviceCheck(

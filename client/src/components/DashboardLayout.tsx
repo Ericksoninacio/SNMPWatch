@@ -60,6 +60,7 @@ const menuItems = [
   { icon: Boxes, label: "Dispositivos", path: "/dispositivos" },
   { icon: Printer, label: "Impressoras", path: "/impressoras" },
   { icon: Network, label: "Equipamentos de rede", path: "/rede" },
+  { icon: Cable, label: "Topologia STP", path: "/topologia" },
   { icon: Battery, label: "Nobreaks", path: "/nobreaks" },
   { icon: Server, label: "Servidores", path: "/servidores" },
   { icon: ScanFace, label: "Facial", path: "/facial" },

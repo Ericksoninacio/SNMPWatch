@@ -112,12 +112,47 @@ export type SnmpResult = {
   upsMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   networkMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   environmentMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
+  topology?: TopologyCollection;
   printerCollectionStatus?:
     | "ok"
     | "not_reported"
     | "unsupported"
     | "communication_error";
   printerCollectionError?: string | null;
+};
+
+export type StpPortObservation = {
+  portIndex: number;
+  priority: number | null;
+  state: string;
+  role: string | null;
+  pathCost: number | null;
+  designatedBridge: string | null;
+};
+
+export type LldpObservation = {
+  localPort: number;
+  remoteChassisId: string | null;
+  remotePortId: string | null;
+  remoteSystemName: string | null;
+  remoteManagementAddress: string | null;
+  capabilities: string | null;
+};
+
+export type TopologyCollection = {
+  stp: {
+    protocol: string;
+    rootBridgeId: string | null;
+    bridgeId: string | null;
+    bridgePriority: number | null;
+    bridgeMac: string | null;
+    rootPort: number | null;
+    rootPathCost: number | null;
+    topologyChanges: number | null;
+    lastTopologyChange: string | null;
+    ports: StpPortObservation[];
+  };
+  lldp: LldpObservation[];
 };
 
 type SnmpConnectionResult = Omit<SnmpResult, "printerMetrics"> & {
@@ -827,6 +862,130 @@ const UPS_OUTPUT_SOURCE: Record<number, string> = {
 function scaledNumber(value: unknown, scale = 1) {
   const number = numericValue(value);
   return number === null ? null : number / scale;
+}
+
+const TOPOLOGY_OIDS = {
+  bridgeAddress: "1.3.6.1.2.1.17.1.1.0",
+  stpPriority: "1.3.6.1.2.1.17.2.1.0",
+  stpRoot: "1.3.6.1.2.1.17.2.1.1.0",
+  stpRootCost: "1.3.6.1.2.1.17.2.1.4.0",
+  stpRootPort: "1.3.6.1.2.1.17.2.1.5.0",
+  stpChanges: "1.3.6.1.2.1.17.2.1.6.0",
+  stpLastChange: "1.3.6.1.2.1.17.2.1.7.0",
+  stpPortTable: "1.3.6.1.2.1.17.2.15.1.1",
+  rstpPortRole: "1.3.6.1.2.1.17.8.1.1.1.7",
+  lldpPortId: "1.0.8802.1.1.2.1.4.1.1.7",
+  lldpChassisId: "1.0.8802.1.1.2.1.4.1.1.5",
+  lldpSystemName: "1.0.8802.1.1.2.1.4.1.1.9",
+  lldpManagementAddress: "1.0.8802.1.1.2.1.4.1.1.12",
+};
+
+function topologyText(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    const bytes = [...value];
+    const text = Buffer.from(bytes).toString("utf8").replace(/[\0\u0001-\u001f]/g, "").trim();
+    return text && /^[\x20-\x7e]+$/.test(text)
+      ? text
+      : bytes.map(byte => byte.toString(16).padStart(2, "0")).join(":");
+  }
+  return String(value);
+}
+
+function topologyBridgeId(value: unknown): string | null {
+  if (!value) return null;
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    const bytes = [...value];
+    if (bytes.length >= 8) {
+      const priority = bytes[0] * 256 + bytes[1];
+      const mac = bytes.slice(-6).map(byte => byte.toString(16).padStart(2, "0")).join(":");
+      return `${priority}.${mac}`;
+    }
+  }
+  return topologyText(value);
+}
+
+function topologySuffix(oid: string, base: string) {
+  return normalizeOid(oid).replace(`${base}.`, "").split(".").map(Number);
+}
+
+export async function collectTopology(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+}): Promise<TopologyCollection> {
+  const scalarRows = await readOidsSafely(input.ipAddress, input.community, input.snmpVersion, input.port, [
+    TOPOLOGY_OIDS.bridgeAddress, TOPOLOGY_OIDS.stpPriority, TOPOLOGY_OIDS.stpRoot,
+    TOPOLOGY_OIDS.stpRootCost, TOPOLOGY_OIDS.stpRootPort, TOPOLOGY_OIDS.stpChanges,
+    TOPOLOGY_OIDS.stpLastChange,
+  ], "topology-scalars");
+  const [portRows, roleRows, lldpRows] = await Promise.all([
+    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.stpPortTable),
+    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.rstpPortRole),
+    Promise.all([
+      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpPortId),
+      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpChassisId),
+      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpSystemName),
+      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpManagementAddress),
+    ]),
+  ]);
+  const scalars = valueMap(scalarRows);
+  const columns = new Map<number, Map<number, unknown>>();
+  for (const row of portRows) {
+    const suffix = topologySuffix(row.oid, TOPOLOGY_OIDS.stpPortTable);
+    const column = suffix.at(-1 - 1);
+    const portIndex = suffix.at(-1);
+    if (!column || !portIndex) continue;
+    const values = columns.get(portIndex) ?? new Map<number, unknown>();
+    values.set(column, row.value);
+    columns.set(portIndex, values);
+  }
+  const roles = new Map<number, unknown>();
+  for (const row of roleRows) {
+    const portIndex = Number(row.oid.split(".").at(-1));
+    if (Number.isFinite(portIndex)) roles.set(portIndex, row.value);
+  }
+  const stateNames: Record<number, string> = { 1: "Disabled", 2: "Blocking/Discarding", 3: "Listening", 4: "Learning", 5: "Forwarding", 6: "Broken" };
+  const roleNames: Record<number, string> = { 1: "Unknown", 2: "Alternate", 3: "Root", 4: "Designated", 5: "Backup" };
+  const ports: StpPortObservation[] = Array.from(columns.entries()).map(([portIndex, values]) => ({
+    portIndex,
+    priority: numericValue(values.get(2)),
+    state: stateNames[numericValue(values.get(3)) ?? 0] ?? "Unknown",
+    role: roleNames[numericValue(roles.get(portIndex)) ?? 0] ?? null,
+    pathCost: numericValue(values.get(5)),
+    designatedBridge: topologyBridgeId(values.get(8)),
+  }));
+  const lldpByPort = new Map<number, LldpObservation>();
+  const readLldp = (rows: RawVarbind[], field: Exclude<keyof LldpObservation, "localPort">, base: string) => {
+    for (const row of rows) {
+      const suffix = topologySuffix(row.oid, base);
+      const localPort = suffix[1] ?? suffix.at(-2);
+      if (!localPort) continue;
+      const current: LldpObservation = lldpByPort.get(localPort) ?? { localPort, remoteChassisId: null, remotePortId: null, remoteSystemName: null, remoteManagementAddress: null, capabilities: null };
+      current[field] = topologyText(row.value);
+      lldpByPort.set(localPort, current);
+    }
+  };
+  readLldp(lldpRows[0], "remotePortId", TOPOLOGY_OIDS.lldpPortId);
+  readLldp(lldpRows[1], "remoteChassisId", TOPOLOGY_OIDS.lldpChassisId);
+  readLldp(lldpRows[2], "remoteSystemName", TOPOLOGY_OIDS.lldpSystemName);
+  readLldp(lldpRows[3], "remoteManagementAddress", TOPOLOGY_OIDS.lldpManagementAddress);
+  return {
+    stp: {
+      protocol: ports.some(port => port.role) ? "RSTP/802.1w" : "STP/802.1D",
+      rootBridgeId: topologyBridgeId(scalars.get(TOPOLOGY_OIDS.stpRoot)),
+      bridgeId: topologyBridgeId(scalars.get(TOPOLOGY_OIDS.bridgeAddress)),
+      bridgePriority: numericValue(scalars.get(TOPOLOGY_OIDS.stpPriority)),
+      bridgeMac: formatMacAddress(scalars.get(TOPOLOGY_OIDS.bridgeAddress)),
+      rootPort: numericValue(scalars.get(TOPOLOGY_OIDS.stpRootPort)),
+      rootPathCost: numericValue(scalars.get(TOPOLOGY_OIDS.stpRootCost)),
+      topologyChanges: numericValue(scalars.get(TOPOLOGY_OIDS.stpChanges)),
+      lastTopologyChange: topologyText(scalars.get(TOPOLOGY_OIDS.stpLastChange)),
+      ports,
+    },
+    lldp: Array.from(lldpByPort.values()),
+  };
 }
 
 export async function collectNetworkMetrics(input: {
@@ -1565,6 +1724,12 @@ export async function pollDevice(
           sysDescr: result.sysDescr,
           sysObjectID: result.sysObjectID,
           sysUpTime: result.sysUpTime,
+        }),
+        topology: await collectTopology({
+          ipAddress: device.ipAddress,
+          port: device.port,
+          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+          community: device.snmpCommunity,
         }),
       };
     }

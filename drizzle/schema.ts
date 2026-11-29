@@ -229,6 +229,56 @@ export const networkRanges = sqliteTable("networkRanges", {
     .$onUpdate(() => new Date()),
 });
 
+export const stpSnapshots = sqliteTable("stpSnapshots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deviceId: integer("deviceId").notNull().unique(),
+  protocol: text("protocol").notNull(),
+  rootBridgeId: text("rootBridgeId"),
+  bridgeId: text("bridgeId"),
+  bridgePriority: integer("bridgePriority"),
+  bridgeMac: text("bridgeMac"),
+  rootPort: integer("rootPort"),
+  rootPathCost: integer("rootPathCost"),
+  topologyChanges: integer("topologyChanges"),
+  lastTopologyChange: text("lastTopologyChange"),
+  observedAt: timestamp("observedAt").default(now).notNull(),
+});
+
+export const stpPorts = sqliteTable(
+  "stpPorts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    deviceId: integer("deviceId").notNull(),
+    portIndex: integer("portIndex").notNull(),
+    portName: text("portName"),
+    priority: integer("priority"),
+    state: text("state").notNull(),
+    role: text("role"),
+    pathCost: integer("pathCost"),
+    designatedBridge: text("designatedBridge"),
+    observedAt: timestamp("observedAt").default(now).notNull(),
+  },
+  table => ({ stpPortUnique: uniqueIndex("stpPorts_device_port").on(table.deviceId, table.portIndex) })
+);
+
+export const topologyLinks = sqliteTable(
+  "topologyLinks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    deviceId: integer("deviceId").notNull(),
+    localPort: integer("localPort").notNull(),
+    localPortName: text("localPortName"),
+    remoteChassisId: text("remoteChassisId"),
+    remotePortId: text("remotePortId"),
+    remoteSystemName: text("remoteSystemName"),
+    remoteManagementAddress: text("remoteManagementAddress"),
+    capabilities: text("capabilities"),
+    source: text("source").notNull().default("lldp"),
+    observedAt: timestamp("observedAt").default(now).notNull(),
+  },
+  table => ({ topologyLinkUnique: uniqueIndex("topologyLinks_device_port").on(table.deviceId, table.localPort) })
+);
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Device = typeof devices.$inferSelect;
@@ -249,3 +299,6 @@ export type EmailNotificationRecipient =
 export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;
 export type WeatherSetting = typeof weatherSettings.$inferSelect;
+export type StpSnapshot = typeof stpSnapshots.$inferSelect;
+export type StpPort = typeof stpPorts.$inferSelect;
+export type TopologyLink = typeof topologyLinks.$inferSelect;

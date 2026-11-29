@@ -22,6 +22,13 @@
       "when": 1795950953192,
       "tag": "0002_local-auth",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795952720827,
+      "tag": "0003_topology",
+      "breakpoints": true
     }
   ]
 }

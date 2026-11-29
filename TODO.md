@@ -53,6 +53,15 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Gráficos:** existem dados resumidos para a interface, mas ainda falta histórico persistido e gráficos completos por interface/período.
 - [ ] **Histórico de disponibilidade:** não implementado como série histórica persistida.
 
+## 5.1 Topologia STP, RSTP e LLDP
+
+- [~] **Coleta Spanning Tree:** BRIDGE-MIB e RSTP-MIB agora são consultadas durante o polling de equipamentos de rede; o sistema normaliza Root Bridge ID, Bridge ID, prioridade, MAC, Root Port, custo, estados e papéis. MSTP/PVST/PVST+ proprietários ainda dependem de perfis específicos.
+- [~] **Persistência STP:** snapshots por equipamento e portas STP são persistidos em tabelas próprias, incluindo contador e último valor de mudanças de topologia; ainda falta histórico temporal de cada alteração.
+- [x] **Visualização gráfica:** a rota `/topologia` diferencia Root Bridge, switches sem confirmação de raiz, enlaces LLDP, portas Blocking/Discarding ou Alternate e equipamentos indisponíveis. Enlaces remotos sem correspondência cadastrada não são inventados no grafo.
+- [~] **Descoberta de enlaces e uplinks:** LLDP-MIB coleta chassis remoto, porta remota, nome e endereço de gerenciamento; a confirmação bidirecional e a classificação completa de uplinks ainda serão refinadas.
+- [ ] **Gateway e internet:** continua separado do STP; ainda faltam IP-FORWARD-MIB, IP-MIB, ARP/ND e cálculo do caminho até gateway, internet, segundo provedor e rotas alternativas.
+- [ ] **Instabilidade e redundância:** ainda faltam histórico de mudanças, detecção de flapping e alertas de enlaces alternativos/problemáticos.
+
 ## 6. OIDs e perfis
 
 - [~] **OIDs padrão:** há uso inicial de SNMPv2-MIB, IF-MIB, Printer-MIB, UPS-MIB e ENTITY-SENSOR-MIB, além de OIDs específicos de alguns equipamentos.

@@ -5,6 +5,7 @@
     { "path": "/redes", "title": "Redes monitoradas" },
     { "path": "/impressoras", "title": "Impressoras" },
     { "path": "/rede", "title": "Equipamentos de rede" },
+    { "path": "/topologia", "title": "Topologia STP" },
     { "path": "/nobreaks", "title": "Nobreaks" },
     { "path": "/servidores", "title": "Servidores" },
     { "path": "/outros", "title": "Outros dispositivos" },

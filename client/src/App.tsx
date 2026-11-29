@@ -9,6 +9,7 @@ import NetworkRanges from "@/pages/NetworkRanges";
 import Discovery from "@/pages/Discovery";
 import Settings from "@/pages/Settings";
 import Users from "@/pages/Users";
+import Topology from "@/pages/Topology";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -26,6 +27,9 @@ function Router() {
       </Route>
       <Route path="/rede">
         <Devices deviceTypeFilter="network" />
+      </Route>
+      <Route path="/topologia">
+        <Topology />
       </Route>
       <Route path="/nobreaks">
         <Devices deviceTypeFilter="ups" />

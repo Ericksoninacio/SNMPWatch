@@ -25,6 +25,14 @@ O SNMPWatch será uma central web para descobrir, cadastrar e acompanhar impress
 6. Transições como offline/online, toner abaixo de 20%/10%, papel, atolamento, porta caída, temperatura alta e falhas recorrentes geram eventos idempotentes.
 7. O dashboard consulta snapshots e agregados; quando um dado não existe, mostra o estado suportado/indisponível em vez de inferir um valor.
 
+## Módulo de topologia STP e LLDP
+
+O módulo de topologia mantém três camadas independentes: o snapshot Spanning Tree por equipamento, as portas STP normalizadas e os enlaces físicos observados por LLDP. A coleta inicial usa BRIDGE-MIB e RSTP-MIB para Root Bridge ID, Bridge ID, prioridade, MAC, Root Port, custo, estados, papéis e contador de mudanças; usa LLDP-MIB para chassis, porta, nome e endereço de gerenciamento remoto. Agentes que não respondem a uma MIB são representados como dado não informado, sem inferência.
+
+O backend persiste `stpSnapshots`, `stpPorts` e `topologyLinks` em SQLite, atualizados junto do polling de equipamentos de rede. A consulta tRPC `devices.topology` entrega o snapshot atual ao frontend. A página `/topologia` desenha um grafo SVG operacional: Root Bridge recebe destaque próprio, dispositivos sem confirmação de raiz continuam neutros, portas Blocking/Alternate aparecem em âmbar tracejado e enlaces LLDP sem correspondente cadastrado não criam nós fictícios.
+
+Esta fase não mistura STP com roteamento: gateway, tabela de rotas, caminho até a internet e redundância L3 serão uma camada posterior. PVST/PVST+ e MSTP proprietários serão adicionados por perfis quando a MIB específica do fabricante estiver disponível.
+
 ## Histórico e retenção
 
 Cada coleta grava somente métricas observadas, com `observedAt`, `deviceId`, `metricType`, `metricKey`, valor numérico/textual e unidade. Estado e disponibilidade possuem tabela própria de eventos para calcular uptime; contadores de páginas e tráfego preservam leituras brutas para calcular variação por período. Alertas possuem ciclo aberto/reconhecido/resolvido e trilha de alterações. A retenção será configurável por ambiente/grupo e preparada para agregação diária, evitando consultas desnecessárias em centenas de dispositivos.

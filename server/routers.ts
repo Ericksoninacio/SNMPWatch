@@ -24,6 +24,8 @@ import {
   listNetworkRanges,
   recordDeviceCheck,
   replaceDeviceMetrics,
+  replaceTopology,
+  listTopologyGraph,
   upsertPrinterCollectionState,
   removeEmailNotificationRecipient,
   updateDevice,
@@ -277,6 +279,7 @@ export const appRouter = router({
         z.object({ deviceIds: z.array(z.number().int().positive()).max(500) })
       )
       .query(({ input }) => listNetworkTrafficSummaries(input.deviceIds)),
+    topology: localProcedure.query(() => listTopologyGraph()),
     refresh: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .mutation(async ({ input }) => {
@@ -332,6 +335,9 @@ export const appRouter = router({
           (result.networkMetrics ?? []).length > 0
         ) {
           await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
+        }
+        if ("topology" in result && result.topology) {
+          await replaceTopology(device.id, result.topology);
         }
         await recordDeviceCheck(device.id, { online: true });
         return { success: true, checkedAt: new Date() };

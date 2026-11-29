@@ -2,6 +2,7 @@ import {
   listDevicesForPolling,
   recordDeviceCheck,
   replaceDeviceMetrics,
+  replaceTopology,
   upsertPrinterCollectionState,
   updateDevice,
 } from "./db";
@@ -132,6 +133,8 @@ async function checkDevice(
     } else if ("networkMetrics" in result) {
       await replaceDeviceMetrics(device.id, result.networkMetrics ?? []);
     }
+    if ("topology" in result && result.topology)
+      await replaceTopology(device.id, result.topology);
     consecutiveFailures.delete(device.id);
     await recordDeviceCheck(device.id, { online: true });
     if (device.status === "offline") notifyStatusChange(device, "online");
