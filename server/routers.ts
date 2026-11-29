@@ -45,6 +45,7 @@ import {
 } from "./snmp";
 import { openIdFaceDoor } from "./idface";
 import { DEFAULT_WEATHER_SETTINGS, getLocalWeatherForecast } from "./weather";
+import { BUILTIN_SNMP_PROFILES } from "./snmpProfiles";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -58,6 +59,7 @@ const deviceTypeSchema = z.enum([
   "other",
 ]);
 const snmpVersionSchema = z.enum(["v1", "v2c", "v3"]);
+const snmpProfileModeSchema = z.enum(["automatic", "manual"]);
 const ipv4CidrSchema = z
   .string()
   .trim()
@@ -180,6 +182,16 @@ export const appRouter = router({
   }),
 
   devices: router({
+    profiles: localProcedure.query(() =>
+      BUILTIN_SNMP_PROFILES.map(profile => ({
+        key: profile.key,
+        name: profile.name,
+        manufacturer: profile.manufacturer,
+        model: profile.model,
+        deviceType: profile.deviceType,
+        builtIn: profile.builtIn,
+      }))
+    ),
     list: localProcedure.query(async () => {
       const result = await listDevices();
       return result ?? [];
@@ -260,6 +272,8 @@ export const appRouter = router({
           id: device.id,
           snmpVersion: device.snmpVersion,
           snmpCommunity: device.snmpCommunity,
+          snmpProfileMode: device.snmpProfileMode,
+          manualSnmpProfileKey: device.manualSnmpProfileKey,
           communityConfigured: Boolean(device.snmpCommunity),
           collectionState:
             device.deviceType === "printer"
@@ -276,6 +290,13 @@ export const appRouter = router({
           deviceType: deviceTypeSchema,
           snmpVersion: snmpVersionSchema,
           snmpCommunity: z.string().trim().min(1).max(160),
+          snmpProfileMode: snmpProfileModeSchema.default("automatic"),
+          manualSnmpProfileKey: z
+            .string()
+            .trim()
+            .max(160)
+            .nullable()
+            .optional(),
           manufacturer: z.string().trim().max(120).optional(),
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),
@@ -319,6 +340,13 @@ export const appRouter = router({
           deviceType: deviceTypeSchema,
           snmpVersion: z.enum(["v1", "v2c"]),
           snmpCommunity: z.string().trim().min(1).max(160).optional(),
+          snmpProfileMode: snmpProfileModeSchema,
+          manualSnmpProfileKey: z
+            .string()
+            .trim()
+            .max(160)
+            .nullable()
+            .optional(),
           manufacturer: z.string().trim().max(120).optional(),
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),

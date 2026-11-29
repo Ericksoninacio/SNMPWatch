@@ -1,5 +1,6 @@
 import * as snmp from "net-snmp";
 import type { Device, InsertDeviceMetric } from "../drizzle/schema";
+import { resolveSnmpProfile } from "./snmpProfiles";
 
 const SYS_OIDS = {
   sysDescr: "1.3.6.1.2.1.1.1.0",
@@ -104,6 +105,8 @@ export type SnmpResult = {
   sysContact: string | null;
   sysObjectID: string | null;
   sysUpTime: string | null;
+  profileKey?: string;
+  profileSource?: "manual" | "automatic" | "default";
   printerMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   upsMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   networkMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
@@ -1483,7 +1486,15 @@ export function expandIpv4Cidr(cidr: string, maxHosts = 4096) {
 export async function pollDevice(
   device: Pick<
     Device,
-    "ipAddress" | "port" | "snmpVersion" | "snmpCommunity" | "deviceType"
+    | "ipAddress"
+    | "port"
+    | "snmpVersion"
+    | "snmpCommunity"
+    | "deviceType"
+    | "snmpProfileMode"
+    | "manualSnmpProfileKey"
+    | "manufacturer"
+    | "model"
   >
 ) {
   const result = await testSnmpConnection({
@@ -1492,6 +1503,20 @@ export async function pollDevice(
     snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
     community: device.snmpCommunity,
   });
+  const resolvedProfile = resolveSnmpProfile({
+    mode: device.snmpProfileMode,
+    manualProfileKey: device.manualSnmpProfileKey,
+    sysObjectID: result.sysObjectID,
+    sysDescr: result.sysDescr,
+    sysName: result.sysName,
+    manufacturer: device.manufacturer,
+    model: device.model,
+  });
+  const profiledResult = {
+    ...result,
+    profileKey: resolvedProfile.profile.key,
+    profileSource: resolvedProfile.source,
+  };
   const collectsNetworkMetrics =
     ["network", "router", "access_point"].includes(device.deviceType) ||
     classifyDevice({
@@ -1504,11 +1529,11 @@ export async function pollDevice(
     device.deviceType !== "thermostat" &&
     !collectsNetworkMetrics
   )
-    return result;
+    return profiledResult;
   try {
     if (collectsNetworkMetrics) {
       return {
-        ...result,
+        ...profiledResult,
         networkMetrics: await collectNetworkMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
@@ -1522,7 +1547,7 @@ export async function pollDevice(
     }
     if (device.deviceType === "ups") {
       return {
-        ...result,
+        ...profiledResult,
         upsMetrics: await collectUpsMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
@@ -1533,7 +1558,7 @@ export async function pollDevice(
     }
     if (device.deviceType === "thermostat") {
       return {
-        ...result,
+        ...profiledResult,
         environmentMetrics: await collectEnvironmentMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
@@ -1554,7 +1579,7 @@ export async function pollDevice(
       item => item.category !== "status"
     );
     return {
-      ...result,
+      ...profiledResult,
       printerMetrics,
       printerCollectionStatus: hasPrinterData
         ? ("ok" as const)
@@ -1567,14 +1592,14 @@ export async function pollDevice(
         `[SNMP] UPS-MIB indisponível em ${device.ipAddress}:`,
         error
       );
-      return { ...result, upsMetrics: [] };
+      return { ...profiledResult, upsMetrics: [] };
     }
     console.warn(
       `[SNMP] Printer-MIB indisponível em ${device.ipAddress}:`,
       error
     );
     return {
-      ...result,
+      ...profiledResult,
       printerMetrics: [],
       printerCollectionStatus: "communication_error" as const,
       printerCollectionError:

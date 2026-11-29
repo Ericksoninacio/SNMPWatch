@@ -58,6 +58,8 @@ type FormState = {
   deviceType: string;
   snmpVersion: "v1" | "v2c";
   snmpCommunity: string;
+  snmpProfileMode: "automatic" | "manual";
+  manualSnmpProfileKey: string;
   manufacturer: string;
   model: string;
   location: string;
@@ -71,6 +73,8 @@ const blankForm = (): FormState => ({
   deviceType: "ups",
   snmpVersion: "v2c",
   snmpCommunity: "public",
+  snmpProfileMode: "automatic",
+  manualSnmpProfileKey: "",
   manufacturer: "",
   model: "",
   location: "",
@@ -430,6 +434,8 @@ export default function Devices({
         deviceType: device.deviceType,
         snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
         snmpCommunity: "public",
+        snmpProfileMode: device.snmpProfileMode ?? "automatic",
+        manualSnmpProfileKey: device.manualSnmpProfileKey ?? "",
         manufacturer: device.manufacturer ?? "",
         model: device.model ?? "",
         location: device.location ?? "",
@@ -1991,11 +1997,14 @@ function DeviceDialog({
     { id: state.id ?? 0 },
     { enabled: Boolean(state.id) }
   );
+  const profilesQuery = trpc.devices.profiles.useQuery();
   useEffect(() => {
     if (configQuery.data && state.id) {
       setForm(current => ({
         ...current,
         snmpCommunity: configQuery.data.snmpCommunity || "public",
+        snmpProfileMode: configQuery.data.snmpProfileMode ?? "automatic",
+        manualSnmpProfileKey: configQuery.data.manualSnmpProfileKey ?? "",
       }));
     }
   }, [configQuery.data, state.id]);
@@ -2033,6 +2042,11 @@ function DeviceDialog({
       | "thermostat"
       | "other",
     snmpVersion: form.snmpVersion,
+    snmpProfileMode: form.snmpProfileMode,
+    manualSnmpProfileKey:
+      form.snmpProfileMode === "manual" && form.manualSnmpProfileKey
+        ? form.manualSnmpProfileKey
+        : null,
     manufacturer: form.manufacturer || undefined,
     model: form.model || undefined,
     location: form.location || undefined,
@@ -2163,6 +2177,38 @@ function DeviceDialog({
                 onChange={e => update("monitoringIntervalSec", e.target.value)}
               />
             </Field>
+            <Field label="Modo do perfil SNMP">
+              <select
+                value={form.snmpProfileMode}
+                onChange={e =>
+                  update(
+                    "snmpProfileMode",
+                    e.target.value as "automatic" | "manual"
+                  )
+                }
+                className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
+              >
+                <option value="automatic">Automático</option>
+                <option value="manual">Manual</option>
+              </select>
+            </Field>
+            {form.snmpProfileMode === "manual" && (
+              <Field label="Perfil manual">
+                <select
+                  value={form.manualSnmpProfileKey}
+                  onChange={e => update("manualSnmpProfileKey", e.target.value)}
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
+                  required
+                >
+                  <option value="">Selecione um perfil</option>
+                  {(profilesQuery.data ?? []).map(profile => (
+                    <option key={profile.key} value={profile.key}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Fabricante">

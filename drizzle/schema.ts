@@ -56,6 +56,10 @@ export const devices = sqliteTable("devices", {
     .default("v2c")
     .notNull(),
   snmpCommunity: text("snmpCommunity").default("public").notNull(),
+  snmpProfileMode: text("snmpProfileMode", { enum: ["automatic", "manual"] })
+    .default("automatic")
+    .notNull(),
+  manualSnmpProfileKey: text("manualSnmpProfileKey"),
   monitoringIntervalSec: integer("monitoringIntervalSec")
     .default(300)
     .notNull(),
@@ -65,6 +69,22 @@ export const devices = sqliteTable("devices", {
   lastSeenAt: timestamp("lastSeenAt"),
   lastCheckedAt: timestamp("lastCheckedAt"),
   lastError: text("lastError"),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
+export const snmpProfiles = sqliteTable("snmpProfiles", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  manufacturer: text("manufacturer"),
+  model: text("model"),
+  deviceType: text("deviceType"),
+  builtIn: integer("builtIn").default(0).notNull(),
+  definitionJson: text("definitionJson").notNull(),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)
@@ -211,6 +231,8 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Device = typeof devices.$inferSelect;
 export type InsertDevice = typeof devices.$inferInsert;
+export type SnmpProfile = typeof snmpProfiles.$inferSelect;
+export type InsertSnmpProfile = typeof snmpProfiles.$inferInsert;
 export type DeviceMetric = typeof deviceMetrics.$inferSelect;
 export type InsertDeviceMetric = typeof deviceMetrics.$inferInsert;
 export type PrinterCollectionState =

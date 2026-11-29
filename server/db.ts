@@ -115,6 +115,8 @@ export async function listDevices() {
       department: devices.department,
       groupName: devices.groupName,
       snmpVersion: devices.snmpVersion,
+      snmpProfileMode: devices.snmpProfileMode,
+      manualSnmpProfileKey: devices.manualSnmpProfileKey,
       monitoringIntervalSec: devices.monitoringIntervalSec,
       status: devices.status,
       lastSeenAt: devices.lastSeenAt,

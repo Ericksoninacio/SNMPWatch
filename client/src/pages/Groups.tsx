@@ -41,6 +41,8 @@ type Device = {
   location: string | null;
   department: string | null;
   snmpVersion: string;
+  snmpProfileMode: "automatic" | "manual";
+  manualSnmpProfileKey: string | null;
   status: string;
   monitoringIntervalSec: number;
 };
@@ -138,6 +140,8 @@ export default function Groups() {
         | "thermostat"
         | "other",
       snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+      snmpProfileMode: device.snmpProfileMode,
+      manualSnmpProfileKey: device.manualSnmpProfileKey,
       manufacturer: device.manufacturer ?? undefined,
       model: device.model ?? undefined,
       location: editingLocation.trim() || undefined,
