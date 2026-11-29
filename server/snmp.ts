@@ -938,6 +938,9 @@ export async function collectNetworkMetrics(input: {
     uptimeSeconds === null
       ? "Não informado pelo equipamento"
       : `${Math.floor(uptimeSeconds / 86400)}d ${Math.floor((uptimeSeconds % 86400) / 3600)}h ${Math.floor((uptimeSeconds % 3600) / 60)}min`;
+  const deviceMac = [...rowsByIndex.values()]
+    .map(row => formatMacAddress(row.physAddress))
+    .find(Boolean);
   metrics.push(
     metric("identification", "network_sys_descr", "Descrição do sistema", {
       valueText: input.sysDescr || "Não informado pelo equipamento",
@@ -953,6 +956,11 @@ export async function collectNetworkMetrics(input: {
       valueNumeric: uptimeSeconds,
       valueText: uptimeText,
       unit: uptimeSeconds === null ? null : " s",
+    })
+  );
+  metrics.push(
+    metric("system", "network_mac", "MAC do dispositivo", {
+      valueText: deviceMac ?? "Não informado pelo equipamento",
     })
   );
   const total = rowsByIndex.size;
@@ -975,7 +983,6 @@ export async function collectNetworkMetrics(input: {
   for (const [index, row] of rowsByIndex) {
     const name =
       textValue(row.name) || textValue(row.description) || `Interface ${index}`;
-    const mac = formatMacAddress(row.physAddress);
     const operStatus = numericValue(row.operStatus);
     const speed =
       numericValue(row.highSpeed) ?? scaledNumber(row.speed, 1_000_000);
@@ -989,12 +996,6 @@ export async function collectNetworkMetrics(input: {
               : "Desconhecida",
       })
     );
-    if (mac)
-      metrics.push(
-        metric("interfaces", `port_${index}_mac`, `${name} · MAC`, {
-          valueText: mac,
-        })
-      );
     if (speed !== null && speed > 0)
       metrics.push(
         metric("interfaces", `port_${index}_speed`, `${name} · velocidade`, {

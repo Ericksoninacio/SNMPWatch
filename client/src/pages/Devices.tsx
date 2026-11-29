@@ -1828,7 +1828,6 @@ function NetworkInterfaceMetrics({
   }
   const fieldLabels: Record<string, string> = {
     status: "Estado",
-    mac: "MAC",
     speed: "Velocidade",
     in_rate: "RX",
     out_rate: "TX",
@@ -1837,7 +1836,6 @@ function NetworkInterfaceMetrics({
   };
   const fieldOrder = [
     "status",
-    "mac",
     "speed",
     "in_rate",
     "out_rate",
@@ -1876,8 +1874,8 @@ function NetworkInterfaceMetrics({
         </span>
       </div>
       <div className="overflow-x-auto rounded-lg border border-muted bg-card">
-        <div className="min-w-[860px]">
-          <div className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(145px,1.2fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] gap-3 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+        <div className="min-w-[760px]">
+          <div className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] gap-3 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
             <span>Porta</span>
             {fieldOrder.map(field => (
               <span key={field}>{fieldLabels[field]}</span>
@@ -1887,7 +1885,7 @@ function NetworkInterfaceMetrics({
             {groupedPorts.map(([index, port]) => (
               <div
                 key={index}
-                className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(145px,1.2fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20"
+                className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20"
               >
                 <span
                   className="truncate font-mono font-semibold text-foreground"
