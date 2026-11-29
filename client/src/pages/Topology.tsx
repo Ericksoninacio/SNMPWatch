@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
-import { ArrowDown, ArrowUp, Cable, CircleAlert, Columns3, Minus, Plus, RefreshCw, Router, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, Cable, CircleAlert, Columns3, Download, Minus, Plus, RefreshCw, Router, ShieldCheck } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 
@@ -122,6 +122,34 @@ export default function Topology() {
 
   function endDrag() { dragRef.current = null; }
 
+  function exportTopology() {
+    if (!graph) return;
+    const payload = {
+      format: "snmpwatch-topology",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      layout: {
+        mode: layoutMode,
+        zoom,
+        pan,
+        positions: Object.fromEntries(Array.from(computedPositions.entries()).map(([id, point]) => [String(id), point])),
+      },
+      // O payload é composto somente por dados topológicos; credenciais SNMP
+      // e comunidades nunca são retornadas por devices.topology.
+      devices: graph.devices,
+      spanningTree: graph.stp,
+      ports: graph.ports,
+      links: graph.links,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `snmpwatch-topologia-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <DashboardLayout>
       <div className="mx-auto max-w-[1500px] px-5 py-7 lg:px-9 lg:py-9">
@@ -131,7 +159,7 @@ export default function Topology() {
             <h1 className="text-3xl font-semibold tracking-tight lg:text-[38px]">Topologia de rede</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. O posicionamento pode ser ajustado arrastando os equipamentos.</p>
           </div>
-          <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
+          <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar dados</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
         </header>
 
         <div className="mb-6 grid gap-4 md:grid-cols-4"><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Equipamentos</p><p className="mt-2 text-3xl font-semibold">{networkDevices.length}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Root Bridge</p><p className="mt-2 truncate text-lg font-semibold">{networkDevices.find(device => device.id === rootId)?.name ?? "Não identificado"}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Enlaces LLDP</p><p className="mt-2 text-3xl font-semibold">{graph?.links.length ?? 0}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Zoom</p><p className="mt-2 text-lg font-semibold">{Math.round(zoom * 100)}%</p></CardContent></Card></div>
