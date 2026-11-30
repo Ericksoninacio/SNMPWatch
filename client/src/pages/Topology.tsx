@@ -89,6 +89,25 @@ export default function Topology() {
         queue.push(neighbor);
       }
     }
+    // Uma ilha de switches pode estar conectada entre si, mas ainda não ter
+    // um enlace LLDP até o core. Ela continua fazendo parte da grade; apenas
+    // equipamentos sem nenhum vizinho ficam na área inferior de pendências.
+    let nextComponentLevel = Math.max(...Array.from(levels.values()), 0) + 1;
+    for (const device of networkDevices) {
+      if (levels.has(device.id) || !(neighbors.get(device.id)?.size ?? 0)) continue;
+      const componentQueue = [device.id];
+      const componentDistances = new Map<number, number>([[device.id, 0]]);
+      while (componentQueue.length) {
+        const current = componentQueue.shift()!;
+        for (const neighbor of neighbors.get(current) ?? []) {
+          if (componentDistances.has(neighbor)) continue;
+          componentDistances.set(neighbor, (componentDistances.get(current) ?? 0) + 1);
+          componentQueue.push(neighbor);
+        }
+      }
+      componentDistances.forEach((distance, id) => levels.set(id, nextComponentLevel + distance));
+      nextComponentLevel = Math.max(...Array.from(componentDistances.values()), 0) + nextComponentLevel + 1;
+    }
     return { levels, neighbors };
   }, [graph?.links, networkDevices, switchIds, towerAnchorId]);
 
