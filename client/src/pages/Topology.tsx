@@ -12,6 +12,7 @@ const WIDTH = 1800;
 const HEIGHT = 920;
 const NODE_W = 150;
 const NODE_H = 76;
+const LINK_COLORS = ["#38bdf8", "#a78bfa", "#f472b6", "#fb923c", "#facc15", "#4ade80", "#2dd4bf", "#818cf8", "#e879f9", "#84cc16", "#22d3ee", "#fb7185"];
 
 function statusColor(status: string) {
   if (status === "online") return "#21c968";
@@ -22,6 +23,11 @@ function statusColor(status: string) {
 function labelForPort(port: number | null, remotePort: string | null) {
   const local = port ? `Gi${port}` : "porta local";
   return `${local} ↔ ${remotePort || "porta remota"}`;
+}
+
+function ipSortKey(ip: string | null) {
+  const parts = (ip ?? "").split(".").map(Number);
+  return parts.length === 4 && parts.every(Number.isFinite) ? parts.reduce((value, part) => value * 256 + part, 0) : Number.MAX_SAFE_INTEGER;
 }
 
 export default function Topology() {
@@ -48,9 +54,10 @@ export default function Topology() {
     const snapshot = stpByDevice.get(device.id);
     return snapshot?.bridgeId && snapshot.bridgeId === snapshot.rootBridgeId;
   })?.id;
-  // Sem Root Bridge confirmado, usamos apenas um âncora visual neutra para
-  // manter a composição vertical. O nó não recebe o rótulo ROOT BRIDGE.
-  const towerAnchorId = rootId ?? networkDevices[0]?.id;
+  // O core é definido pelo menor IPv4 dos switches. Ele é a âncora física
+  // do diagrama, sem substituir a identificação independente do Root Bridge.
+  const coreDevice = useMemo(() => [...networkDevices].sort((a, b) => ipSortKey(a.ipAddress) - ipSortKey(b.ipAddress))[0], [networkDevices]);
+  const towerAnchorId = coreDevice?.id;
 
   const computedPositions = useMemo(() => {
     if (layoutMode === "map" && positions.size === networkDevices.length && networkDevices.every(device => positions.has(device.id))) return positions;
@@ -66,7 +73,7 @@ export default function Topology() {
       });
       return next;
     }
-    // O modo Torre cresce verticalmente: o Root Bridge fica no topo,
+    // O modo Torre cresce verticalmente: o core fica no topo,
     // cada coluna recebe no máximo dois switches empilhados e o próximo
     // switch abre uma nova coluna lateral.
     const towerDevices = ordered.slice(1);
@@ -217,10 +224,10 @@ export default function Topology() {
           {networkDevices.length === 0 ? <div className="flex min-h-[520px] items-center justify-center px-6 text-sm text-white/60">Nenhum switch ou roteador com dados de topologia. Execute uma coleta SNMP em um equipamento de rede.</div> : <div className="relative flex"><aside className="flex w-12 shrink-0 flex-col items-center justify-center gap-3 border-r border-white/10 bg-[#1a201d] py-5"><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Subir o mapa" onClick={() => setPan(value => ({ ...value, y: value.y - 120 }))}><ArrowUp className="h-4 w-4" /></button><span className="[writing-mode:vertical-rl] text-[9px] uppercase tracking-[0.22em] text-white/35">Navegação</span><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Descer o mapa" onClick={() => setPan(value => ({ ...value, y: value.y + 120 }))}><ArrowDown className="h-4 w-4" /></button></aside><svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-[min(72vh,820px)] min-h-[520px] w-full touch-none select-none bg-[#202522]" role="img" aria-label="Mapa dinâmico da topologia de rede" onPointerDown={beginCanvasDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
             <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
               <g opacity="0.12">{Array.from({ length: 40 }, (_, index) => <line key={`grid-${index}`} x1={index * 50} y1="0" x2={index * 50} y2={HEIGHT} stroke="#9db3a4" />)}{Array.from({ length: 20 }, (_, index) => <line key={`grid-y-${index}`} x1="0" y1={index * 50} x2={WIDTH} y2={index * 50} stroke="#9db3a4" />)}</g>
-              {linksForRender.map(({ link, remote, port }) => { const source = computedPositions.get(link.deviceId); const target = computedPositions.get(remote.id); if (!source || !target) return null; const blocked = port?.state.includes("Blocking") || port?.role === "Alternate"; const down = graph?.devices.find(device => device.id === link.deviceId)?.status === "offline" || remote.status === "offline"; const color = down ? "#ef4444" : blocked ? "#d8a63a" : "#36b96b"; const label = labelForPort(link.localPort, link.remotePortId); return <g key={link.id}><line x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke={color} strokeWidth={down ? 3 : 1.8} strokeDasharray={blocked ? "8 6" : undefined} opacity="0.9" /><rect x={(source.x + target.x) / 2 - Math.min(120, label.length * 3.2)} y={(source.y + target.y) / 2 - 13} width={Math.min(240, label.length * 6.4 + 12)} height="22" rx="4" fill="#202522" stroke={color} strokeOpacity="0.55" /><text x={(source.x + target.x) / 2} y={(source.y + target.y) / 2 + 2} textAnchor="middle" fill="#d5e3d7" fontSize="10" fontFamily="ui-monospace, SFMono-Regular, monospace">{label.slice(0, 38)}</text></g>; })}
+              {linksForRender.map(({ link, remote, port }, linkIndex) => { const source = computedPositions.get(link.deviceId); const target = computedPositions.get(remote.id); if (!source || !target) return null; const blocked = port?.state.includes("Blocking") || port?.role === "Alternate"; const down = graph?.devices.find(device => device.id === link.deviceId)?.status === "offline" || remote.status === "offline"; const color = down ? "#ef4444" : blocked ? "#d8a63a" : LINK_COLORS[linkIndex % LINK_COLORS.length]; const label = labelForPort(link.localPort, link.remotePortId); return <g key={link.id}><line x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke={color} strokeWidth={down ? 3 : 1.8} strokeDasharray={blocked ? "8 6" : undefined} opacity="0.9" /><rect x={(source.x + target.x) / 2 - Math.min(120, label.length * 3.2)} y={(source.y + target.y) / 2 - 13} width={Math.min(240, label.length * 6.4 + 12)} height="22" rx="4" fill="#202522" stroke={color} strokeOpacity="0.55" /><text x={(source.x + target.x) / 2} y={(source.y + target.y) / 2 + 2} textAnchor="middle" fill="#d5e3d7" fontSize="10" fontFamily="ui-monospace, SFMono-Regular, monospace">{label.slice(0, 38)}</text></g>; })}
               {networkDevices.map(device => { const position = computedPositions.get(device.id) ?? { x: 100, y: 100 }; const snapshot = stpByDevice.get(device.id); const isRoot = rootId === device.id; const border = isRoot ? "#58c878" : statusColor(device.status); return <g key={device.id} transform={`translate(${position.x} ${position.y})`} onPointerDown={event => beginNodeDrag(event, device.id)} className="cursor-grab active:cursor-grabbing"><rect x={-NODE_W / 2} y={-NODE_H / 2} width={NODE_W} height={NODE_H} rx="8" fill="#2b312e" stroke={border} strokeWidth={isRoot ? 3 : 1.5} /><circle cx={-58} cy={-21} r="5" fill={statusColor(device.status)} /><Router x={-12} y={-28} width="24" height="24" stroke="#d9e8dc" /><text x="0" y="12" textAnchor="middle" fill="#f0f6f0" fontSize="12" fontWeight="600">{device.name.slice(0, 22)}</text><text x="0" y="28" textAnchor="middle" fill="#a9b8ac" fontSize="10" fontFamily="ui-monospace, SFMono-Regular, monospace">{device.ipAddress}</text><text x="0" y="43" textAnchor="middle" fill={isRoot ? "#58c878" : "#a9b8ac"} fontSize="9">{isRoot ? "ROOT BRIDGE" : snapshot?.rootPort ? `Root Port Gi${snapshot.rootPort}` : "STP sem raiz"}</text></g>; })}
             </g>
-          </svg><aside className="hidden w-44 shrink-0 border-l border-white/10 bg-[#1a201d] p-4 text-[11px] text-white/55 xl:block"><p className="mb-4 font-mono uppercase tracking-[0.18em] text-white/35">Organização</p><p className="mb-2 font-medium text-white/80">{layoutMode === "tower" ? "Diagrama em torre" : "Mapa livre"}</p><p className="leading-5">{layoutMode === "tower" ? "Root Bridge no topo; no máximo dois switches por coluna. O terceiro abre uma nova coluna lateral." : "Posicionamento livre para montar o mapa conforme a infraestrutura física."}</p><div className="mt-5 space-y-2 border-t border-white/10 pt-4"><p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#36b96b]" />Enlace ativo</p><p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#d8a63a]" />Blocking/Alternate</p><p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#ef4444]" />Indisponível</p></div></aside></div>}
+          </svg><aside className="hidden w-44 shrink-0 border-l border-white/10 bg-[#1a201d] p-4 text-[11px] text-white/55 xl:block"><p className="mb-4 font-mono uppercase tracking-[0.18em] text-white/35">Organização</p><p className="mb-2 font-medium text-white/80">{layoutMode === "tower" ? "Diagrama em torre" : "Mapa livre"}</p><p className="leading-5">{layoutMode === "tower" ? "Core no topo pelo menor IP; no máximo dois switches por coluna. O terceiro abre uma nova coluna lateral." : "Posicionamento livre para montar o mapa conforme a infraestrutura física."}</p><div className="mt-5 space-y-2 border-t border-white/10 pt-4"><p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#38bdf8]" />Enlace ativo</p><p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#d8a63a]" />Blocking/Alternate</p><p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#ef4444]" />Indisponível</p></div></aside></div>}
         </CardContent></Card>
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_.85fr]"><Card className="rounded-2xl"><CardHeader><CardTitle>Estado Spanning Tree</CardTitle></CardHeader><CardContent className="space-y-3">{(graph?.stp ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Nenhum snapshot STP persistido.</p> : graph?.stp.map(snapshot => { const device = graph.devices.find(item => item.id === snapshot.deviceId); return <div key={snapshot.deviceId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3"><div><p className="font-medium">{device?.name ?? `Dispositivo ${snapshot.deviceId}`}</p><p className="font-mono text-xs text-muted-foreground">{snapshot.protocol} · Bridge {snapshot.bridgeId ?? "não informado"}</p></div><div className="text-right text-xs text-muted-foreground"><p>Root: {snapshot.rootBridgeId ?? "não informado"}</p><p>Custo: {snapshot.rootPathCost ?? "—"} · Mudanças: {snapshot.topologyChanges ?? "—"}</p></div></div>; })}</CardContent></Card><Card className="rounded-2xl"><CardHeader><CardTitle className="flex items-center gap-2"><CircleAlert className="h-4 w-4 text-amber-600" />Como usar o mapa</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>Arraste o fundo para mover o mapa e arraste qualquer equipamento para reorganizar a topologia.</p><p>Use os botões + e − para aproximar ou afastar. As linhas exibem a porta local e a porta remota quando o LLDP fornece essa informação.</p><p>Verde representa enlace ativo; âmbar tracejado representa Blocking/Alternate; vermelho representa equipamento indisponível. Gateway e caminho de internet continuam separados do STP.</p></CardContent></Card></div>
