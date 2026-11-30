@@ -57,9 +57,11 @@ export default function Topology() {
     const snapshot = stpByDevice.get(device.id);
     return snapshot?.bridgeId && snapshot.bridgeId === snapshot.rootBridgeId;
   })?.id;
-  // O core é definido pelo menor IPv4 dos switches. Ele é a âncora física
-  // do diagrama, sem substituir a identificação independente do Root Bridge.
-  const coreDevice = useMemo(() => [...networkDevices].sort((a, b) => ipSortKey(a.ipAddress) - ipSortKey(b.ipAddress))[0], [networkDevices]);
+  const manualCore = networkDevices.find(device => device.topologyRole === "core");
+  const stpCore = rootId === undefined ? undefined : networkDevices.find(device => device.id === rootId);
+  // A âncora é configurável no dispositivo. No modo automático, usamos a
+  // evidência STP; sem STP confirmado, o menor IP é apenas um fallback.
+  const coreDevice = manualCore ?? stpCore ?? [...networkDevices].sort((a, b) => ipSortKey(a.ipAddress) - ipSortKey(b.ipAddress))[0];
   const towerAnchorId = coreDevice?.id;
 
   const topologyLevels = useMemo(() => {
@@ -249,7 +251,7 @@ export default function Topology() {
           <div>
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" />Descoberta operacional</div>
             <h1 className="text-3xl font-semibold tracking-tight lg:text-[38px]">Topologia de rede</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. O posicionamento pode ser ajustado arrastando os equipamentos.</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. Principal: <strong>{coreDevice?.name ?? "não identificado"}</strong> {manualCore ? "(definido no dispositivo)" : stpCore ? "(Root Bridge confirmado por STP)" : coreDevice ? "(fallback pelo menor IP)" : ""}. O posicionamento pode ser ajustado arrastando os equipamentos.</p>
           </div>
           <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar em partes</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
         </header>

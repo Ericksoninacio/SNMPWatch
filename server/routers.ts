@@ -381,6 +381,7 @@ export const appRouter = router({
           location: z.string().trim().max(200).optional(),
           department: z.string().trim().max(120).optional(),
           groupName: z.string().trim().max(120).optional(),
+          topologyRole: z.enum(["automatic", "core"]).default("automatic"),
           monitoringIntervalSec: z
             .number()
             .int()
@@ -430,6 +431,7 @@ export const appRouter = router({
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),
           department: z.string().trim().max(120).optional(),
+          topologyRole: z.enum(["automatic", "core"]),
           monitoringIntervalSec: z.number().int().min(30).max(86400),
         })
       )

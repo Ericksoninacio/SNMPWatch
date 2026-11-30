@@ -54,6 +54,9 @@ export const devices = sqliteTable("devices", {
   location: text("location"),
   department: text("department"),
   groupName: text("groupName"),
+  topologyRole: text("topologyRole", { enum: ["automatic", "core"] })
+    .default("automatic")
+    .notNull(),
   snmpVersion: text("snmpVersion", { enum: ["v1", "v2c", "v3"] })
     .default("v2c")
     .notNull(),

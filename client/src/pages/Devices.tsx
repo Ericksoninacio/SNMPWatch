@@ -65,6 +65,7 @@ type FormState = {
   model: string;
   location: string;
   department: string;
+  topologyRole: "automatic" | "core";
   monitoringIntervalSec: string;
 };
 const blankForm = (): FormState => ({
@@ -80,6 +81,7 @@ const blankForm = (): FormState => ({
   model: "",
   location: "",
   department: "",
+  topologyRole: "automatic",
   monitoringIntervalSec: "300",
 });
 
@@ -441,6 +443,7 @@ export default function Devices({
         model: device.model ?? "",
         location: device.location ?? "",
         department: device.department ?? "",
+        topologyRole: device.topologyRole ?? "automatic",
         monitoringIntervalSec: String(device.monitoringIntervalSec),
       },
     });
@@ -2209,6 +2212,7 @@ function DeviceDialog({
     model: form.model || undefined,
     location: form.location || undefined,
     department: form.department || undefined,
+    topologyRole: form.topologyRole,
     monitoringIntervalSec: Number(form.monitoringIntervalSec),
   };
   const createPayload = {
@@ -2285,6 +2289,18 @@ function DeviceDialog({
                 ))}
               </select>
             </Field>
+            {form.deviceType === "network" && (
+              <Field label="Papel na topologia">
+                <select
+                  value={form.topologyRole}
+                  onChange={e => update("topologyRole", e.target.value as "automatic" | "core")}
+                  className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
+                >
+                  <option value="automatic">Automático pelos dados STP/IP</option>
+                  <option value="core">Switch principal / Core</option>
+                </select>
+              </Field>
+            )}
             <Field label="Versão SNMP">
               <select
                 value={form.snmpVersion}

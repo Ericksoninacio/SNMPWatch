@@ -29,6 +29,13 @@
       "when": 1795952720827,
       "tag": "0003_topology",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796047827921,
+      "tag": "0004_topology_role",
+      "breakpoints": true
     }
   ]
 }

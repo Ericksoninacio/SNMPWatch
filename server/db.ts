@@ -210,6 +210,7 @@ export async function listDevices() {
       location: devices.location,
       department: devices.department,
       groupName: devices.groupName,
+      topologyRole: devices.topologyRole,
       snmpVersion: devices.snmpVersion,
       snmpProfileMode: devices.snmpProfileMode,
       manualSnmpProfileKey: devices.manualSnmpProfileKey,
@@ -282,6 +283,12 @@ export async function createDevice(input: InsertDevice) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
 
+  if (input.topologyRole === "core") {
+    await db
+      .update(devices)
+      .set({ topologyRole: "automatic" })
+      .where(eq(devices.deviceType, "network"));
+  }
   const result = await db.insert(devices).values(input);
   const insertedId = Number(result.lastInsertRowid);
   return getDeviceById(insertedId);
@@ -290,6 +297,12 @@ export async function createDevice(input: InsertDevice) {
 export async function updateDevice(id: number, input: Partial<InsertDevice>) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+  if (input.topologyRole === "core") {
+    await db
+      .update(devices)
+      .set({ topologyRole: "automatic" })
+      .where(eq(devices.deviceType, "network"));
+  }
   await db.update(devices).set(input).where(eq(devices.id, id));
   return { id };
 }
@@ -780,7 +793,7 @@ export async function listTopologyGraph() {
   const db = await getDb();
   if (!db) return { devices: [], stp: [], ports: [], links: [] };
   const [deviceRows, stpRows, portRows, linkRows] = await Promise.all([
-    db.select({ id: devices.id, name: devices.name, ipAddress: devices.ipAddress, deviceType: devices.deviceType, status: devices.status, lastCheckedAt: devices.lastCheckedAt }).from(devices).where(eq(devices.deviceType, "network")),
+    db.select({ id: devices.id, name: devices.name, ipAddress: devices.ipAddress, deviceType: devices.deviceType, topologyRole: devices.topologyRole, status: devices.status, lastCheckedAt: devices.lastCheckedAt }).from(devices).where(eq(devices.deviceType, "network")),
     db.select().from(stpSnapshots),
     db.select().from(stpPorts),
     db.select().from(topologyLinks),

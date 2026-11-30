@@ -37,6 +37,8 @@ Esta fase não mistura STP com roteamento: gateway, tabela de rotas, caminho at�
 
 Na página `/topologia`, o usuário pode marcar os switches que deseja compartilhar antes de exportar. A exportação considera somente os equipamentos selecionados e seus snapshots STP, portas STP e enlaces LLDP de origem correspondente; o mapa operacional continua exibindo todos os switches descobertos. Para evitar arquivos grandes, o botão **Exportar em partes** gera um conjunto de JSON menores: `00-manifest.json`, `01-dispositivos.json`, `02-spanning-tree.json`, `03-portas-stp.json`, `04-enlaces-lldp.json` e `05-layout.json`. Todos carregam o mesmo `exportId`, e o manifesto registra os nomes dos arquivos, o escopo `switches-only` e as quantidades para conferência. Credenciais SNMP e communities nunca fazem parte do pacote.
 
+O papel do switch principal/core é persistido no dispositivo como `automatic` ou `core`. Quando automático, o mapa prioriza a evidência de Root Bridge confirmada pelo STP e usa o menor IP somente como fallback quando não há confirmação. Quando um dispositivo é marcado manualmente como core, ele tem prioridade sobre a descoberta automática; o cadastro mantém apenas um core manual por vez.
+
 ## Histórico e retenção
 
 Cada coleta grava somente métricas observadas, com `observedAt`, `deviceId`, `metricType`, `metricKey`, valor numérico/textual e unidade. Estado e disponibilidade possuem tabela própria de eventos para calcular uptime; contadores de páginas e tráfego preservam leituras brutas para calcular variação por período. Alertas possuem ciclo aberto/reconhecido/resolvido e trilha de alterações. A retenção será configurável por ambiente/grupo e preparada para agregação diária, evitando consultas desnecessárias em centenas de dispositivos.

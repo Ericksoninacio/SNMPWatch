@@ -43,6 +43,7 @@ type Device = {
   snmpVersion: string;
   snmpProfileMode: "automatic" | "manual";
   manualSnmpProfileKey: string | null;
+  topologyRole: "automatic" | "core";
   status: string;
   monitoringIntervalSec: number;
 };
@@ -142,6 +143,7 @@ export default function Groups() {
       snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
       snmpProfileMode: device.snmpProfileMode,
       manualSnmpProfileKey: device.manualSnmpProfileKey,
+      topologyRole: device.topologyRole,
       manufacturer: device.manufacturer ?? undefined,
       model: device.model ?? undefined,
       location: editingLocation.trim() || undefined,
