@@ -24,14 +24,33 @@ const IF_OIDS = {
   outOctets32: "1.3.6.1.2.1.2.2.1.16",
   inErrors: "1.3.6.1.2.1.2.2.1.14",
   outDiscards: "1.3.6.1.2.1.2.2.1.19",
+  duplexStatus: "1.3.6.1.2.1.10.7.2.1.19",
+};
+
+const HOST_RESOURCE_OIDS = {
+  processorLoad: "1.3.6.1.2.1.25.3.3.1.2",
+  storageType: "1.3.6.1.2.1.25.2.1.2",
+  storageDescription: "1.3.6.1.2.1.25.2.1.3",
+  storageSize: "1.3.6.1.2.1.25.2.1.5",
+  storageUsed: "1.3.6.1.2.1.25.2.1.6",
 };
 
 type NetworkCounterSample = {
   observedAt: number;
-  counters: Map<number, { inOctets: number | null; outOctets: number | null }>;
+  counters: Map<number, {
+    inOctets: number | null;
+    outOctets: number | null;
+    inErrors: number | null;
+    outDiscards: number | null;
+  }>;
 };
 
 const networkCounterSamples = new Map<string, NetworkCounterSample>();
+const systemHealthSamples = new Map<
+  string,
+  { observedAt: number; metrics: Omit<InsertDeviceMetric, "deviceId">[] }
+>();
+const SYSTEM_HEALTH_CACHE_MS = 60_000;
 
 const ENVIRONMENT_OIDS = {
   sensorType: "1.3.6.1.2.1.99.1.1.1.1",
@@ -112,6 +131,8 @@ export type SnmpResult = {
   upsMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   networkMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
   environmentMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
+  systemHealthMetrics?: Omit<InsertDeviceMetric, "deviceId">[];
+  snmpLatencyMs?: number;
   topology?: TopologyCollection;
   printerCollectionStatus?:
     | "ok"
@@ -988,6 +1009,85 @@ export async function collectTopology(input: {
   };
 }
 
+export async function collectSystemHealthMetrics(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+}) {
+  const sampleKey = `${input.ipAddress}:${input.port}`;
+  const cached = systemHealthSamples.get(sampleKey);
+  if (cached && Date.now() - cached.observedAt < SYSTEM_HEALTH_CACHE_MS)
+    return cached.metrics;
+
+  const [processorRows, storageTypes, storageDescriptions, storageSizes, storageUsed] = await Promise.all([
+    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.processorLoad),
+    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageType),
+    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageDescription),
+    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageSize),
+    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageUsed),
+  ]);
+  const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  const processorLoads = processorRows
+    .map(row => numericValue(row.value))
+    .filter((value): value is number => value !== null && value >= 0 && value <= 100);
+  if (processorLoads.length) {
+    const cpu = processorLoads.reduce((sum, value) => sum + value, 0) / processorLoads.length;
+    metrics.push(
+      metric("health", "device_cpu_usage", "Uso de CPU", {
+        valueNumeric: cpu,
+        valueText: `${formatSensorValue(cpu)} %`,
+        unit: " %",
+      })
+    );
+  }
+
+  const storage = new Map<number, { type: number | null; description: string; size: number | null; used: number | null }>();
+  for (const row of storageTypes) {
+    const index = indexFromOid(row.oid);
+    if (Number.isInteger(index)) storage.set(index, { type: numericValue(row.value), description: "", size: null, used: null });
+  }
+  for (const row of storageDescriptions) {
+    const index = indexFromOid(row.oid);
+    const current = storage.get(index);
+    if (current) current.description = textValue(row.value);
+  }
+  for (const row of storageSizes) {
+    const index = indexFromOid(row.oid);
+    const current = storage.get(index);
+    if (current) current.size = numericValue(row.value);
+  }
+  for (const row of storageUsed) {
+    const index = indexFromOid(row.oid);
+    const current = storage.get(index);
+    if (current) current.used = numericValue(row.value);
+  }
+  const ram = [...storage.values()].find(item =>
+    (item.type === 2 || /ram|memory|memória/i.test(item.description)) &&
+    item.size &&
+    item.size > 0 &&
+    item.used !== null
+  );
+  if (ram?.size && ram.used !== null) {
+    const memory = Math.min(100, Math.max(0, (ram.used / ram.size) * 100));
+    metrics.push(
+      metric("health", "device_memory_usage", "Uso de memória", {
+        valueNumeric: memory,
+        valueText: `${formatSensorValue(memory)} %`,
+        unit: " %",
+      })
+    );
+  }
+
+  try {
+    metrics.push(...(await collectEnvironmentMetrics(input)));
+  } catch {
+    // Sensores ambientais são opcionais; falha nessa MIB não invalida a coleta.
+  }
+  systemHealthSamples.set(sampleKey, { observedAt: Date.now(), metrics });
+  return metrics;
+}
+
 export async function collectNetworkMetrics(input: {
   ipAddress: string;
   port: number;
@@ -1000,6 +1100,7 @@ export async function collectNetworkMetrics(input: {
   const [
     descriptions,
     names,
+    physAddresses,
     statuses,
     highSpeeds,
     speeds,
@@ -1009,6 +1110,7 @@ export async function collectNetworkMetrics(input: {
     outOctets32,
     inErrors,
     outDiscards,
+    duplexes,
   ] = await Promise.all(
     Object.values(IF_OIDS).map((oid, index) =>
       readSubtreeSafely(
@@ -1024,6 +1126,7 @@ export async function collectNetworkMetrics(input: {
   const sources = [
     descriptions,
     names,
+    physAddresses,
     statuses,
     highSpeeds,
     speeds,
@@ -1033,6 +1136,7 @@ export async function collectNetworkMetrics(input: {
     outOctets32,
     inErrors,
     outDiscards,
+    duplexes,
   ];
   const keys = [
     "description",
@@ -1047,6 +1151,7 @@ export async function collectNetworkMetrics(input: {
     "outOctets32",
     "inErrors",
     "outDiscards",
+    "duplexStatus",
   ] as const;
   sources.forEach(({ rows }, sourceIndex) => {
     for (const row of rows) {
@@ -1066,12 +1171,19 @@ export async function collectNetworkMetrics(input: {
     : null;
   const currentCounters = new Map<
     number,
-    { inOctets: number | null; outOctets: number | null }
+    {
+      inOctets: number | null;
+      outOctets: number | null;
+      inErrors: number | null;
+      outDiscards: number | null;
+    }
   >();
   for (const [index, row] of rowsByIndex) {
     currentCounters.set(index, {
       inOctets: numericValue(row.inOctets ?? row.inOctets32),
       outOctets: numericValue(row.outOctets ?? row.outOctets32),
+      inErrors: numericValue(row.inErrors),
+      outDiscards: numericValue(row.outDiscards),
     });
   }
   networkCounterSamples.set(sampleKey, {
@@ -1162,6 +1274,14 @@ export async function collectNetworkMetrics(input: {
           unit: " Mbps",
         })
       );
+    const duplex = numericValue(row.duplexStatus);
+    if (duplex !== null && duplex > 1)
+      metrics.push(
+        metric("interfaces", `port_${index}_duplex`, `${name} · duplex`, {
+          valueNumeric: duplex,
+          valueText: duplex === 2 ? "Half-duplex" : duplex === 3 ? "Full-duplex" : "Desconhecido",
+        })
+      );
     const errors = numericValue(row.inErrors);
     const discards = numericValue(row.outDiscards);
     const previousCounters = previousSample?.counters.get(index);
@@ -1189,6 +1309,18 @@ export async function collectNetworkMetrics(input: {
           unit: " bps",
         })
       );
+    const utilization =
+      speed !== null && speed > 0 && rxRate !== null && txRate !== null
+        ? Math.min(100, ((rxRate + txRate) / (speed * 1_000_000)) * 100)
+        : null;
+    if (utilization !== null)
+      metrics.push(
+        metric("traffic", `port_${index}_utilization`, `${name} · utilização`, {
+          valueNumeric: utilization,
+          valueText: `${utilization.toFixed(1)} %`,
+          unit: " %",
+        })
+      );
     if (errors !== null)
       metrics.push(
         metric(
@@ -1206,6 +1338,22 @@ export async function collectNetworkMetrics(input: {
           `${name} · descartes de saída`,
           { valueNumeric: discards }
         )
+      );
+    const counterDelta = (current: number | null, previous: number | null) =>
+      current === null || previous === null || current < previous ? null : current - previous;
+    const errorDelta = counterDelta(errors, previousCounters?.inErrors ?? null);
+    const discardDelta = counterDelta(discards, previousCounters?.outDiscards ?? null);
+    if (errorDelta !== null)
+      metrics.push(
+        metric("traffic", `port_${index}_in_errors_delta`, `${name} · novos erros`, {
+          valueNumeric: errorDelta,
+        })
+      );
+    if (discardDelta !== null)
+      metrics.push(
+        metric("traffic", `port_${index}_out_discards_delta`, `${name} · novos descartes`, {
+          valueNumeric: discardDelta,
+        })
       );
   }
   return metrics;
@@ -1331,6 +1479,22 @@ export async function collectEnvironmentMetrics(input: {
             unit: " %",
           }
         )
+      );
+    } else if (sensorType === 10) {
+      metrics.push(
+        metric("health", `device_fan_rpm_${index}`, `Sensor ${index} · ventoinha`, {
+          valueNumeric: value,
+          valueText: `${formatSensorValue(value)} RPM`,
+          unit: " RPM",
+        })
+      );
+    } else if (sensorType === 3 || sensorType === 4) {
+      metrics.push(
+        metric("health", `device_power_voltage_${index}`, `Sensor ${index} · fonte`, {
+          valueNumeric: value,
+          valueText: `${formatSensorValue(value)} V`,
+          unit: " V",
+        })
       );
     }
   }
@@ -1679,6 +1843,7 @@ export async function pollDevice(
     | "model"
   >
 ) {
+  const snmpStartedAt = Date.now();
   const result = await testSnmpConnection({
     ipAddress: device.ipAddress,
     port: device.port,
@@ -1699,6 +1864,7 @@ export async function pollDevice(
     ...result,
     profileKey: resolvedProfile.profile.key,
     profileSource: resolvedProfile.source,
+    snmpLatencyMs: Date.now() - snmpStartedAt,
   };
   const collectsNetworkMetrics =
     ["network", "router", "access_point"].includes(device.deviceType) ||
@@ -1706,18 +1872,24 @@ export async function pollDevice(
       sysDescr: result.sysDescr,
       sysName: result.sysName,
     }) === "network";
+  const collectsSystemHealth = [
+    "network",
+    "router",
+    "access_point",
+    "server",
+  ].includes(device.deviceType);
   if (
     device.deviceType !== "printer" &&
     device.deviceType !== "ups" &&
     device.deviceType !== "thermostat" &&
-    !collectsNetworkMetrics
+    !collectsNetworkMetrics &&
+    !collectsSystemHealth
   )
     return profiledResult;
   try {
     if (collectsNetworkMetrics) {
-      return {
-        ...profiledResult,
-        networkMetrics: await collectNetworkMetrics({
+      const [networkMetrics, systemHealthMetrics] = await Promise.all([
+        collectNetworkMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
           snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
@@ -1726,7 +1898,29 @@ export async function pollDevice(
           sysObjectID: result.sysObjectID,
           sysUpTime: result.sysUpTime,
         }),
+        collectSystemHealthMetrics({
+          ipAddress: device.ipAddress,
+          port: device.port,
+          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+          community: device.snmpCommunity,
+        }),
+      ]);
+      return {
+        ...profiledResult,
+        networkMetrics: [...networkMetrics, ...systemHealthMetrics],
+        systemHealthMetrics,
         topology: await collectTopology({
+          ipAddress: device.ipAddress,
+          port: device.port,
+          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+          community: device.snmpCommunity,
+        }),
+      };
+    }
+    if (device.deviceType === "server") {
+      return {
+        ...profiledResult,
+        systemHealthMetrics: await collectSystemHealthMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
           snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",

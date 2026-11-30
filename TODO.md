@@ -48,8 +48,8 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Disponibilidade e identificação:** status, descrição, nome, object ID e uptime são coletados.
 - [~] **Interfaces:** coleta nome, descrição, estado operacional e velocidade das portas.
 - [~] **Tráfego:** calcula taxas de entrada/saída a partir de contadores SNMP e agrupa métricas por interface; a amostra anterior fica somente em memória.
-- [~] **Erros e descartes:** há coleta inicial de erros de entrada e descartes de saída, mas faltam cobertura e histórico completos.
-- [ ] **Temperatura, PoE e VLAN:** ainda não há suporte genérico.
+- [~] **Erros e descartes:** a coleta calcula contadores absolutos e deltas por interface e gera alertas persistidos quando há aumento; ainda faltam cobertura e histórico completos.
+- [~] **Temperatura, PoE e VLAN:** temperatura e sensores ambientais padronizados têm suporte inicial; PoE e VLAN ainda não estão implementados.
 - [~] **Gráficos:** existem dados resumidos para a interface, mas ainda falta histórico persistido e gráficos completos por interface/período.
 - [ ] **Histórico de disponibilidade:** não implementado como série histórica persistida.
 
@@ -74,7 +74,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 ## 7. Alertas e notificações
 
 - [x] **Modelo de alertas:** incidentes persistidos têm primeira/última ocorrência, contador, detalhes JSON, vínculo com dispositivo e rotas de consulta, reconhecimento e resolução.
-- [~] **Alertas operacionais:** o polling gera/resolve alertas de indisponibilidade, flapping, interfaces com erros/descartes, suprimentos/papel, nobreak em bateria, ambiente fora da faixa e eventos STP; ainda faltam regras específicas de atolamento, porta caída e OIDs proprietários.
+- [~] **Alertas operacionais:** o polling gera/resolve alertas de indisponibilidade, latência, erros/descartes, tráfego alto, flapping, mudança de velocidade/duplex, CPU, memória, temperatura, ventoinha/fonte quando suportadas, suprimentos/papel, nobreak em bateria, ambiente fora da faixa e eventos STP; ainda faltam regras específicas de atolamento, porta caída e OIDs proprietários.
 - [~] **Histórico de alertas:** a tabela `alertOccurrences` registra ocorrências e as transições operacionais estão disponíveis; ainda faltam trilha de auditoria por usuário e histórico temporal geral de coletas.
 - [x] **E-mail via Gmail SMTP:** configuração de Gmail, portas 465/587, senha de aplicativo criptografada com AES-256-GCM, múltiplos destinatários, teste e tolerância a falhas estão implementados.
 - [~] **Notificação de transição online/offline:** o polling envia notificações para o canal existente e para o e-mail opcional e também persiste o incidente; ainda não há canais Telegram/WhatsApp.

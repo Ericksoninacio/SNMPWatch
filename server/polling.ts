@@ -19,6 +19,8 @@ const OFFLINE_RETRY_INTERVAL_SEC = 5;
 const NETWORK_TRAFFIC_INTERVAL_SEC = 10;
 const OFFLINE_CONFIRMATION_FAILURES = 3;
 const FLAPPING_WINDOW_MS = 10 * 60 * 1000;
+const interfaceSamples = new Map<number, Map<string, string>>();
+const interfaceTransitions = new Map<string, number[]>();
 
 function isNetworkDevice(device: {
   deviceType: string;
@@ -92,19 +94,25 @@ async function evaluateMetricAlerts(
   device: Awaited<ReturnType<typeof listDevicesForPolling>>[number],
   metrics: CollectedMetric[]
 ) {
-  const networkProblems = metrics.filter(
+  const counterDeltas = metrics.filter(
     metric =>
       metric.category === "traffic" &&
-      /_(in_errors|out_discards)$/.test(metric.metricKey) &&
+      /_(in_errors_delta|out_discards_delta)$/.test(metric.metricKey) &&
       (metric.valueNumeric ?? 0) > 0
   );
+  const hasCounterDeltaMetrics = metrics.some(
+    metric =>
+      metric.category === "traffic" &&
+      /_(in_errors_delta|out_discards_delta)$/.test(metric.metricKey)
+  );
+  const networkProblems = (hasCounterDeltaMetrics ? counterDeltas : []).slice(0, 24);
   const hasNetworkMetrics = metrics.some(metric => metric.category === "traffic");
   if (networkProblems.length) {
     await openOperationalAlert({
       deviceId: device.id,
       type: "network_interface_errors",
       severity: "warning",
-      description: `${networkProblems.length} interface(s) com erros ou descartes`,
+      description: `${networkProblems.length} interface(s) com novos erros ou descartes`,
       details: {
         interfaces: networkProblems.slice(0, 12).map(metric => ({
           label: metric.label,
@@ -115,6 +123,159 @@ async function evaluateMetricAlerts(
     });
   } else if (hasNetworkMetrics) {
     await resolveOperationalAlert(device.id, "network_interface_errors");
+  }
+
+  const utilizationProblems = metrics.filter(
+    metric =>
+      metric.metricKey.endsWith("_utilization") &&
+      (metric.valueNumeric ?? 0) >= 80
+  );
+  if (utilizationProblems.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "interface_high_traffic",
+      severity: "warning",
+      description: `${utilizationProblems.length} interface(s) acima de 80% de utilização`,
+      details: {
+        interfaces: utilizationProblems.slice(0, 12).map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
+    });
+  } else if (hasNetworkMetrics) {
+    await resolveOperationalAlert(device.id, "interface_high_traffic");
+  }
+
+  const cpu = metrics.find(metric => metric.metricKey === "device_cpu_usage")?.valueNumeric;
+  if (cpu !== undefined && cpu !== null && cpu >= 80) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_cpu_high",
+      severity: cpu >= 95 ? "critical" : "warning",
+      description: `CPU acima do limite: ${cpu.toFixed(1)}%`,
+      details: { value: cpu, threshold: 80 },
+    });
+  } else if (cpu !== undefined) {
+    await resolveOperationalAlert(device.id, "device_cpu_high");
+  }
+
+  const memory = metrics.find(metric => metric.metricKey === "device_memory_usage")?.valueNumeric;
+  if (memory !== undefined && memory !== null && memory >= 85) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_memory_high",
+      severity: memory >= 95 ? "critical" : "warning",
+      description: `Memória acima do limite: ${memory.toFixed(1)}%`,
+      details: { value: memory, threshold: 85 },
+    });
+  } else if (memory !== undefined) {
+    await resolveOperationalAlert(device.id, "device_memory_high");
+  }
+
+  const fanFailures = metrics.filter(
+    metric => metric.metricKey.startsWith("device_fan_rpm_") && (metric.valueNumeric ?? 0) <= 0
+  );
+  if (fanFailures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_fan_failure",
+      severity: "critical",
+      description: `${fanFailures.length} sensor(es) de ventoinha indicam falha`,
+      details: { sensors: fanFailures.map(metric => ({ label: metric.label, value: metric.valueNumeric })) },
+    });
+  } else if (metrics.some(metric => metric.metricKey.startsWith("device_fan_rpm_"))) {
+    await resolveOperationalAlert(device.id, "device_fan_failure");
+  }
+
+  const powerFailures = metrics.filter(
+    metric => metric.metricKey.startsWith("device_power_voltage_") && (metric.valueNumeric ?? 0) <= 0
+  );
+  if (powerFailures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_power_supply_failure",
+      severity: "critical",
+      description: `${powerFailures.length} sensor(es) de fonte indicam falha`,
+      details: { sensors: powerFailures.map(metric => ({ label: metric.label, value: metric.valueNumeric })) },
+    });
+  } else if (metrics.some(metric => metric.metricKey.startsWith("device_power_voltage_"))) {
+    await resolveOperationalAlert(device.id, "device_power_supply_failure");
+  }
+
+  const temperatureMetrics = metrics.filter(metric =>
+    /temperature|temperatura/i.test(`${metric.metricKey} ${metric.label}`)
+  );
+  const highTemperatures = temperatureMetrics.filter(metric => (metric.valueNumeric ?? 0) >= 35);
+  if (highTemperatures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_temperature_high",
+      severity: highTemperatures.some(metric => (metric.valueNumeric ?? 0) >= 45) ? "critical" : "warning",
+      description: `${highTemperatures.length} sensor(es) com temperatura elevada`,
+      details: { sensors: highTemperatures.map(metric => ({ label: metric.label, value: metric.valueNumeric })) },
+    });
+  } else if (temperatureMetrics.length) {
+    await resolveOperationalAlert(device.id, "device_temperature_high");
+  }
+
+  const latency = metrics.find(metric => metric.metricKey === "device_snmp_latency")?.valueNumeric;
+  if (latency !== undefined && latency !== null && latency >= 500) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "latency_high",
+      severity: latency >= 1500 ? "critical" : "warning",
+      description: `Latência SNMP acima do normal: ${Math.round(latency)} ms`,
+      details: { valueMs: latency, thresholdMs: 500 },
+    });
+  } else if (latency !== undefined) {
+    await resolveOperationalAlert(device.id, "latency_high");
+  }
+
+  const currentInterfaces = new Map<string, string>();
+  for (const metric of metrics) {
+    const match = metric.metricKey.match(/^(port_\d+)_(status|speed|duplex)$/);
+    if (!match) continue;
+    const value = metric.valueText ?? (metric.valueNumeric === null ? "" : String(metric.valueNumeric));
+    currentInterfaces.set(metric.metricKey, value);
+  }
+  const previousInterfaces = interfaceSamples.get(device.id);
+  const linkChanges = [...currentInterfaces.keys()]
+    .filter(key => previousInterfaces && /_(speed|duplex)$/.test(key) && previousInterfaces.get(key) !== currentInterfaces.get(key))
+    .map(key => ({ key, previous: previousInterfaces?.get(key) ?? null, current: currentInterfaces.get(key) ?? null }));
+  const now = Date.now();
+  let flappingPorts: string[] = [];
+  for (const [key, current] of currentInterfaces) {
+    if (!key.endsWith("_status") || !previousInterfaces || previousInterfaces.get(key) === current) continue;
+    const historyKey = `${device.id}:${key}`;
+    const recent = (interfaceTransitions.get(historyKey) ?? []).filter(time => now - time <= FLAPPING_WINDOW_MS);
+    recent.push(now);
+    interfaceTransitions.set(historyKey, recent);
+    if (recent.length >= 4) flappingPorts.push(key.replace(/_status$/, ""));
+  }
+  interfaceSamples.set(device.id, currentInterfaces);
+  if (flappingPorts.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "interface_flapping",
+      severity: "critical",
+      description: `${flappingPorts.length} interface(s) oscilando constantemente`,
+      details: { ports: flappingPorts, windowMinutes: 10, transitions: 4 },
+    });
+  } else if (previousInterfaces) {
+    await resolveOperationalAlert(device.id, "interface_flapping");
+  }
+  if (linkChanges.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "interface_link_change",
+      severity: "warning",
+      description: `${linkChanges.length} interface(s) mudou velocidade ou duplex`,
+      details: { changes: linkChanges.slice(0, 12) },
+      recordOccurrence: true,
+    });
+  } else if (previousInterfaces) {
+    await resolveOperationalAlert(device.id, "interface_link_change");
   }
 
   const lowSupplies = metrics.filter(
@@ -322,6 +483,21 @@ async function checkDevice(
     } else if ("networkMetrics" in result) {
       collectedMetrics = (result.networkMetrics ?? []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);
+    } else if ("systemHealthMetrics" in result) {
+      collectedMetrics = (result.systemHealthMetrics ?? []) as CollectedMetric[];
+      await replaceDeviceMetrics(device.id, collectedMetrics);
+    }
+    if (result.snmpLatencyMs !== undefined) {
+      collectedMetrics.push({
+        category: "health",
+        metricKey: "device_snmp_latency",
+        label: "Latência SNMP",
+        valueNumeric: result.snmpLatencyMs,
+        valueText: `${result.snmpLatencyMs} ms`,
+        unit: " ms",
+      });
+      if ("networkMetrics" in result || "systemHealthMetrics" in result)
+        await replaceDeviceMetrics(device.id, collectedMetrics);
     }
     await evaluateMetricAlerts(device, collectedMetrics);
     const previousStp =
