@@ -2025,6 +2025,7 @@ function NetworkInterfaceMetrics({
         <div className="min-w-[760px]">
           <div className="grid grid-cols-[minmax(170px,1.5fr)_minmax(180px,1.4fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] gap-3 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
             <span>Porta</span>
+            <span>Descrição</span>
             {fieldOrder.map(field => (
               <span key={field}>{fieldLabels[field]}</span>
             ))}
