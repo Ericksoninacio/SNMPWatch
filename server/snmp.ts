@@ -14,6 +14,7 @@ const SYS_OIDS = {
 const IF_OIDS = {
   description: "1.3.6.1.2.1.2.2.1.2",
   name: "1.3.6.1.2.1.31.1.1.1.1",
+  alias: "1.3.6.1.2.1.31.1.1.1.18",
   physAddress: "1.3.6.1.2.1.2.2.1.6",
   operStatus: "1.3.6.1.2.1.2.2.1.8",
   highSpeed: "1.3.6.1.2.1.31.1.1.1.15",
@@ -1100,6 +1101,7 @@ export async function collectNetworkMetrics(input: {
   const [
     descriptions,
     names,
+    aliases,
     physAddresses,
     statuses,
     highSpeeds,
@@ -1126,6 +1128,7 @@ export async function collectNetworkMetrics(input: {
   const sources = [
     descriptions,
     names,
+    aliases,
     physAddresses,
     statuses,
     highSpeeds,
@@ -1141,6 +1144,7 @@ export async function collectNetworkMetrics(input: {
   const keys = [
     "description",
     "name",
+    "alias",
     "physAddress",
     "operStatus",
     "highSpeed",
@@ -1254,6 +1258,7 @@ export async function collectNetworkMetrics(input: {
   for (const [index, row] of rowsByIndex) {
     const name =
       textValue(row.name) || textValue(row.description) || `Interface ${index}`;
+    const alias = textValue(row.alias) || "—";
     const operStatus = numericValue(row.operStatus);
     const speed =
       numericValue(row.highSpeed) ?? scaledNumber(row.speed, 1_000_000);
@@ -1265,6 +1270,11 @@ export async function collectNetworkMetrics(input: {
             : operStatus === 2
               ? "Inativa"
               : "Desconhecida",
+      })
+    );
+    metrics.push(
+      metric("interfaces", `port_${index}_alias`, `${name} · descrição`, {
+        valueText: alias,
       })
     );
     if (speed !== null && speed > 0)

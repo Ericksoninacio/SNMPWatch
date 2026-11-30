@@ -1958,14 +1958,19 @@ function NetworkInterfaceMetrics({
   type PortMetric = (typeof metrics)[number];
   const ports = new Map<
     string,
-    { name: string; metrics: Map<string, PortMetric> }
+    { name: string; description: string; metrics: Map<string, PortMetric> }
   >();
   for (const metric of metrics) {
     const match = /^port_(\d+)_(.+)$/.exec(metric.metricKey);
     if (!match) continue;
     const [, index, field] = match;
     const name = metric.label.split(" · ")[0] || `Interface ${index}`;
-    const port = ports.get(index) ?? { name, metrics: new Map() };
+    const port = ports.get(index) ?? {
+      name,
+      description: "—",
+      metrics: new Map(),
+    };
+    if (field === "alias") port.description = metric.valueText || "—";
     port.metrics.set(field, metric);
     ports.set(index, port);
   }
@@ -2018,7 +2023,7 @@ function NetworkInterfaceMetrics({
       </div>
       <div className="overflow-x-auto rounded-lg border border-muted bg-card">
         <div className="min-w-[760px]">
-          <div className="grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] gap-3 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+          <div className="grid grid-cols-[minmax(170px,1.5fr)_minmax(180px,1.4fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] gap-3 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
             <span>Porta</span>
             {fieldOrder.map(field => (
               <span key={field}>{fieldLabels[field]}</span>
@@ -2036,13 +2041,16 @@ function NetworkInterfaceMetrics({
                 return (
                   <div
                     key={index}
-                    className={`grid grid-cols-[minmax(170px,1.5fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs ${rowClass}`}
+                    className={`grid grid-cols-[minmax(170px,1.5fr)_minmax(180px,1.4fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs ${rowClass}`}
                   >
                     <span
                       className="truncate font-mono font-semibold"
                       title={port.name}
                     >
                       {port.name}
+                    </span>
+                    <span className="truncate" title={port.description}>
+                      {port.description}
                     </span>
                     {fieldOrder.map(field => {
                       const metric = port.metrics.get(field);
