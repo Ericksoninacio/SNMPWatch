@@ -942,9 +942,15 @@ export async function replaceDeviceMetrics(
   if (!db) return;
   await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, deviceId));
   if (metrics.length > 0) {
+    // Alguns equipamentos devolvem a mesma métrica por mais de uma MIB.
+    // A tabela possui uma chave única por dispositivo e metricKey; mantenha
+    // a última leitura do lote para evitar falha na coleta inteira.
+    const uniqueMetrics = [
+      ...new Map(metrics.map(metric => [metric.metricKey, metric])).values(),
+    ];
     await db
       .insert(deviceMetrics)
-      .values(metrics.map(metric => ({ ...metric, deviceId })));
+      .values(uniqueMetrics.map(metric => ({ ...metric, deviceId })));
   }
 }
 
