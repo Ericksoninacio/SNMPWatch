@@ -262,7 +262,7 @@ async function evaluateMetricAlerts(
       description: `${flappingPorts.length} interface(s) oscilando constantemente`,
       details: { ports: flappingPorts, windowMinutes: 10, transitions: 4 },
     });
-  } else if (previousInterfaces) {
+  } else if (currentInterfaces.size) {
     await resolveOperationalAlert(device.id, "interface_flapping");
   }
   if (linkChanges.length) {
@@ -274,7 +274,7 @@ async function evaluateMetricAlerts(
       details: { changes: linkChanges.slice(0, 12) },
       recordOccurrence: true,
     });
-  } else if (previousInterfaces) {
+  } else if (currentInterfaces.size) {
     await resolveOperationalAlert(device.id, "interface_link_change");
   }
 
@@ -399,6 +399,8 @@ async function evaluateTopologyAlert(
       },
       recordOccurrence: true,
     });
+  } else {
+    await resolveOperationalAlert(device.id, "stp_topology_change");
   }
   if (blockedPorts.length) {
     await openOperationalAlert({
