@@ -53,7 +53,7 @@ function devicePath(deviceType: string) {
 
 export default function Alertas() {
   const [, setLocation] = useLocation();
-  const [filter, setFilter] = useState<AlertFilter>("all");
+  const [filter, setFilter] = useState<AlertFilter>("open");
   const alertsQuery = trpc.alerts.list.useQuery(undefined, { refetchInterval: 30_000 });
   const utils = trpc.useUtils();
   const acknowledge = trpc.alerts.acknowledge.useMutation({

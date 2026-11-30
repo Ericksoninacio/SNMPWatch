@@ -461,25 +461,32 @@ export async function openOperationalAlert(input: {
       and(
         eq(alerts.deviceId, input.deviceId),
         eq(alerts.type, input.type),
-        inArray(alerts.status, ["open", "acknowledged"])
+        inArray(alerts.status, ["open", "acknowledged", "resolved"])
       )
     )
+    .orderBy(desc(alerts.lastSeenAt))
     .limit(1);
 
   if (existing[0]) {
     const current = existing[0];
-    const occurrenceCount = current.occurrenceCount + (input.recordOccurrence ? 1 : 0);
+    const reopensResolvedIncident = current.status === "resolved";
+    const shouldRecordOccurrence = Boolean(input.recordOccurrence || reopensResolvedIncident);
+    const occurrenceCount = current.occurrenceCount + (shouldRecordOccurrence ? 1 : 0);
     await db
       .update(alerts)
       .set({
         severity: input.severity,
         description: input.description,
+        status: reopensResolvedIncident ? "open" : current.status,
         lastSeenAt: now,
+        resolvedAt: reopensResolvedIncident ? null : current.resolvedAt,
+        acknowledgedAt: reopensResolvedIncident ? null : current.acknowledgedAt,
+        openedAt: reopensResolvedIncident ? now : current.openedAt,
         detailsJson,
         occurrenceCount,
       })
       .where(eq(alerts.id, current.id));
-    if (input.recordOccurrence)
+    if (shouldRecordOccurrence)
       await db.insert(alertOccurrences).values({
         alertId: current.id,
         deviceId: input.deviceId,
@@ -489,7 +496,13 @@ export async function openOperationalAlert(input: {
         detailsJson,
         observedAt: now,
       });
-    return { ...current, lastSeenAt: now, occurrenceCount };
+    return {
+      ...current,
+      status: reopensResolvedIncident ? "open" : current.status,
+      openedAt: reopensResolvedIncident ? now : current.openedAt,
+      lastSeenAt: now,
+      occurrenceCount,
+    };
   }
 
   const inserted = await db.insert(alerts).values({
