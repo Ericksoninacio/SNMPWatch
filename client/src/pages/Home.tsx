@@ -79,6 +79,7 @@ type WeatherForecast = {
 
 type OperationalPriorityItem = {
   id: string;
+  deviceId: number;
   severity: "critical" | "attention";
   name: string;
   subtitle: string;
@@ -162,6 +163,7 @@ export default function Home() {
     .filter(item => item.device.status === "online")
     .map(item => ({
       id: `ups-battery-${item.device.id}`,
+      deviceId: item.device.id,
       severity: "attention" as const,
       name: item.device.name,
       subtitle: `${deviceTypeLabel[item.device.deviceType] || "Dispositivo"} · ${item.device.location || item.device.department || "local não informado"}`,
@@ -174,6 +176,7 @@ export default function Home() {
   const operationalItems: OperationalPriorityItem[] = [
     ...criticalDevices.map(device => ({
       id: `offline-${device.id}`,
+      deviceId: device.id,
       severity: "critical" as const,
       name: device.name,
       subtitle: `${deviceTypeLabel[device.deviceType] || "Dispositivo"} · ${device.location || device.department || "local não informado"}`,
@@ -185,6 +188,7 @@ export default function Home() {
     })),
     ...unknownDevices.map(device => ({
       id: `unknown-${device.id}`,
+      deviceId: device.id,
       severity: "attention" as const,
       name: device.name,
       subtitle: `${deviceTypeLabel[device.deviceType] || "Dispositivo"} · ${device.location || device.department || "local não informado"}`,
@@ -275,7 +279,7 @@ export default function Home() {
                 <button
                   key={item.device.id}
                   type="button"
-                  onClick={() => setLocation("/nobreaks")}
+                  onClick={() => setLocation(devicePath(item.device.deviceType, item.device.id))}
                   className="rounded-xl border border-[#805d26] bg-[#33291c] p-4 text-left transition hover:border-[#b88a3d] hover:bg-[#3a2e1e]"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -453,7 +457,7 @@ export default function Home() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setLocation(devicePath(item.deviceType))}
+                      onClick={() => setLocation(devicePath(item.deviceType, item.deviceId))}
                       className="flex w-full items-start justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-card px-3 py-2.5 text-left transition hover:border-[#d7ad62] dark:border-[#453a22] dark:hover:border-[#80652e]"
                     >
                       <span className="flex min-w-0 items-start gap-2.5">
@@ -988,15 +992,22 @@ function EmptyInventory({ onAdd }: { onAdd: () => void }) {
   );
 }
 
-function devicePath(deviceType: string) {
-  if (deviceType === "printer") return "/impressoras";
-  if (deviceType === "ups") return "/nobreaks";
-  if (["network", "router", "access_point"].includes(deviceType))
-    return "/rede";
-  if (deviceType === "server") return "/servidores";
-  if (deviceType === "facial") return "/facial";
-  if (deviceType === "thermostat") return "/termostatos";
-  return "/dispositivos";
+function devicePath(deviceType: string, deviceId?: number) {
+  const path =
+    deviceType === "printer"
+      ? "/impressoras"
+      : deviceType === "ups"
+        ? "/nobreaks"
+        : ["network", "router", "access_point"].includes(deviceType)
+          ? "/rede"
+          : deviceType === "server"
+            ? "/servidores"
+            : deviceType === "facial"
+              ? "/facial"
+              : deviceType === "thermostat"
+                ? "/termostatos"
+                : "/dispositivos";
+  return deviceId === undefined ? path : `${path}?deviceId=${deviceId}`;
 }
 
 function DeviceIpLink({

@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 
 const typeOptions = [
   ["printer", "Impressora"],
@@ -254,6 +255,7 @@ export default function Devices({
 }: {
   deviceTypeFilter?: DeviceTypeFilter;
 }) {
+  const [location] = useLocation();
   const query = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 15000,
   });
@@ -262,6 +264,7 @@ export default function Devices({
     null
   );
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [focusedDeviceId, setFocusedDeviceId] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -363,6 +366,29 @@ export default function Devices({
       const comparison = compareIpv4(left.ipAddress, right.ipAddress);
       return sortDirection === "asc" ? comparison : -comparison;
     });
+  useEffect(() => {
+    const rawDeviceId = new URLSearchParams(window.location.search).get("deviceId");
+    const deviceId = rawDeviceId ? Number(rawDeviceId) : NaN;
+    if (!Number.isInteger(deviceId) || !moduleDevices.some(device => device.id === deviceId)) return;
+
+    setSearchTerm("");
+    setStatusFilter("all");
+    setTrafficFilter("all");
+    setTrafficSort("ip");
+    setExpandedId(deviceId);
+    setFocusedDeviceId(deviceId);
+
+    const scrollTimer = window.setTimeout(() => {
+      document
+        .getElementById(`device-${deviceId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+    const focusTimer = window.setTimeout(() => setFocusedDeviceId(null), 3500);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(focusTimer);
+    };
+  }, [location, query.data, deviceTypeFilter]);
   const isPrinterModule = deviceTypeFilter === "printer";
   const moduleTitle = isPrinterModule
     ? "Impressoras"
@@ -708,6 +734,7 @@ export default function Devices({
                   <DeviceRow
                     key={device.id}
                     device={device}
+                    focused={focusedDeviceId === device.id}
                     trafficSummary={trafficByDevice.get(device.id)}
                     trafficThresholdMbps={trafficThresholdMbps}
                     expanded={expandedId === device.id}
@@ -872,6 +899,7 @@ function NetworkPrintDevice({
 
 function DeviceRow({
   device,
+  focused,
   trafficSummary,
   trafficThresholdMbps,
   expanded,
@@ -898,6 +926,7 @@ function DeviceRow({
     lastCheckedAt: Date | string | null;
     lastSeenAt: Date | string | null;
   };
+  focused: boolean;
   trafficSummary?: TrafficSummary;
   trafficThresholdMbps?: number;
   expanded: boolean;
@@ -938,7 +967,11 @@ function DeviceRow({
   const interfaces = metrics.filter(item => item.category === "interfaces");
 
   return (
-    <div className="px-6 py-5">
+    <div
+      id={`device-${device.id}`}
+      data-device-id={device.id}
+      className={`px-6 py-5 transition-all duration-500 ${focused ? "relative z-10 bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : ""}`}
+    >
       {isUps ? (
         <UpsSummaryRow
           device={device}

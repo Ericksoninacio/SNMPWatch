@@ -41,14 +41,22 @@ function formatDate(value: Date | string | null) {
   });
 }
 
-function devicePath(deviceType: string) {
-  if (deviceType === "printer") return "/impressoras";
-  if (deviceType === "ups") return "/nobreaks";
-  if (["network", "router", "access_point"].includes(deviceType)) return "/rede";
-  if (deviceType === "server") return "/servidores";
-  if (deviceType === "facial") return "/facial";
-  if (deviceType === "thermostat") return "/termostatos";
-  return "/dispositivos";
+function devicePath(deviceType: string, deviceId?: number) {
+  const path =
+    deviceType === "printer"
+      ? "/impressoras"
+      : deviceType === "ups"
+        ? "/nobreaks"
+        : ["network", "router", "access_point"].includes(deviceType)
+          ? "/rede"
+          : deviceType === "server"
+            ? "/servidores"
+            : deviceType === "facial"
+              ? "/facial"
+              : deviceType === "thermostat"
+                ? "/termostatos"
+                : "/dispositivos";
+  return deviceId === undefined ? path : `${path}?deviceId=${deviceId}`;
 }
 
 export default function Alertas() {
@@ -137,7 +145,7 @@ export default function Alertas() {
                               <Badge variant="outline" className={`rounded-full ${status.className}`}>{status.label}</Badge>
                             </div>
                             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                              <button className="font-medium text-primary hover:underline" onClick={() => setLocation(devicePath(alert.deviceType ?? "other"))}>{alert.deviceName ?? `Dispositivo ${alert.deviceId}`}</button>
+                              <button className="font-medium text-primary hover:underline" onClick={() => setLocation(devicePath(alert.deviceType ?? "other", alert.deviceId))}>{alert.deviceName ?? `Dispositivo ${alert.deviceId}`}</button>
                               <span>·</span><span>{alert.location || alert.department || "Local não informado"}</span>
                               <span>·</span><span className="font-mono text-xs">{alert.ipAddress ?? "IP não informado"}</span>
                             </p>
@@ -151,7 +159,7 @@ export default function Alertas() {
                         <div className="flex shrink-0 flex-wrap gap-2 xl:justify-end">
                           {alert.status === "open" && <Button size="sm" variant="outline" className="rounded-xl" onClick={() => acknowledge.mutate({ id: alert.id })}>Reconhecer</Button>}
                           {alert.status !== "resolved" && <Button size="sm" variant="outline" className="rounded-xl" onClick={() => resolve.mutate({ id: alert.id })}>Resolver</Button>}
-                          <Button size="sm" variant="ghost" className="rounded-xl" onClick={() => setLocation(devicePath(alert.deviceType ?? "other"))}><RadioTower className="mr-1.5 h-4 w-4" />Equipamento</Button>
+                          <Button size="sm" variant="ghost" className="rounded-xl" onClick={() => setLocation(devicePath(alert.deviceType ?? "other", alert.deviceId))}><RadioTower className="mr-1.5 h-4 w-4" />Equipamento</Button>
                         </div>
                       </div>
                     </article>
