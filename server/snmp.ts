@@ -1859,6 +1859,7 @@ export async function pollDevice(
     port: device.port,
     snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
     community: device.snmpCommunity,
+    tolerateMalformed: true,
   });
   const resolvedProfile = resolveSnmpProfile({
     mode: device.snmpProfileMode,
