@@ -77,7 +77,8 @@ export default function Topology() {
       neighbors.get(remoteId)?.add(link.deviceId);
     });
     const levels = new Map<number, number>();
-    if (towerAnchorId === undefined) return { levels, neighbors };
+    const parentById = new Map<number, number>();
+    if (towerAnchorId === undefined) return { levels, neighbors, parentById };
     const queue = [towerAnchorId];
     levels.set(towerAnchorId, 0);
     while (queue.length) {
@@ -86,6 +87,7 @@ export default function Topology() {
       for (const neighbor of neighbors.get(current) ?? []) {
         if (levels.has(neighbor)) continue;
         levels.set(neighbor, nextLevel);
+        parentById.set(neighbor, current);
         queue.push(neighbor);
       }
     }
@@ -102,13 +104,14 @@ export default function Topology() {
         for (const neighbor of neighbors.get(current) ?? []) {
           if (componentDistances.has(neighbor)) continue;
           componentDistances.set(neighbor, (componentDistances.get(current) ?? 0) + 1);
+          parentById.set(neighbor, current);
           componentQueue.push(neighbor);
         }
       }
       componentDistances.forEach((distance, id) => levels.set(id, nextComponentLevel + distance));
       nextComponentLevel = Math.max(...Array.from(componentDistances.values()), 0) + nextComponentLevel + 1;
     }
-    return { levels, neighbors };
+    return { levels, neighbors, parentById };
   }, [graph?.links, networkDevices, switchIds, towerAnchorId]);
 
   const computedPositions = useMemo(() => {
@@ -143,13 +146,56 @@ export default function Topology() {
       levels.set(level, devicesAtLevel);
     });
     const maxWidth = Math.max(...Array.from(levels.values()).map(items => items.length), 1);
-    const columnGap = Math.max(220, Math.min(330, (WIDTH - 260) / maxWidth));
+    // A distância menor mantém os grupos próximos. O limite inferior evita que
+    // os cards se sobreponham quando uma sublinha contém muitos switches.
+    const columnGap = Math.max(180, Math.min(270, (WIDTH - 260) / maxWidth));
+    const orderedByLevel = new Map<number, number[]>();
+    const sortedLevels = [...levels.keys()].sort((left, right) => left - right);
+
+    sortedLevels.forEach(level => {
+      const devicesAtLevel = levels.get(level) ?? [];
+      if (level === 0) {
+        orderedByLevel.set(level, devicesAtLevel.map(device => device.id));
+        return;
+      }
+
+      // Mantém juntos os filhos do mesmo switch-pai. Como os grupos seguem a
+      // ordem da sublinha anterior, os enlaces descem sem os cruzamentos
+      // causados pela ordenação global por IP.
+      const childrenByParent = new Map<number, typeof devicesAtLevel>();
+      const withoutParent: typeof devicesAtLevel = [];
+      devicesAtLevel.forEach(device => {
+        const parent = topologyLevels.parentById.get(device.id);
+        if (parent === undefined) {
+          withoutParent.push(device);
+          return;
+        }
+        const children = childrenByParent.get(parent) ?? [];
+        children.push(device);
+        childrenByParent.set(parent, children);
+      });
+
+      const previousOrder = orderedByLevel.get(level - 1) ?? [];
+      const previousIndex = new Map(previousOrder.map((id, index) => [id, index]));
+      const orderedIds: number[] = [];
+      [...childrenByParent.entries()]
+        .sort(([left], [right]) => (previousIndex.get(left) ?? Number.MAX_SAFE_INTEGER) - (previousIndex.get(right) ?? Number.MAX_SAFE_INTEGER))
+        .forEach(([, children]) => {
+          children.sort((left, right) => ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress));
+          children.forEach(child => orderedIds.push(child.id));
+        });
+      withoutParent
+        .sort((left, right) => ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress))
+        .forEach(device => orderedIds.push(device.id));
+      orderedByLevel.set(level, orderedIds);
+    });
+
     if (anchor) next.set(anchor.id, { x: WIDTH / 2, y: 95 });
-    levels.forEach((devicesAtLevel, level) => {
+    orderedByLevel.forEach((deviceIds, level) => {
       if (level === 0) return;
-      const firstX = WIDTH / 2 - ((devicesAtLevel.length - 1) * columnGap) / 2;
-      devicesAtLevel.forEach((device, index) => {
-        next.set(device.id, { x: firstX + index * columnGap, y: 95 + level * 185 });
+      const firstX = WIDTH / 2 - ((deviceIds.length - 1) * columnGap) / 2;
+      deviceIds.forEach((deviceId, index) => {
+        next.set(deviceId, { x: firstX + index * columnGap, y: 95 + level * 185 });
       });
     });
     return next;
