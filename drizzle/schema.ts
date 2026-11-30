@@ -147,6 +147,10 @@ export const alerts = sqliteTable("alerts", {
     .default("open")
     .notNull(),
   openedAt: timestamp("openedAt").default(now).notNull(),
+  firstSeenAt: timestamp("firstSeenAt").default(now).notNull(),
+  lastSeenAt: timestamp("lastSeenAt").default(now).notNull(),
+  occurrenceCount: integer("occurrenceCount").default(1).notNull(),
+  detailsJson: text("detailsJson"),
   acknowledgedAt: timestamp("acknowledgedAt"),
   resolvedAt: timestamp("resolvedAt"),
   createdAt: timestamp("createdAt").default(now).notNull(),
@@ -154,6 +158,18 @@ export const alerts = sqliteTable("alerts", {
     .default(now)
     .notNull()
     .$onUpdate(() => new Date()),
+});
+
+export const alertOccurrences = sqliteTable("alertOccurrences", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  alertId: integer("alertId").notNull(),
+  deviceId: integer("deviceId").notNull(),
+  type: text("type").notNull(),
+  severity: text("severity", { enum: ["info", "warning", "critical"] })
+    .notNull(),
+  description: text("description").notNull(),
+  detailsJson: text("detailsJson"),
+  observedAt: timestamp("observedAt").default(now).notNull(),
 });
 
 export const emailNotificationSettings = sqliteTable(

@@ -17,7 +17,10 @@ import {
   getDeviceById,
   getEmailNotificationConfig,
   getOverview,
+  acknowledgeAlert,
   getPrinterCollectionState,
+  listAlertOccurrences,
+  listAlerts,
   listDeviceMetrics,
   listNetworkTrafficSummaries,
   listDevices,
@@ -25,6 +28,7 @@ import {
   recordDeviceCheck,
   replaceDeviceMetrics,
   replaceTopology,
+  resolveAlertById,
   listTopologyGraph,
   upsertPrinterCollectionState,
   removeEmailNotificationRecipient,
@@ -165,6 +169,19 @@ export const appRouter = router({
 
   overview: router({
     summary: localProcedure.query(() => getOverview()),
+  }),
+
+  alerts: router({
+    list: localProcedure.query(() => listAlerts()),
+    occurrences: localProcedure
+      .input(z.object({ alertId: z.number().int().positive() }))
+      .query(({ input }) => listAlertOccurrences(input.alertId)),
+    acknowledge: localAdminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(({ input }) => acknowledgeAlert(input.id)),
+    resolve: localAdminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(({ input }) => resolveAlertById(input.id)),
   }),
 
   weather: router({
@@ -577,13 +594,17 @@ export const appRouter = router({
     restore: localAdminProcedure
       .input(
         z.object({
-          version: z.union([z.literal(1), z.literal(2)]),
+          version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
           exportedAt: z.string().optional(),
           tables: z.object({
             devices: z.array(z.record(z.string(), z.any())),
             deviceMetrics: z.array(z.record(z.string(), z.any())),
             printerCollectionStates: z.array(z.record(z.string(), z.any())),
             alerts: z.array(z.record(z.string(), z.any())),
+            alertOccurrences: z
+              .array(z.record(z.string(), z.any()))
+              .optional()
+              .default([]),
             emailNotificationSettings: z.array(z.record(z.string(), z.any())),
             emailNotificationRecipients: z.array(z.record(z.string(), z.any())),
             networkRanges: z.array(z.record(z.string(), z.any())),

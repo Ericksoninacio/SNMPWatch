@@ -1,10 +1,11 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   alerts,
+  alertOccurrences,
   devices,
   deviceMetrics,
   emailNotificationRecipients,
@@ -310,6 +311,15 @@ export async function updateDevice(id: number, input: Partial<InsertDevice>) {
 export async function deleteDevice(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+  const deviceAlerts = await db
+    .select({ id: alerts.id })
+    .from(alerts)
+    .where(eq(alerts.deviceId, id));
+  if (deviceAlerts.length)
+    await db.delete(alertOccurrences).where(
+      inArray(alertOccurrences.alertId, deviceAlerts.map(alert => alert.id))
+    );
+  await db.delete(alerts).where(eq(alerts.deviceId, id));
   await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, id));
   await db.delete(devices).where(eq(devices.id, id));
   return { id };
@@ -388,6 +398,174 @@ export async function getPrinterCollectionState(deviceId: number) {
     .where(eq(printerCollectionStates.deviceId, deviceId))
     .limit(1);
   return rows[0];
+}
+
+export type OperationalAlertSeverity = "info" | "warning" | "critical";
+
+export async function listAlerts() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: alerts.id,
+      deviceId: alerts.deviceId,
+      deviceName: devices.name,
+      deviceType: devices.deviceType,
+      ipAddress: devices.ipAddress,
+      location: devices.location,
+      department: devices.department,
+      type: alerts.type,
+      severity: alerts.severity,
+      description: alerts.description,
+      status: alerts.status,
+      openedAt: alerts.openedAt,
+      firstSeenAt: alerts.firstSeenAt,
+      lastSeenAt: alerts.lastSeenAt,
+      occurrenceCount: alerts.occurrenceCount,
+      detailsJson: alerts.detailsJson,
+      acknowledgedAt: alerts.acknowledgedAt,
+      resolvedAt: alerts.resolvedAt,
+      updatedAt: alerts.updatedAt,
+    })
+    .from(alerts)
+    .leftJoin(devices, eq(devices.id, alerts.deviceId))
+    .orderBy(desc(alerts.lastSeenAt), desc(alerts.id));
+}
+
+export async function listAlertOccurrences(alertId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(alertOccurrences)
+    .where(eq(alertOccurrences.alertId, alertId))
+    .orderBy(desc(alertOccurrences.observedAt));
+}
+
+export async function openOperationalAlert(input: {
+  deviceId: number;
+  type: string;
+  severity: OperationalAlertSeverity;
+  description: string;
+  details?: Record<string, unknown>;
+  recordOccurrence?: boolean;
+}) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const now = new Date();
+  const detailsJson = input.details ? JSON.stringify(input.details) : null;
+  const existing = await db
+    .select()
+    .from(alerts)
+    .where(
+      and(
+        eq(alerts.deviceId, input.deviceId),
+        eq(alerts.type, input.type),
+        inArray(alerts.status, ["open", "acknowledged"])
+      )
+    )
+    .limit(1);
+
+  if (existing[0]) {
+    const current = existing[0];
+    const occurrenceCount = current.occurrenceCount + (input.recordOccurrence ? 1 : 0);
+    await db
+      .update(alerts)
+      .set({
+        severity: input.severity,
+        description: input.description,
+        lastSeenAt: now,
+        detailsJson,
+        occurrenceCount,
+      })
+      .where(eq(alerts.id, current.id));
+    if (input.recordOccurrence)
+      await db.insert(alertOccurrences).values({
+        alertId: current.id,
+        deviceId: input.deviceId,
+        type: input.type,
+        severity: input.severity,
+        description: input.description,
+        detailsJson,
+        observedAt: now,
+      });
+    return { ...current, lastSeenAt: now, occurrenceCount };
+  }
+
+  const inserted = await db.insert(alerts).values({
+    deviceId: input.deviceId,
+    type: input.type,
+    severity: input.severity,
+    description: input.description,
+    status: "open",
+    openedAt: now,
+    firstSeenAt: now,
+    lastSeenAt: now,
+    occurrenceCount: 1,
+    detailsJson,
+  });
+  const id = Number(inserted.lastInsertRowid);
+  await db.insert(alertOccurrences).values({
+    alertId: id,
+    deviceId: input.deviceId,
+    type: input.type,
+    severity: input.severity,
+    description: input.description,
+    detailsJson,
+    observedAt: now,
+  });
+  return (await db.select().from(alerts).where(eq(alerts.id, id)).limit(1))[0];
+}
+
+export async function resolveOperationalAlert(deviceId: number, type: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(alerts)
+    .set({ status: "resolved", resolvedAt: new Date(), lastSeenAt: new Date() })
+    .where(
+      and(
+        eq(alerts.deviceId, deviceId),
+        eq(alerts.type, type),
+        inArray(alerts.status, ["open", "acknowledged"])
+      )
+    );
+}
+
+export async function acknowledgeAlert(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db
+    .update(alerts)
+    .set({ status: "acknowledged", acknowledgedAt: new Date() })
+    .where(and(eq(alerts.id, id), eq(alerts.status, "open")));
+  return { id };
+}
+
+export async function resolveAlertById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db
+    .update(alerts)
+    .set({ status: "resolved", resolvedAt: new Date() })
+    .where(eq(alerts.id, id));
+  return { id };
+}
+
+export async function countRecentAlerts(deviceId: number, type: string, since: Date) {
+  const db = await getDb();
+  if (!db) return 0;
+  const rows = await db
+    .select({ id: alerts.id })
+    .from(alerts)
+    .where(
+      and(
+        eq(alerts.deviceId, deviceId),
+        eq(alerts.type, type),
+        gte(alerts.openedAt, since)
+      )
+    );
+  return rows.length;
 }
 
 export async function getEmailNotificationConfig() {
@@ -492,6 +670,7 @@ export async function exportApplicationBackup() {
     metricRows,
     printerStateRows,
     alertRows,
+    alertOccurrenceRows,
     emailSettingsRows,
     recipientRows,
     networkRows,
@@ -502,6 +681,7 @@ export async function exportApplicationBackup() {
     db.select().from(deviceMetrics),
     db.select().from(printerCollectionStates),
     db.select().from(alerts),
+    db.select().from(alertOccurrences),
     db.select().from(emailNotificationSettings),
     db.select().from(emailNotificationRecipients),
     db.select().from(networkRanges),
@@ -509,13 +689,14 @@ export async function exportApplicationBackup() {
     db.select().from(snmpProfiles),
   ]);
   return {
-    version: 2 as const,
+    version: 3 as const,
     exportedAt: new Date().toISOString(),
     tables: {
       devices: deviceRows,
       deviceMetrics: metricRows,
       printerCollectionStates: printerStateRows,
       alerts: alertRows,
+      alertOccurrences: alertOccurrenceRows,
       emailNotificationSettings: emailSettingsRows.map(
         ({ appPasswordEncrypted: _secret, ...settings }) => settings
       ),
@@ -529,7 +710,7 @@ export async function exportApplicationBackup() {
 
 type BackupRow = Record<string, unknown>;
 type ApplicationBackup = {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   tables: Record<string, BackupRow[]>;
 };
 
@@ -586,6 +767,7 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
   db.transaction(tx => {
     tx.delete(deviceMetrics).run();
     tx.delete(printerCollectionStates).run();
+    tx.delete(alertOccurrences).run();
     tx.delete(alerts).run();
     tx.delete(devices).run();
     tx.delete(emailNotificationRecipients).run();
@@ -608,6 +790,10 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     if (tables.alerts?.length)
       tx.insert(alerts)
         .values(normalizeRows(tables.alerts) as never)
+        .run();
+    if (tables.alertOccurrences?.length)
+      tx.insert(alertOccurrences)
+        .values(normalizeRows(tables.alertOccurrences) as never)
         .run();
     if (tables.emailNotificationSettings?.length) {
       const rows = normalizeRows(tables.emailNotificationSettings).map(row => ({
@@ -747,6 +933,18 @@ export async function replaceDeviceMetrics(
       .insert(deviceMetrics)
       .values(metrics.map(metric => ({ ...metric, deviceId })));
   }
+}
+
+export async function getStpSnapshot(deviceId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  return (
+    await db
+      .select()
+      .from(stpSnapshots)
+      .where(eq(stpSnapshots.deviceId, deviceId))
+      .limit(1)
+  )[0];
 }
 
 export async function replaceTopology(deviceId: number, topology: {

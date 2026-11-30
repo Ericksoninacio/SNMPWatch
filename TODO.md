@@ -39,9 +39,9 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [x] **Suprimentos:** reconhece diversos tipos de toner/cartucho, corantes, fusor e unidade fotocondutora; calcula percentual quando nível máximo é informado.
 - [x] **Informações de modelo e número de série:** coletadas quando suportadas pelo equipamento.
 - [~] **Estado operacional:** o coletor atualmente grava estados padrão como “Não informado pelo equipamento”; ainda não interpreta de forma completa os estados da Printer-MIB como imprimindo, ociosa, atolamento, tampa aberta e falta de papel.
-- [~] **Suprimentos completos:** há suporte inicial a suprimentos, mas ainda faltam regras de alerta, classificação visual verde/amarelo/vermelho/cinza e cobertura consistente entre fabricantes.
+- [~] **Suprimentos completos:** há suporte inicial a suprimentos e alertas persistidos de nível baixo/papel; ainda faltam classificação visual verde/amarelo/vermelho/cinza e cobertura consistente entre fabricantes.
 - [ ] **Contadores de páginas:** total, monocromáticas, coloridas, cópias e variação por período ainda não são coletados nem armazenados historicamente.
-- [ ] **Alertas de suprimentos e papel:** ainda não há motor funcional que transforme níveis/estados em alertas persistidos.
+- [x] **Alertas de suprimentos e papel:** o polling transforma níveis baixos e bandejas sem papel em alertas persistidos e resolve o incidente quando a leitura normaliza.
 
 ## 5. Monitoramento de rede
 
@@ -62,7 +62,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [x] **Exportação compartilhável e seletiva:** a rota `/topologia` permite marcar switches individualmente, selecionar todos ou limpar a seleção; o botão **Exportar em partes** gera manifesto, dispositivos, STP, portas, enlaces LLDP e layout em arquivos JSON menores, todos vinculados por `exportId` e contendo apenas os equipamentos selecionados.
 - [~] **Descoberta de enlaces e uplinks:** LLDP-MIB coleta chassis remoto, porta remota, nome e endereço de gerenciamento; a confirmação bidirecional e a classificação completa de uplinks ainda serão refinadas.
 - [ ] **Gateway e internet:** continua separado do STP; ainda faltam IP-FORWARD-MIB, IP-MIB, ARP/ND e cálculo do caminho até gateway, internet, segundo provedor e rotas alternativas.
-- [ ] **Instabilidade e redundância:** ainda faltam histórico de mudanças, detecção de flapping e alertas de enlaces alternativos/problemáticos.
+- [~] **Instabilidade e redundância:** há detecção de reincidência/flapping por quedas e alertas de eventos STP; ainda faltam histórico completo de mudanças, enlaces alternativos e cálculo de redundância.
 
 ## 6. OIDs e perfis
 
@@ -73,17 +73,17 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 
 ## 7. Alertas e notificações
 
-- [~] **Modelo de alertas:** a tabela `alerts` existe e o dashboard conta alertas abertos, mas não há rotas para criar, reconhecer, resolver ou consultar alertas.
-- [ ] **Alertas operacionais:** offline/online, toner, papel, atolamento, porta caída, temperatura, ausência SNMP e falha recorrente ainda não são gerados pelo motor de regras.
-- [ ] **Histórico de alertas:** faltam histórico de alterações, usuário responsável e transições completas de aberto/reconhecido/resolvido.
+- [x] **Modelo de alertas:** incidentes persistidos têm primeira/última ocorrência, contador, detalhes JSON, vínculo com dispositivo e rotas de consulta, reconhecimento e resolução.
+- [~] **Alertas operacionais:** o polling gera/resolve alertas de indisponibilidade, flapping, interfaces com erros/descartes, suprimentos/papel, nobreak em bateria, ambiente fora da faixa e eventos STP; ainda faltam regras específicas de atolamento, porta caída e OIDs proprietários.
+- [~] **Histórico de alertas:** a tabela `alertOccurrences` registra ocorrências e as transições operacionais estão disponíveis; ainda faltam trilha de auditoria por usuário e histórico temporal geral de coletas.
 - [x] **E-mail via Gmail SMTP:** configuração de Gmail, portas 465/587, senha de aplicativo criptografada com AES-256-GCM, múltiplos destinatários, teste e tolerância a falhas estão implementados.
-- [~] **Notificação de transição online/offline:** o polling envia notificações para o canal existente e para o e-mail opcional, mas isso não substitui o motor de alertas persistidos.
+- [~] **Notificação de transição online/offline:** o polling envia notificações para o canal existente e para o e-mail opcional e também persiste o incidente; ainda não há canais Telegram/WhatsApp.
 - [ ] **Telegram e WhatsApp:** não implementados; dependem de integração autorizada.
 
 ## 8. Histórico e relatórios
 
 - [~] **Snapshot atual:** métricas atuais por dispositivo são persistidas e substituídas a cada coleta.
-- [ ] **Histórico temporal:** disponibilidade, falhas, suprimentos, contadores, tráfego, alertas e alterações ainda não possuem tabelas/séries históricas completas.
+- [~] **Histórico temporal:** alertas já possuem ocorrências persistidas; disponibilidade, falhas, suprimentos, contadores, tráfego e alterações ainda não possuem séries históricas completas.
 - [ ] **Filtros históricos:** ainda não há filtros funcionais por dispositivo, fabricante, modelo, período, ocorrência e status.
 - [ ] **Relatórios PDF e Excel:** as rotas existem como placeholder, mas não há geração/exportação funcional.
 - [ ] **Retenção e limpeza:** não há política de retenção, agregação ou limpeza de dados históricos.
@@ -105,7 +105,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Interface responsiva durante coleta:** as chamadas são assíncronas e há estados de carregamento, mas faltam testes de comportamento sob scans/coletas longas.
 - [~] **Recuperação após reinicialização:** o worker reinicia junto com o processo e usa dados persistidos do dispositivo; amostras temporárias de tráfego, filas e contexto da descoberta não são recuperados.
 - [x] **Build reproduzível:** `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test` e `pnpm build` foram executados com sucesso nesta auditoria.
-- [~] **Testes automatizados:** os testes existentes cobrem logout/autenticação de plataforma, mas ainda faltam testes para SNMP, polling, banco, alertas, descoberta, segurança e interface.
+- [~] **Testes automatizados:** os testes existentes cobrem logout/autenticação e perfis SNMP; ainda faltam testes unitários/integrados específicos para regras de polling, banco de alertas, descoberta, segurança e interface.
 - [x] **Estrutura modular inicial:** servidor, cliente, schema/migrações e integrações estão separados em módulos.
 - [~] **Documentação:** README cobre execução local, Docker, SMTP e healthchecks; faltam documentação operacional, segurança, SNMPv3, backup, troubleshooting e critérios de produção.
 
@@ -114,7 +114,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 1. Corrigir exposição e armazenamento da community SNMP; separar dados secretos das respostas da API.
 2. Implementar autenticação obrigatória em ambientes publicados e completar usuários/permissões.
 3. Implementar SNMPv3 com armazenamento seguro de credenciais.
-4. Criar histórico persistido de coletas, disponibilidade, tráfego, suprimentos e alertas.
-5. Implementar o motor de alertas e os fluxos de reconhecer/resolver.
+4. Criar histórico persistido de coletas, disponibilidade, tráfego e suprimentos, além do histórico de alertas já entregue.
+5. Refinar o motor de alertas com auditoria por usuário, regras de atolamento/porta caída e notificações adicionais.
 6. Completar o dashboard com dados reais, relatórios e filtros históricos.
 7. Adicionar testes de integração da coleta SNMP, polling, descoberta, alertas e segurança.

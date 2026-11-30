@@ -10,6 +10,7 @@ import Discovery from "@/pages/Discovery";
 import Settings from "@/pages/Settings";
 import Users from "@/pages/Users";
 import Topology from "@/pages/Topology";
+import Alertas from "@/pages/Alertas";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -50,11 +51,7 @@ function Router() {
         <Discovery />
       </Route>
       <Route path="/alertas">
-        <ModulePage
-          eyebrow="Eventos operacionais"
-          title="Alertas"
-          description="O motor de regras será conectado às transições reais de disponibilidade, suprimentos e falhas de comunicação."
-        />
+        <Alertas />
       </Route>
       <Route path="/historico">
         <ModulePage
