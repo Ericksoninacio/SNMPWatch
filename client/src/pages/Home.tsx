@@ -77,6 +77,18 @@ type WeatherForecast = {
   }>;
 };
 
+type OperationalPriorityItem = {
+  id: string;
+  severity: "critical" | "attention";
+  name: string;
+  subtitle: string;
+  reason: string;
+  deviceType: string;
+  ipAddress: string;
+  lastCheckedAt: Date | string | null;
+  status: string;
+};
+
 export default function Home() {
   const { user } = useAuth();
   const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
@@ -144,9 +156,46 @@ export default function Home() {
         (left.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY) -
         (right.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY)
     );
-  const attentionDevices = devices.filter(
-    device => device.status === "offline" || device.status === "unknown"
-  );
+  const criticalDevices = devices.filter(device => device.status === "offline");
+  const unknownDevices = devices.filter(device => device.status === "unknown");
+  const batteryAttentionItems: OperationalPriorityItem[] = batteryUps
+    .filter(item => item.device.status === "online")
+    .map(item => ({
+      id: `ups-battery-${item.device.id}`,
+      severity: "attention" as const,
+      name: item.device.name,
+      subtitle: `${deviceTypeLabel[item.device.deviceType] || "Dispositivo"} · ${item.device.location || item.device.department || "local não informado"}`,
+      reason: `Operando em bateria · autonomia ${formatElapsed(item.runtime?.valueNumeric)}`,
+      deviceType: item.device.deviceType,
+      ipAddress: item.device.ipAddress,
+      lastCheckedAt: item.device.lastCheckedAt,
+      status: item.device.status,
+    }));
+  const operationalItems: OperationalPriorityItem[] = [
+    ...criticalDevices.map(device => ({
+      id: `offline-${device.id}`,
+      severity: "critical" as const,
+      name: device.name,
+      subtitle: `${deviceTypeLabel[device.deviceType] || "Dispositivo"} · ${device.location || device.department || "local não informado"}`,
+      reason: device.lastError || "Sem resposta na última consulta SNMP",
+      deviceType: device.deviceType,
+      ipAddress: device.ipAddress,
+      lastCheckedAt: device.lastCheckedAt,
+      status: device.status,
+    })),
+    ...unknownDevices.map(device => ({
+      id: `unknown-${device.id}`,
+      severity: "attention" as const,
+      name: device.name,
+      subtitle: `${deviceTypeLabel[device.deviceType] || "Dispositivo"} · ${device.location || device.department || "local não informado"}`,
+      reason: device.lastError || "Coleta ainda não confirmada",
+      deviceType: device.deviceType,
+      ipAddress: device.ipAddress,
+      lastCheckedAt: device.lastCheckedAt,
+      status: device.status,
+    })),
+    ...batteryAttentionItems,
+  ];
   const recentDevices = [...devices]
     .sort((left, right) => {
       const priority = (status: string) =>
@@ -373,11 +422,16 @@ export default function Home() {
                   Prioridade operacional
                 </p>
                 <CardTitle className="mt-2 text-lg text-foreground">
-                  Requer atenção agora
+                  {operationalItems.length === 0
+                    ? "Tudo sob controle"
+                    : `${operationalItems.length} ${operationalItems.length === 1 ? "ocorrência" : "ocorrências"}`}
                   <span className="ml-2 inline-flex min-w-7 items-center justify-center rounded-full bg-[#fae9e7] px-2 py-0.5 font-mono text-sm text-[#b94b42] dark:bg-[#4a2928] dark:text-[#f28b82]">
-                    {attentionDevices.length}
+                    {operationalItems.length}
                   </span>
                 </CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {criticalDevices.length} críticos · {unknownDevices.length} sem coleta · {summary?.openAlerts ?? 0} alertas abertos
+                </p>
               </div>
               <Button
                 variant="ghost"
@@ -388,35 +442,53 @@ export default function Home() {
               </Button>
             </CardHeader>
             <CardContent className="px-6 pb-5">
-              {attentionDevices.length === 0 ? (
+              {operationalItems.length === 0 ? (
                 <div className="flex items-center gap-3 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-3 text-sm text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4]">
                   <CheckCircle2 className="h-4 w-4" />
                   Nenhum equipamento requer atenção neste momento.
                 </div>
               ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {attentionDevices.slice(0, 4).map(device => (
+                <div className="space-y-2">
+                  {operationalItems.slice(0, 4).map(item => (
                     <button
-                      key={device.id}
+                      key={item.id}
                       type="button"
-                      onClick={() => setLocation(devicePath(device.deviceType))}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-card px-3 py-2.5 text-left transition hover:border-[#d7ad62] dark:border-[#453a22] dark:hover:border-[#80652e]"
+                      onClick={() => setLocation(devicePath(item.deviceType))}
+                      className="flex w-full items-start justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-card px-3 py-2.5 text-left transition hover:border-[#d7ad62] dark:border-[#453a22] dark:hover:border-[#80652e]"
                     >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-foreground">
-                          {device.name}
-                        </span>
-                        <span className="mt-1 block truncate text-xs text-muted-foreground">
-                          {device.location || device.department ? (
-                            `${device.location || device.department}`
-                          ) : (
-                            <DeviceIpLink device={device} />
-                          )}
+                      <span className="flex min-w-0 items-start gap-2.5">
+                        {item.severity === "critical" ? (
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#b94b42]" />
+                        ) : (
+                          <BatteryWarning className="mt-0.5 h-4 w-4 shrink-0 text-[#a76c16]" />
+                        )}
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-foreground">
+                            {item.name}
+                          </span>
+                          <span className="mt-1 block truncate text-xs text-muted-foreground">
+                            {item.subtitle}
+                          </span>
+                          <span className="mt-1 block truncate text-[11px] text-[#8b7770] dark:text-[#bba7a0]">
+                            {item.reason} · {item.ipAddress} · {formatLastContact(item.lastCheckedAt)}
+                          </span>
                         </span>
                       </span>
-                      <StatusBadge status={device.status} />
+                      <span className="flex shrink-0 items-center gap-2">
+                        <StatusBadge status={item.status} />
+                        <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
+                      </span>
                     </button>
                   ))}
+                  {operationalItems.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => setLocation("/dispositivos")}
+                      className="w-full pt-1 text-left text-xs font-semibold text-[#a76c16] hover:underline dark:text-[#e4bd69]"
+                    >
+                      Ver mais {operationalItems.length - 4} ocorrências no inventário
+                    </button>
+                  )}
                 </div>
               )}
             </CardContent>
