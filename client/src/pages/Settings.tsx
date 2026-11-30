@@ -140,7 +140,11 @@ export default function Settings() {
           version?: number;
           tables?: unknown;
         };
-        if (backup.version !== 1 || !backup.tables)
+        if (
+          ![1, 2, 3].includes(backup.version ?? 0) ||
+          !backup.tables ||
+          typeof backup.tables !== "object"
+        )
           throw new Error("Arquivo de backup incompatível");
         if (
           !window.confirm(
