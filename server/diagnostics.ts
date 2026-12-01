@@ -14,9 +14,33 @@ export function validateDiagnosticTarget(target: string) {
   return value;
 }
 
-async function commandExists(command: string) {
-  try { await execFileAsync("sh", ["-c", `command -v ${command}`], { timeout: 1000 }); return true; }
-  catch { return false; }
+async function commandExists(command: string, platform = process.platform) {
+  try {
+    if (platform === "win32") {
+      await execFileAsync("where.exe", [command], { timeout: 1000 });
+    } else {
+      await execFileAsync("sh", ["-c", `command -v ${command}`], { timeout: 1000 });
+    }
+    return true;
+  } catch { return false; }
+}
+
+export async function resolveDiagnosticCommand(kind: DiagnosticKind, platform = process.platform) {
+  if (platform === "win32") {
+    if (kind === "ping") return (await commandExists("ping.exe", platform)) ? "ping.exe" : null;
+    if (kind === "traceroute") return (await commandExists("tracert.exe", platform)) ? "tracert.exe" : null;
+    return null;
+  }
+  if (kind === "ping") return (await commandExists("ping")) ? "ping" : null;
+  if (kind === "traceroute") {
+    if (await commandExists("traceroute")) return "traceroute";
+    if (await commandExists("tracepath")) return "tracepath";
+    return null;
+  }
+  if (await commandExists("mtr")) return "mtr";
+  if (await commandExists("traceroute")) return "traceroute";
+  if (await commandExists("tracepath")) return "tracepath";
+  return null;
 }
 
 export async function runDiagnostic(kind: DiagnosticKind, target: string) {
@@ -25,9 +49,12 @@ export async function runDiagnostic(kind: DiagnosticKind, target: string) {
   const id = Date.now() + Math.random();
   running.add(id);
   try {
-    const command = kind === "ping" ? "ping" : kind === "traceroute" ? (await commandExists("traceroute") ? "traceroute" : "tracepath") : (await commandExists("mtr") ? "mtr" : "traceroute");
-    if (!(await commandExists(command))) throw new Error(`Ferramenta ${kind} indisponível no servidor`);
-    const args = kind === "ping" ? ["-n", "-c", "4", "-W", "1", host] : command === "mtr" ? ["--report", "--report-cycles", "5", "--no-dns", host] : ["-n", "-m", "12", "-w", "1", "-q", "1", host];
+    const command = await resolveDiagnosticCommand(kind);
+    if (!command) throw new Error(`Ferramenta ${kind} indisponível no servidor (${process.platform === "win32" ? "Windows exige ping.exe/tracert.exe" : "instale ping/traceroute/mtr"})`);
+    const isWindows = process.platform === "win32";
+    const args = isWindows
+      ? kind === "ping" ? ["-n", "4", "-w", "1000", host] : ["-d", "-h", "12", "-w", "1000", host]
+      : kind === "ping" ? ["-n", "-c", "4", "-W", "1", host] : command === "mtr" ? ["--report", "--report-cycles", "5", "--no-dns", host] : ["-n", "-m", "12", "-w", "1", "-q", "1", host];
     const result = await execFileAsync(command, args, { timeout: 30000, maxBuffer: 512 * 1024 });
     return { kind, target: host, command, output: `${result.stdout}${result.stderr}`.trim(), finished: true };
   } catch (error: any) {
