@@ -948,13 +948,18 @@ function DeviceRow({
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId: device.id },
     {
-      enabled: isUps || isPrinter || isThermostat || expanded,
+      enabled: true,
       refetchInterval: isThermostat ? 30_000 : false,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
     }
   );
   const metrics = metricsQuery.data ?? [];
+  const snmpLatency = metrics.find(
+    item => item.metricKey === "device_snmp_latency"
+  )?.valueNumeric;
+  const hasHighLatency =
+    snmpLatency !== null && snmpLatency !== undefined && snmpLatency >= 500;
   const supplies = metrics.filter(item => item.category === "supplies");
   const trays = metrics.filter(item => item.category === "trays");
   const identification = metrics.filter(
@@ -970,8 +975,20 @@ function DeviceRow({
     <div
       id={`device-${device.id}`}
       data-device-id={device.id}
-      className={`px-6 py-5 transition-all duration-500 ${focused ? "relative z-10 bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : ""}`}
+      className={`relative px-6 py-5 transition-all duration-500 ${focused ? "z-10 bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : ""}`}
     >
+      {snmpLatency !== null && snmpLatency !== undefined && (
+        <div
+          className="absolute left-2 top-2 z-20 flex items-center gap-1.5 rounded-full bg-card/95 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shadow-sm ring-1 ring-border"
+          title={`Latência SNMP: ${Math.round(snmpLatency)} ms`}
+        >
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${hasHighLatency ? "bg-[#eab308] shadow-[0_0_0_3px_rgba(234,179,8,0.2)]" : "bg-[#4c9a62]"}`}
+            aria-label={hasHighLatency ? "Latência SNMP elevada" : "Latência SNMP normal"}
+          />
+          <span>SNMP {Math.round(snmpLatency)} ms</span>
+        </div>
+      )}
       {isUps ? (
         <UpsSummaryRow
           device={device}
