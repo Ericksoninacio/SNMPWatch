@@ -214,6 +214,47 @@ function CopyOfflineButton({ device }: { device: OfflineCopyDevice }) {
   );
 }
 
+function CompactActionColumn({
+  device,
+  onDiagnostic,
+  onMetrics,
+  onRefresh,
+  onEdit,
+  onDelete,
+  refreshing,
+}: {
+  device: OfflineCopyDevice;
+  onDiagnostic: () => void;
+  onMetrics: () => void;
+  onRefresh: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  refreshing: boolean;
+}) {
+  return (
+    <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end">
+      <Button variant="outline" size="sm" onClick={onDiagnostic} className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary">
+        <Activity className="mr-2 h-3.5 w-3.5" /> Diagnóstico
+      </Button>
+      <div className="grid grid-cols-4 gap-2">
+        <CopyOfflineButton device={device} />
+        <Button variant="outline" size="icon" onClick={onRefresh} disabled={refreshing} className="h-9 w-full rounded-lg border-[#bcd2cf] text-primary" aria-label={`Forçar coleta de ${device.name}`} title="Forçar coleta SNMP">
+          <RefreshCw className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+        </Button>
+        <Button variant="outline" size="icon" onClick={onEdit} className="h-9 w-full rounded-lg border-border" aria-label={`Editar ${device.name}`} title="Editar">
+          <Pencil className="h-3.5 w-3.5" />
+        </Button>
+        <Button variant="outline" size="icon" onClick={onDelete} className="h-9 w-full rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10" aria-label={`Excluir ${device.name}`} title="Excluir">
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+      <Button variant="outline" size="sm" onClick={onMetrics} className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary">
+        <Gauge className="mr-2 h-3.5 w-3.5" /> Métricas
+      </Button>
+    </div>
+  );
+}
+
 function compareIpv4(left: string, right: string) {
   const toNumber = (value: string) =>
     value
@@ -1019,16 +1060,6 @@ function DeviceRow({
           <span>SNMP {Math.round(snmpLatency)} ms</span>
         </div>
       )}
-      <div className="absolute right-6 top-2 z-20">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 rounded-lg border-[#bcd2cf] text-primary"
-          onClick={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
-        >
-          <Activity className="mr-1.5 h-3.5 w-3.5" /> Diagnóstico
-        </Button>
-      </div>
       {isUps ? (
         <UpsSummaryRow
           device={device}
@@ -1036,6 +1067,7 @@ function DeviceRow({
           loading={metricsQuery.isLoading}
           expanded={false}
           onToggle={() => setMetricsOpen(true)}
+          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1048,6 +1080,7 @@ function DeviceRow({
           trays={trays}
           expanded={false}
           onToggle={() => setMetricsOpen(true)}
+          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1061,6 +1094,7 @@ function DeviceRow({
           metrics={metrics}
           expanded={false}
           onToggle={() => setMetricsOpen(true)}
+          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1072,6 +1106,7 @@ function DeviceRow({
           metrics={metrics}
           loading={metricsQuery.isLoading}
           onToggle={() => setMetricsOpen(true)}
+          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1106,76 +1141,11 @@ function DeviceRow({
             </p>
           </div>
           <StatusBadge status={device.status} />
-          <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
-            <CopyOfflineButton device={device} />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onToggle}
-              className="rounded-lg border-[#bcd2cf] text-primary"
-            >
-              <Gauge className="mr-2 h-3.5 w-3.5" /> Métricas
-            </Button>
-            <Button
-              variant="outline"
-              size={isFacial ? "sm" : "icon"}
-              onClick={onRefresh}
-              disabled={refreshing}
-              className={
-                isFacial
-                  ? "rounded-lg border-[#bcd2cf] text-primary"
-                  : "h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
-              }
-              aria-label={
-                isFacial
-                  ? `Atualizar ${device.name}`
-                  : `Forçar coleta de ${device.name}`
-              }
-              title={
-                isFacial ? "Atualizar dados do iDFace" : "Forçar coleta SNMP"
-              }
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
-              {isFacial && <span className="ml-2">Atualizar</span>}
-            </Button>
-            {isFacial && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onOpenDoor}
-                disabled={opening}
-                className="rounded-lg border-[#bcd2cf] text-primary"
-              >
-                <DoorOpen className="mr-2 h-3.5 w-3.5" />
-                {opening ? "Abrindo…" : "Abrir Porta"}
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onEdit}
-              className="rounded-lg border-border"
-            >
-              <Pencil className="mr-2 h-3.5 w-3.5" />
-              Editar
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onDelete}
-              className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
-              aria-label={`Excluir ${device.name}`}
-            >
-              <Trash2 className="mr-2 h-3.5 w-3.5" />
-              Excluir
-            </Button>
-          </div>
+          <CompactActionColumn device={device} onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
         </div>
       )}
       <Dialog open={metricsOpen} onOpenChange={setMetricsOpen}>
-        <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto">
+        <DialogContent className="h-[92vh] max-h-[92vh] w-[96vw] max-w-[1500px] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Métricas · {device.name}</DialogTitle>
             <DialogDescription>
@@ -1303,6 +1273,7 @@ function ThermostatSummaryRow({
   metrics,
   loading,
   onToggle,
+  onDiagnostic,
   onEdit,
   onDelete,
   onRefresh,
@@ -1329,6 +1300,7 @@ function ThermostatSummaryRow({
   }>;
   loading: boolean;
   onToggle: () => void;
+  onDiagnostic: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
@@ -1397,46 +1369,7 @@ function ThermostatSummaryRow({
           </p>
         </div>
       </div>
-      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
-        <CopyOfflineButton device={device} />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onToggle}
-          className="rounded-lg border-[#bcd2cf] text-primary"
-        >
-          <Thermometer className="mr-2 h-3.5 w-3.5" /> Métricas
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
-          aria-label={`Atualizar ${device.name}`}
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-          />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onEdit}
-          className="rounded-lg border-border"
-        >
-          <Pencil className="mr-2 h-3.5 w-3.5" /> Editar
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onDelete}
-          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10"
-          aria-label={`Excluir ${device.name}`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
+      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
     </div>
   );
 }
@@ -1448,6 +1381,7 @@ function NetworkSummaryRow({
   metrics,
   expanded,
   onToggle,
+  onDiagnostic,
   onEdit,
   onDelete,
   onRefresh,
@@ -1474,6 +1408,7 @@ function NetworkSummaryRow({
   }>;
   expanded: boolean;
   onToggle: () => void;
+  onDiagnostic: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
@@ -1575,49 +1510,7 @@ function NetworkSummaryRow({
           </p>
         )}
       </div>
-      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
-        <CopyOfflineButton device={device} />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onToggle}
-          className="rounded-lg border-[#bcd2cf] text-primary"
-        >
-          <RadioTower className="mr-2 h-3.5 w-3.5" />
-          {expanded ? "Ocultar" : "Métricas"}
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
-          aria-label={`Forçar coleta de ${device.name}`}
-          title="Forçar coleta SNMP"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-          />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onEdit}
-          className="h-9 w-9 rounded-lg border-border"
-          aria-label={`Editar ${device.name}`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onDelete}
-          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
-          aria-label={`Excluir ${device.name}`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
+      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
     </div>
   );
 }
@@ -1628,6 +1521,7 @@ function PrinterSummaryRow({
   trays,
   expanded,
   onToggle,
+  onDiagnostic,
   onEdit,
   onDelete,
   onRefresh,
@@ -1662,6 +1556,7 @@ function PrinterSummaryRow({
   }>;
   expanded: boolean;
   onToggle: () => void;
+  onDiagnostic: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
@@ -1807,49 +1702,7 @@ function PrinterSummaryRow({
           {device.status === "offline" ? formatContact() : "SNMP respondendo"}
         </p>
       </div>
-      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
-        <CopyOfflineButton device={device} />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onToggle}
-          className="rounded-lg border-[#bcd2cf] text-primary"
-        >
-          <Droplets className="mr-2 h-3.5 w-3.5" />
-          {expanded ? "Ocultar" : "Métricas"}
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
-          aria-label={`Forçar coleta de ${device.name}`}
-          title="Forçar coleta SNMP"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-          />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onEdit}
-          className="h-9 w-9 rounded-lg border-border"
-          aria-label={`Editar ${device.name}`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onDelete}
-          className="h-9 w-9 rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
-          aria-label={`Excluir ${device.name}`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
+      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
     </div>
   );
 }
@@ -1860,6 +1713,7 @@ function UpsSummaryRow({
   loading,
   expanded,
   onToggle,
+  onDiagnostic,
   onEdit,
   onDelete,
   onRefresh,
@@ -1885,6 +1739,7 @@ function UpsSummaryRow({
   loading: boolean;
   expanded: boolean;
   onToggle: () => void;
+  onDiagnostic: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
@@ -1979,49 +1834,7 @@ function UpsSummaryRow({
           {displayNumber(load)}%
         </p>
       </div>
-      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
-        <CopyOfflineButton device={device} />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onToggle}
-          className="rounded-lg border-[#bcd2cf] text-primary"
-        >
-          <BatteryCharging className="mr-2 h-3.5 w-3.5" />
-          {expanded ? "Ocultar" : "Métricas"}
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="h-9 w-9 rounded-lg border-[#bcd2cf] text-primary"
-          aria-label={`Forçar coleta de ${device.name}`}
-          title="Forçar coleta SNMP"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-          />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onEdit}
-          className="rounded-lg border-border"
-          aria-label={`Editar ${device.name}`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onDelete}
-          className="rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10 hover:text-[#9f3e37]"
-          aria-label={`Excluir ${device.name}`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
+      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
     </div>
   );
 }
