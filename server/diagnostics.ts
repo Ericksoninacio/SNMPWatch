@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import net from "node:net";
+import path from "node:path";
+import fs from "node:fs";
 
 const execFileAsync = promisify(execFile);
 const running = new Set<number>();
@@ -17,7 +19,11 @@ export function validateDiagnosticTarget(target: string) {
 async function commandExists(command: string, platform = process.platform) {
   try {
     if (platform === "win32") {
-      await execFileAsync("where.exe", [command], { timeout: 1000 });
+      if (path.isAbsolute(command)) {
+        await fs.promises.access(command, fs.constants.X_OK);
+      } else {
+        await execFileAsync("where.exe", [command], { timeout: 1000 });
+      }
     } else {
       await execFileAsync("sh", ["-c", `command -v ${command}`], { timeout: 1000 });
     }
@@ -27,8 +33,18 @@ async function commandExists(command: string, platform = process.platform) {
 
 export async function resolveDiagnosticCommand(kind: DiagnosticKind, platform = process.platform) {
   if (platform === "win32") {
-    if (kind === "ping") return (await commandExists("ping.exe", platform)) ? "ping.exe" : null;
-    if (kind === "traceroute") return (await commandExists("tracert.exe", platform)) ? "tracert.exe" : null;
+    const systemRoot = process.env.SystemRoot || process.env.WINDIR || "C:\\Windows";
+    const system32 = path.join(systemRoot, "System32");
+    if (kind === "ping") {
+      for (const candidate of ["ping.exe", path.join(system32, "PING.EXE")])
+        if (await commandExists(candidate, platform)) return candidate;
+      return null;
+    }
+    if (kind === "traceroute") {
+      for (const candidate of ["tracert.exe", "tracert", path.join(system32, "TRACERT.EXE")])
+        if (await commandExists(candidate, platform)) return candidate;
+      return null;
+    }
     return null;
   }
   if (kind === "ping") return (await commandExists("ping")) ? "ping" : null;
