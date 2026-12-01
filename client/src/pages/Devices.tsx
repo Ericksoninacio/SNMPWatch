@@ -1953,7 +1953,7 @@ function NetworkInterfaceMetrics({
                       return (
                         <span
                           key={`${index}-${field}`}
-                          className={`truncate ${hasErrors ? "text-white" : field === "status" ? `font-semibold ${statusTone(metric)}` : "text-foreground"}`}
+                          className={`truncate ${hasErrors ? "text-[#7f1d1d]" : field === "status" ? `font-semibold ${statusTone(metric)}` : "text-foreground"}`}
                           title={formatMetricValue(metric)}
                         >
                           {formatMetricValue(metric)}
