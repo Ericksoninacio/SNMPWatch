@@ -1145,7 +1145,7 @@ function DeviceRow({
         </div>
       )}
       <Dialog open={metricsOpen} onOpenChange={setMetricsOpen}>
-        <DialogContent className="h-[92vh] max-h-[92vh] w-[96vw] max-w-[1500px] overflow-y-auto">
+        <DialogContent className="h-[92vh] max-h-[92vh] w-[96vw] max-w-[96vw] sm:max-w-[96vw] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Métricas · {device.name}</DialogTitle>
             <DialogDescription>
@@ -1916,9 +1916,9 @@ function NetworkInterfaceMetrics({
           {groupedPorts.length} {groupedPorts.length === 1 ? "porta" : "portas"}
         </span>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-muted bg-card">
-        <div className="min-w-[760px]">
-          <div className="grid grid-cols-[minmax(170px,1.5fr)_minmax(180px,1.4fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] gap-3 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+      <div className="overflow-hidden rounded-lg border border-muted bg-card">
+        <div>
+          <div className="grid grid-cols-[minmax(90px,1.2fr)_minmax(110px,1.5fr)_repeat(6,minmax(60px,1fr))] gap-2 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
             <span>Porta</span>
             <span>Descrição</span>
             {fieldOrder.map(field => (
@@ -1937,7 +1937,7 @@ function NetworkInterfaceMetrics({
                 return (
                   <div
                     key={index}
-                    className={`grid grid-cols-[minmax(170px,1.5fr)_minmax(180px,1.4fr)_minmax(100px,0.8fr)_minmax(110px,1fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(90px,0.8fr)_minmax(100px,0.9fr)] items-center gap-3 px-3 py-2 text-xs ${rowClass}`}
+                    className={`grid grid-cols-[minmax(90px,1.2fr)_minmax(110px,1.5fr)_repeat(6,minmax(60px,1fr))] items-center gap-2 px-3 py-2 text-xs ${rowClass}`}
                   >
                     <span
                       className="truncate font-mono font-semibold"
