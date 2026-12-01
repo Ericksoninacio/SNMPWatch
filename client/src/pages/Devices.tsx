@@ -1932,7 +1932,7 @@ function NetworkInterfaceMetrics({
                   field => (port.metrics.get(field)?.valueNumeric ?? 0) > 0
                 );
                 const rowClass = hasErrors
-                  ? "bg-[#af2315] text-white hover:bg-[#af2315]"
+                  ? "bg-[#FFE4E1] text-[#7f1d1d] hover:bg-[#FFE4E1]"
                   : "text-foreground hover:bg-muted/20";
                 return (
                   <div
