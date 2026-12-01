@@ -989,6 +989,7 @@ function DeviceRow({
   const energy = metrics.filter(item => item.category === "energy");
   const system = metrics.filter(item => item.category === "system");
   const interfaces = metrics.filter(item => item.category === "interfaces");
+  const [metricsOpen, setMetricsOpen] = useState(false);
   const [diagnosticOpen, setDiagnosticOpen] = useState(false);
   const [diagnosticOutput, setDiagnosticOutput] = useState("");
   const diagnostic = trpc.devices.diagnostic.useMutation({
@@ -1033,8 +1034,8 @@ function DeviceRow({
           device={device}
           metrics={metrics}
           loading={metricsQuery.isLoading}
-          expanded={expanded}
-          onToggle={onToggle}
+          expanded={false}
+          onToggle={() => setMetricsOpen(true)}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1045,8 +1046,8 @@ function DeviceRow({
           device={device}
           supplies={supplies}
           trays={trays}
-          expanded={expanded}
-          onToggle={onToggle}
+          expanded={false}
+          onToggle={() => setMetricsOpen(true)}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1058,8 +1059,8 @@ function DeviceRow({
           trafficSummary={trafficSummary}
           trafficThresholdMbps={trafficThresholdMbps ?? 100}
           metrics={metrics}
-          expanded={expanded}
-          onToggle={onToggle}
+          expanded={false}
+          onToggle={() => setMetricsOpen(true)}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1070,6 +1071,7 @@ function DeviceRow({
           device={device}
           metrics={metrics}
           loading={metricsQuery.isLoading}
+          onToggle={() => setMetricsOpen(true)}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1104,24 +1106,16 @@ function DeviceRow({
             </p>
           </div>
           <StatusBadge status={device.status} />
-          <div className="flex gap-2">
+          <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
             <CopyOfflineButton device={device} />
-            {device.deviceType === "printer" && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onToggle}
-                className="rounded-lg border-[#bcd2cf] text-primary"
-              >
-                <Droplets className="mr-2 h-3.5 w-3.5" />
-                {expanded ? "Ocultar" : "Métricas"}
-                {expanded ? (
-                  <ChevronUp className="ml-2 h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="ml-2 h-3.5 w-3.5" />
-                )}
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onToggle}
+              className="rounded-lg border-[#bcd2cf] text-primary"
+            >
+              <Gauge className="mr-2 h-3.5 w-3.5" /> Métricas
+            </Button>
             <Button
               variant="outline"
               size={isFacial ? "sm" : "icon"}
@@ -1180,8 +1174,15 @@ function DeviceRow({
           </div>
         </div>
       )}
-      {expanded && (
-        <div className="mt-3 rounded-xl border border-border bg-card p-3">
+      <Dialog open={metricsOpen} onOpenChange={setMetricsOpen}>
+        <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Métricas · {device.name}</DialogTitle>
+            <DialogDescription>
+              Informações da última coleta disponível para {device.ipAddress}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl border border-border bg-card p-3">
           {metricsQuery.isLoading ? (
             <p className="text-sm text-muted-foreground">
               Carregando métricas do{" "}
@@ -1276,8 +1277,9 @@ function DeviceRow({
               )}
             </div>
           )}
-        </div>
-      )}
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={diagnosticOpen} onOpenChange={setDiagnosticOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
@@ -1300,6 +1302,7 @@ function ThermostatSummaryRow({
   device,
   metrics,
   loading,
+  onToggle,
   onEdit,
   onDelete,
   onRefresh,
@@ -1325,6 +1328,7 @@ function ThermostatSummaryRow({
     unit: string | null;
   }>;
   loading: boolean;
+  onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
@@ -1393,8 +1397,16 @@ function ThermostatSummaryRow({
           </p>
         </div>
       </div>
-      <div className="flex gap-2 md:justify-end">
+      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
         <CopyOfflineButton device={device} />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onToggle}
+          className="rounded-lg border-[#bcd2cf] text-primary"
+        >
+          <Thermometer className="mr-2 h-3.5 w-3.5" /> Métricas
+        </Button>
         <Button
           variant="outline"
           size="icon"
@@ -1563,7 +1575,7 @@ function NetworkSummaryRow({
           </p>
         )}
       </div>
-      <div className="flex gap-2 md:justify-end">
+      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
         <CopyOfflineButton device={device} />
         <Button
           variant="outline"
@@ -1795,7 +1807,7 @@ function PrinterSummaryRow({
           {device.status === "offline" ? formatContact() : "SNMP respondendo"}
         </p>
       </div>
-      <div className="flex gap-2 md:justify-end">
+      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
         <CopyOfflineButton device={device} />
         <Button
           variant="outline"
@@ -1967,7 +1979,7 @@ function UpsSummaryRow({
           {displayNumber(load)}%
         </p>
       </div>
-      <div className="flex gap-2 md:justify-end">
+      <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end [&>button]:h-9 [&>button]:w-full [&>button]:justify-start">
         <CopyOfflineButton device={device} />
         <Button
           variant="outline"
