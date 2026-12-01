@@ -33,6 +33,8 @@ import {
   Search,
   ServerCog,
   TestTube2,
+  Activity,
+  Route,
   Thermometer,
   Trash2,
 } from "lucide-react";
@@ -266,10 +268,15 @@ export default function Devices({
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [focusedDeviceId, setFocusedDeviceId] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [locatorTerm, setLocatorTerm] = useState("");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [trafficSort, setTrafficSort] = useState<"ip" | "traffic">("ip");
   const [trafficFilter, setTrafficFilter] = useState<"all" | "alert">("all");
+  const locatorQuery = trpc.devices.locate.useQuery(
+    { query: locatorTerm },
+    { enabled: locatorTerm.trim().length >= 2, staleTime: 30_000 }
+  );
   const [trafficThreshold, setTrafficThreshold] = useState("100");
   const remove = trpc.devices.delete.useMutation({
     onSuccess: () => {
@@ -535,6 +542,10 @@ export default function Devices({
               aria-label="Pesquisar dispositivos por IP ou descrição"
             />
           </div>
+          <div className="relative min-w-0 flex-1 sm:max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={locatorTerm} onChange={event => setLocatorTerm(event.target.value)} placeholder="Onde está IP ou MAC?" className="h-10 rounded-xl border-[#bcd2cf] pl-9" aria-label="Localizar IP ou MAC na rede" />
+          </div>
           <Button
             type="button"
             variant="outline"
@@ -610,6 +621,14 @@ export default function Devices({
             </>
           )}
         </div>
+        {locatorTerm.trim().length >= 2 && (
+          <Card className="mb-5 border-[#bcd2cf]">
+            <CardHeader className="pb-2"><CardTitle className="text-base">Localizador de rede</CardTitle></CardHeader>
+            <CardContent>
+              {locatorQuery.isFetching ? <p className="text-sm text-muted-foreground">Consultando ARP e tabelas MAC…</p> : (locatorQuery.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma correspondência encontrada ou MIB não suportada.</p> : <div className="space-y-2">{locatorQuery.data?.map((row, index) => <div key={`${row.device}-${row.mac}-${index}`} className="flex flex-wrap justify-between gap-2 rounded-lg border border-border p-3 text-sm"><span><b>{row.ip}</b> · <span className="font-mono">{row.mac}</span></span><span>{row.device} · porta {row.port ?? "uplink/desconhecida"} · {row.source}</span></div>)}</div>}
+            </CardContent>
+          </Card>
+        )}
         {isNetworkModule && (
           <p className="-mt-2 mb-5 text-xs leading-5 text-muted-foreground">
             O alerta usa somente uma taxa de entrada/saída fornecida pela coleta
@@ -970,6 +989,16 @@ function DeviceRow({
   const energy = metrics.filter(item => item.category === "energy");
   const system = metrics.filter(item => item.category === "system");
   const interfaces = metrics.filter(item => item.category === "interfaces");
+  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
+  const [diagnosticOutput, setDiagnosticOutput] = useState("");
+  const diagnostic = trpc.devices.diagnostic.useMutation({
+    onSuccess: result => setDiagnosticOutput(result.output),
+    onError: error => setDiagnosticOutput(`Falha: ${error.message}`),
+  });
+  const runDiagnostic = (kind: "ping" | "traceroute" | "mtr") => {
+    setDiagnosticOutput("Executando no servidor…");
+    diagnostic.mutate({ deviceId: device.id, kind });
+  };
 
   return (
     <div
@@ -989,6 +1018,16 @@ function DeviceRow({
           <span>SNMP {Math.round(snmpLatency)} ms</span>
         </div>
       )}
+      <div className="absolute right-6 top-2 z-20">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 rounded-lg border-[#bcd2cf] text-primary"
+          onClick={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
+        >
+          <Activity className="mr-1.5 h-3.5 w-3.5" /> Diagnóstico
+        </Button>
+      </div>
       {isUps ? (
         <UpsSummaryRow
           device={device}
@@ -1239,6 +1278,20 @@ function DeviceRow({
           )}
         </div>
       )}
+      <Dialog open={diagnosticOpen} onOpenChange={setDiagnosticOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Action Center · {device.name}</DialogTitle>
+            <DialogDescription>Testes executados no servidor SNMPWatch contra {device.ipAddress}.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => runDiagnostic("ping")} disabled={diagnostic.isPending}><Activity className="mr-2 h-4 w-4" />Ping</Button>
+            <Button onClick={() => runDiagnostic("traceroute")} disabled={diagnostic.isPending} variant="outline"><Route className="mr-2 h-4 w-4" />Traceroute</Button>
+            <Button onClick={() => runDiagnostic("mtr")} disabled={diagnostic.isPending} variant="outline"><TestTube2 className="mr-2 h-4 w-4" />MTR</Button>
+          </div>
+          <pre className="max-h-80 overflow-auto rounded-lg bg-[#182225] p-4 text-xs text-[#d7e8e4]">{diagnosticOutput || "Escolha um teste para iniciar."}</pre>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

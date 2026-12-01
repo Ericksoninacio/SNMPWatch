@@ -62,6 +62,8 @@ import {
   LOCAL_COOKIE_NAME,
 } from "./_core/localAuth";
 import { hashPassword } from "./passwords";
+import { runDiagnostic } from "./diagnostics";
+import { collectNetworkLocator } from "./snmpLocator";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -291,6 +293,34 @@ export const appRouter = router({
     metrics: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),
+    diagnostic: localProcedure
+      .input(z.object({
+        deviceId: z.number().int().positive(),
+        kind: z.enum(["ping", "traceroute", "mtr"]),
+      }))
+      .mutation(async ({ input }) => {
+        const device = await getDeviceById(input.deviceId);
+        if (!device) throw new TRPCError({ code: "NOT_FOUND", message: "Dispositivo não encontrado" });
+        return runDiagnostic(input.kind, device.ipAddress);
+      }),
+    locate: localProcedure
+      .input(z.object({ query: z.string().trim().min(2).max(64) }))
+      .query(async ({ input }) => {
+        const needle = input.query.toLowerCase().replace(/[^0-9a-f:.]/g, "");
+        const devices = (await listDevices() ?? []).filter(item =>
+          ["network", "router", "access_point"].includes(item.deviceType) && item.snmpVersion !== "v3"
+        );
+        const results = [] as Array<{ device: string; ip: string; mac: string; port: number | null; source: string }>;
+        for (const device of devices) {
+          try {
+            const data = await collectNetworkLocator({ ...device, snmpVersion: device.snmpVersion as "v1" | "v2c" });
+            const arp = data.arp.filter(row => row.ip === input.query || row.mac.replace(/:/g, "") === needle.replace(/:/g, ""));
+            const wanted = new Set(arp.map(row => row.mac));
+            for (const row of data.fdb) if (wanted.has(row.mac) || row.mac.replace(/:/g, "") === needle.replace(/:/g, "")) results.push({ device: device.name, ip: arp.find(a => a.mac === row.mac)?.ip ?? input.query, mac: row.mac, port: row.port, source: wanted.has(row.mac) ? "ARP + tabela MAC" : "somente tabela MAC" });
+          } catch { /* um switch sem MIB ARP/FDB não interrompe os demais */ }
+        }
+        return results;
+      }),
     networkTraffic: localProcedure
       .input(
         z.object({ deviceIds: z.array(z.number().int().positive()).max(500) })

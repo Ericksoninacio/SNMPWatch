@@ -183,7 +183,7 @@ type SnmpConnectionResult = Omit<SnmpResult, "printerMetrics"> & {
   error?: string;
 };
 
-function makeSession(
+export function makeSession(
   target: string,
   community: string,
   version: "v1" | "v2c",
@@ -1363,6 +1363,28 @@ export async function collectNetworkMetrics(input: {
       metrics.push(
         metric("traffic", `port_${index}_out_discards_delta`, `${name} · novos descartes`, {
           valueNumeric: discardDelta,
+        })
+      );
+    const perMinute = (delta: number | null) =>
+      delta === null || !elapsedSeconds || elapsedSeconds <= 0
+        ? null
+        : (delta / elapsedSeconds) * 60;
+    const errorRate = perMinute(errorDelta);
+    const discardRate = perMinute(discardDelta);
+    if (errorRate !== null)
+      metrics.push(
+        metric("traffic", `port_${index}_in_errors_rate`, `${name} · erros por minuto`, {
+          valueNumeric: errorRate,
+          valueText: `${errorRate.toFixed(2)} /min`,
+          unit: " /min",
+        })
+      );
+    if (discardRate !== null)
+      metrics.push(
+        metric("traffic", `port_${index}_out_discards_rate`, `${name} · descartes por minuto`, {
+          valueNumeric: discardRate,
+          valueText: `${discardRate.toFixed(2)} /min`,
+          unit: " /min",
         })
       );
   }

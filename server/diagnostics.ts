@@ -1,0 +1,38 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import net from "node:net";
+
+const execFileAsync = promisify(execFile);
+const running = new Set<number>();
+const MAX_CONCURRENT = 2;
+
+export type DiagnosticKind = "ping" | "traceroute" | "mtr";
+
+export function validateDiagnosticTarget(target: string) {
+  const value = target.trim();
+  if (!net.isIP(value)) throw new Error("O alvo precisa ser um endereço IPv4 ou IPv6 válido");
+  return value;
+}
+
+async function commandExists(command: string) {
+  try { await execFileAsync("sh", ["-c", `command -v ${command}`], { timeout: 1000 }); return true; }
+  catch { return false; }
+}
+
+export async function runDiagnostic(kind: DiagnosticKind, target: string) {
+  const host = validateDiagnosticTarget(target);
+  if (running.size >= MAX_CONCURRENT) throw new Error("Limite de diagnósticos simultâneos atingido; tente novamente em instantes");
+  const id = Date.now() + Math.random();
+  running.add(id);
+  try {
+    const command = kind === "ping" ? "ping" : kind === "traceroute" ? (await commandExists("traceroute") ? "traceroute" : "tracepath") : (await commandExists("mtr") ? "mtr" : "traceroute");
+    if (!(await commandExists(command))) throw new Error(`Ferramenta ${kind} indisponível no servidor`);
+    const args = kind === "ping" ? ["-n", "-c", "4", "-W", "1", host] : command === "mtr" ? ["--report", "--report-cycles", "5", "--no-dns", host] : ["-n", "-m", "12", "-w", "1", "-q", "1", host];
+    const result = await execFileAsync(command, args, { timeout: 30000, maxBuffer: 512 * 1024 });
+    return { kind, target: host, command, output: `${result.stdout}${result.stderr}`.trim(), finished: true };
+  } catch (error: any) {
+    const output = `${error?.stdout ?? ""}${error?.stderr ?? ""}`.trim();
+    if (output) return { kind, target: host, command: kind, output, finished: false };
+    throw new Error(error?.message ?? "Falha ao executar diagnóstico");
+  } finally { running.delete(id); }
+}

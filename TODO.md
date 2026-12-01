@@ -48,7 +48,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Disponibilidade e identificação:** status, descrição, nome, object ID e uptime são coletados.
 - [~] **Interfaces:** coleta nome, descrição, estado operacional e velocidade das portas.
 - [~] **Tráfego:** calcula taxas de entrada/saída a partir de contadores SNMP e agrupa métricas por interface; a amostra anterior fica somente em memória.
-- [~] **Erros e descartes:** a coleta calcula contadores absolutos e deltas por interface e gera alertas persistidos quando há aumento; ainda faltam cobertura e histórico completos.
+- [x] **Erros e descartes:** a coleta mantém contadores absolutos, delta e taxa por minuto por interface; alertas usam a variação observada, distinguindo legado acumulado de problema atual. Histórico temporal completo continua pendente.
 - [~] **Temperatura, PoE e VLAN:** temperatura e sensores ambientais padronizados têm suporte inicial; PoE e VLAN ainda não estão implementados.
 - [~] **Gráficos:** existem dados resumidos para a interface, mas ainda falta histórico persistido e gráficos completos por interface/período.
 - [ ] **Histórico de disponibilidade:** não implementado como série histórica persistida.
@@ -61,7 +61,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [x] **Switch principal/core configurável:** dispositivos de rede possuem papel automático ou manual; o modo automático prioriza Root Bridge confirmado por STP e usa o menor IP como fallback, enquanto a marcação manual de core tem prioridade e é exclusiva.
 - [x] **Exportação compartilhável e seletiva:** a rota `/topologia` permite marcar switches individualmente, selecionar todos ou limpar a seleção; o botão **Exportar em partes** gera manifesto, dispositivos, STP, portas, enlaces LLDP e layout em arquivos JSON menores, todos vinculados por `exportId` e contendo apenas os equipamentos selecionados.
 - [~] **Descoberta de enlaces e uplinks:** LLDP-MIB coleta chassis remoto, porta remota, nome e endereço de gerenciamento; a confirmação bidirecional e a classificação completa de uplinks ainda serão refinadas.
-- [ ] **Gateway e internet:** continua separado do STP; ainda faltam IP-FORWARD-MIB, IP-MIB, ARP/ND e cálculo do caminho até gateway, internet, segundo provedor e rotas alternativas.
+- [~] **Gateway e internet:** busca IP/MAC agora consulta ARP e FDB/MAC em switches/roteadores SNMP e informa porta ou uplink/desconhecida; ainda faltam ND IPv6, IP-FORWARD-MIB e cálculo de caminho até gateway/internet.
 - [~] **Instabilidade e redundância:** há detecção de reincidência/flapping por quedas e alertas de eventos STP; ainda faltam histórico completo de mudanças, enlaces alternativos e cálculo de redundância.
 
 ## 6. OIDs e perfis
@@ -72,6 +72,13 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Perfis por fabricante/modelo:** Fase 1 implementada com schema SQLite, catálogo built-in ampliado (Dell N-Series, Intelbras, Cisco, SG 1002, DCM SE-10, iDFace, impressora e UPS), modo automático/manual, prioridade manual e compatibilidade de backup v1/v2; ainda faltam OIDs proprietários personalizados e execução extensível por cadastro.
 
 ## 7. Alertas e notificações
+
+### Fases 1–3 do diagnóstico operacional
+
+- [x] **Baseline e taxa de variação:** deltas e taxas por minuto de erros/descartes são métricas distintas dos contadores acumulados.
+- [x] **Localizador IP/MAC:** busca global cruza ARP e `dot1dTpFdbTable` quando suportados; resultados indicam explicitamente quando vieram somente da tabela MAC/uplink.
+- [x] **Action Center:** ping, traceroute e MTR são executados exclusivamente no servidor, com alvo IP validado, timeout, limite de 12 saltos e concorrência máxima de dois testes.
+- [~] **Histórico de diagnóstico:** o resultado atual aparece no modal; persistência temporal e cancelamento cooperativo ficam para a próxima iteração.
 
 - [x] **Modelo de alertas:** incidentes persistidos têm primeira/última ocorrência, contador, detalhes JSON, vínculo com dispositivo e rotas de consulta, reconhecimento e resolução.
 - [~] **Alertas operacionais:** o polling gera/resolve alertas de indisponibilidade, latência, erros/descartes, tráfego alto, flapping, mudança de velocidade/duplex, CPU, memória, temperatura, ventoinha/fonte quando suportadas, suprimentos/papel, nobreak em bateria, ambiente fora da faixa e eventos STP; ainda faltam regras específicas de atolamento, porta caída e OIDs proprietários.
