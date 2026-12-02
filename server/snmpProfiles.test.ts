@@ -12,6 +12,10 @@ import {
   detectAutomaticSnmpProfile,
   resolveSnmpProfile,
 } from "./snmpProfiles";
+import {
+  parseIntelbrasSg1002InterfaceNames,
+  parseIntelbrasSg1002StpRows,
+} from "./snmp";
 
 describe("SNMP profiles", () => {
   it("detects Dell EMC Networking N2048 by sysObjectID", () => {
@@ -83,6 +87,26 @@ describe("SNMP profiles", () => {
         sysName: "SW-TI",
       })
     ).toBe(GENERIC_SG1002_PROFILE);
+  });
+
+  it("parses the confirmed Intelbras interface names", () => {
+    const names = parseIntelbrasSg1002InterfaceNames([
+      { oid: "1.3.6.1.4.1.26138.10.1.47.101.1.2.1.1.2.1", value: "gi0/1" },
+      { oid: "1.3.6.1.4.1.26138.10.1.47.101.1.2.1.1.2.11", value: "gi0/11" },
+    ]);
+    expect(names.get(1)).toBe("gi0/1");
+    expect(names.get(11)).toBe("gi0/11");
+  });
+
+  it("parses Intelbras proprietary STP state, port ID and cost", () => {
+    const ports = parseIntelbrasSg1002StpRows(
+      [{ oid: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.1.3", value: "disabled" }],
+      [{ oid: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.2.3", value: "128.3" }],
+      [{ oid: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.4.3", value: "20000" }]
+    );
+    expect(ports).toEqual([
+      { portIndex: 3, state: "Disabled", portId: "128.3", pathCost: 20000 },
+    ]);
   });
 
   it("falls back to the generic profile without a match", () => {

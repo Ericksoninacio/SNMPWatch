@@ -64,6 +64,16 @@ const DCM_SE10_OIDS = {
   humidity: "1.3.6.1.4.1.49542.1.2.0",
 };
 
+const INTELBRAS_SG1002_OIDS = {
+  profileKey: "generic-sg-1002",
+  baseMac: "1.3.6.1.4.1.26138.10.1.47.101.1.5.6.1.0",
+  alternateBaseMac: "1.3.6.1.4.1.26138.10.1.47.101.1.46.1.8.0",
+  interfaceName: "1.3.6.1.4.1.26138.10.1.47.101.1.2.1.1.2",
+  stpState: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.1",
+  stpPortId: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.2",
+  stpPathCost: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.4",
+} as const;
+
 const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
@@ -944,18 +954,80 @@ function topologySuffix(oid: string, base: string) {
   return normalizeOid(oid).replace(`${base}.`, "").split(".").map(Number);
 }
 
+export function parseIntelbrasSg1002InterfaceNames(rows: RawVarbind[]) {
+  const names = new Map<number, string>();
+  for (const row of rows) {
+    const index = indexFromOid(row.oid);
+    const name = textValue(row.value).trim();
+    if (Number.isInteger(index) && index > 0 && name)
+      names.set(index, name);
+  }
+  return names;
+}
+
+type IntelbrasSg1002StpPort = {
+  portIndex: number;
+  state: string;
+  portId: string | null;
+  pathCost: number | null;
+};
+
+export function parseIntelbrasSg1002StpRows(
+  stateRows: RawVarbind[],
+  portIdRows: RawVarbind[],
+  pathCostRows: RawVarbind[]
+) {
+  const ports = new Map<number, IntelbrasSg1002StpPort>();
+  const ensure = (portIndex: number) => {
+    const current = ports.get(portIndex) ?? {
+      portIndex,
+      state: "Unknown",
+      portId: null,
+      pathCost: null,
+    };
+    ports.set(portIndex, current);
+    return current;
+  };
+  const readColumn = (
+    rows: RawVarbind[],
+    apply: (port: IntelbrasSg1002StpPort, value: unknown) => void
+  ) => {
+    for (const row of rows) {
+      const portIndex = indexFromOid(row.oid);
+      if (Number.isInteger(portIndex) && portIndex > 0)
+        apply(ensure(portIndex), row.value);
+    }
+  };
+  readColumn(stateRows, (port, value) => {
+    const normalized = textValue(value).trim().toLowerCase();
+    port.state = normalized === "forwarding"
+      ? "Forwarding"
+      : normalized === "disabled"
+        ? "Disabled"
+        : textValue(value).trim() || "Unknown";
+  });
+  readColumn(portIdRows, (port, value) => {
+    port.portId = textValue(value).trim() || null;
+  });
+  readColumn(pathCostRows, (port, value) => {
+    port.pathCost = numericValue(value);
+  });
+  return [...ports.values()].sort((left, right) => left.portIndex - right.portIndex);
+}
+
 export async function collectTopology(input: {
   ipAddress: string;
   port: number;
   snmpVersion: "v1" | "v2c";
   community: string;
+  profileKey?: string | null;
 }): Promise<TopologyCollection> {
   const scalarRows = await readOidsSafely(input.ipAddress, input.community, input.snmpVersion, input.port, [
     TOPOLOGY_OIDS.bridgeAddress, TOPOLOGY_OIDS.stpPriority, TOPOLOGY_OIDS.stpRoot,
     TOPOLOGY_OIDS.stpRootCost, TOPOLOGY_OIDS.stpRootPort, TOPOLOGY_OIDS.stpChanges,
     TOPOLOGY_OIDS.stpLastChange,
   ], "topology-scalars");
-  const [portRows, roleRows, lldpRows] = await Promise.all([
+  const [portRows, roleRows, lldpRows, intelbrasStpRows] = await Promise.all([
     readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.stpPortTable),
     readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.rstpPortRole),
     Promise.all([
@@ -964,6 +1036,13 @@ export async function collectTopology(input: {
       readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpSystemName),
       readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpManagementAddress),
     ]),
+    input.profileKey === INTELBRAS_SG1002_OIDS.profileKey
+      ? Promise.all([
+          readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, INTELBRAS_SG1002_OIDS.stpState),
+          readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, INTELBRAS_SG1002_OIDS.stpPortId),
+          readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, INTELBRAS_SG1002_OIDS.stpPathCost),
+        ])
+      : Promise.resolve([] as RawVarbind[][]),
   ]);
   const scalars = valueMap(scalarRows);
   const columns = new Map<number, Map<number, unknown>>();
@@ -983,7 +1062,7 @@ export async function collectTopology(input: {
   }
   const stateNames: Record<number, string> = { 1: "Disabled", 2: "Blocking/Discarding", 3: "Listening", 4: "Learning", 5: "Forwarding", 6: "Broken" };
   const roleNames: Record<number, string> = { 1: "Unknown", 2: "Alternate", 3: "Root", 4: "Designated", 5: "Backup" };
-  const ports: StpPortObservation[] = Array.from(columns.entries()).map(([portIndex, values]) => ({
+  const standardPorts: StpPortObservation[] = Array.from(columns.entries()).map(([portIndex, values]) => ({
     portIndex,
     priority: numericValue(values.get(2)),
     state: stateNames[numericValue(values.get(3)) ?? 0] ?? "Unknown",
@@ -991,6 +1070,21 @@ export async function collectTopology(input: {
     pathCost: numericValue(values.get(5)),
     designatedBridge: topologyBridgeId(values.get(8)),
   }));
+  const intelbrasPorts = intelbrasStpRows.length === 3
+    ? parseIntelbrasSg1002StpRows(
+        intelbrasStpRows[0],
+        intelbrasStpRows[1],
+        intelbrasStpRows[2]
+      ).map(port => ({
+        portIndex: port.portIndex,
+        priority: port.portId ? numericValue(port.portId.split(".")[0]) : null,
+        state: port.state,
+        role: null,
+        pathCost: port.pathCost,
+        designatedBridge: null,
+      }))
+    : [];
+  const ports = intelbrasPorts.length > 0 ? intelbrasPorts : standardPorts;
   const lldpByPort = new Map<number, LldpObservation>();
   const readLldp = (rows: RawVarbind[], field: Exclude<keyof LldpObservation, "localPort">, base: string) => {
     for (const row of rows) {
@@ -1110,6 +1204,7 @@ export async function collectNetworkMetrics(input: {
   sysDescr: string | null;
   sysObjectID: string | null;
   sysUpTime: string | null;
+  profileKey?: string | null;
 }) {
   const [
     descriptions,
@@ -1136,6 +1231,32 @@ export async function collectNetworkMetrics(input: {
         oid
       ).then(rows => ({ index, rows }))
     )
+  );
+  const [intelbrasInterfaceRows, intelbrasMacRows] =
+    input.profileKey === INTELBRAS_SG1002_OIDS.profileKey
+      ? await Promise.all([
+          readSubtreeSafely(
+            input.ipAddress,
+            input.community,
+            input.snmpVersion,
+            input.port,
+            INTELBRAS_SG1002_OIDS.interfaceName
+          ),
+          readOidsSafely(
+            input.ipAddress,
+            input.community,
+            input.snmpVersion,
+            input.port,
+            [
+              INTELBRAS_SG1002_OIDS.baseMac,
+              INTELBRAS_SG1002_OIDS.alternateBaseMac,
+            ],
+            "Intelbras SG 1002 MAC-base"
+          ),
+        ])
+      : ([[], []] as [RawVarbind[], RawVarbind[]]);
+  const intelbrasInterfaceNames = parseIntelbrasSg1002InterfaceNames(
+    intelbrasInterfaceRows
   );
   const rowsByIndex = new Map<number, Record<string, unknown>>();
   const sources = [
@@ -1229,9 +1350,9 @@ export async function collectNetworkMetrics(input: {
   // Alguns switches, como o Intelbras SG 1002, expõem um MAC por porta
   // e repetem o MAC-base nas interfaces de uplink/CPU. Preferimos o valor
   // mais frequente em vez do primeiro ifIndex, que pode ser apenas uma porta.
-  const deviceMac = mostFrequentMacAddress(
-    [...rowsByIndex.values()].map(row => row.physAddress)
-  );
+  const deviceMac =
+    mostFrequentMacAddress([...rowsByIndex.values()].map(row => row.physAddress)) ??
+    mostFrequentMacAddress(intelbrasMacRows.map(row => row.value));
   metrics.push(
     metric("identification", "network_sys_descr", "Descrição do sistema", {
       valueText: input.sysDescr || "Não informado pelo equipamento",
@@ -1273,7 +1394,10 @@ export async function collectNetworkMetrics(input: {
   );
   for (const [index, row] of rowsByIndex) {
     const name =
-      textValue(row.name) || textValue(row.description) || `Interface ${index}`;
+      intelbrasInterfaceNames.get(index) ||
+      textValue(row.name) ||
+      textValue(row.description) ||
+      `Interface ${index}`;
     const alias = textValue(row.alias) || "—";
     const operStatus = numericValue(row.operStatus);
     const speed =
@@ -1946,6 +2070,7 @@ export async function pollDevice(
           sysDescr: result.sysDescr,
           sysObjectID: result.sysObjectID,
           sysUpTime: result.sysUpTime,
+          profileKey: resolvedProfile.profile.key,
         }),
         collectSystemHealthMetrics({
           ipAddress: device.ipAddress,
@@ -1963,6 +2088,7 @@ export async function pollDevice(
           port: device.port,
           snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
           community: device.snmpCommunity,
+          profileKey: resolvedProfile.profile.key,
         }),
       };
     }
