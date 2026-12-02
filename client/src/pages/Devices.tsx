@@ -146,6 +146,7 @@ function DeviceIpLink({
 type OfflineCopyDevice = {
   name: string;
   ipAddress: string;
+  deviceType?: string;
   location?: string | null;
   department?: string | null;
   lastCheckedAt?: Date | string | null;
@@ -221,6 +222,8 @@ function CompactActionColumn({
   onRefresh,
   onEdit,
   onDelete,
+  onOpenDoor,
+  opening = false,
   refreshing,
 }: {
   device: OfflineCopyDevice;
@@ -229,13 +232,28 @@ function CompactActionColumn({
   onRefresh: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onOpenDoor?: () => void;
+  opening?: boolean;
   refreshing: boolean;
 }) {
+  const isFacial = device.deviceType === "facial";
   return (
     <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end">
       <Button variant="outline" size="sm" onClick={onDiagnostic} className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary">
         <Activity className="mr-2 h-3.5 w-3.5" /> Diagnóstico
       </Button>
+      {isFacial && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onOpenDoor}
+          disabled={opening}
+          className="h-9 w-full justify-center rounded-lg border-primary/40 text-primary hover:bg-primary/10"
+        >
+          <DoorOpen className="mr-2 h-3.5 w-3.5" />
+          {opening ? "Enviando…" : "Abrir porta"}
+        </Button>
+      )}
       <div className="grid grid-cols-4 gap-2">
         <CopyOfflineButton device={device} />
         <Button variant="outline" size="icon" onClick={onRefresh} disabled={refreshing} className="h-9 w-full rounded-lg border-[#bcd2cf] text-primary" aria-label={`Forçar coleta de ${device.name}`} title="Forçar coleta SNMP">
@@ -1141,7 +1159,7 @@ function DeviceRow({
             </p>
           </div>
           <StatusBadge status={device.status} />
-          <CompactActionColumn device={device} onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
+          <CompactActionColumn device={device} onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} onOpenDoor={onOpenDoor} opening={opening} refreshing={refreshing} />
         </div>
       )}
       <Dialog open={metricsOpen} onOpenChange={setMetricsOpen}>
