@@ -41,6 +41,7 @@ import {
   exportApplicationBackup,
   restoreApplicationBackup,
   listUsers,
+  updateLocalUser,
   updateUserRole,
   createLocalUser,
 } from "./db";
@@ -166,7 +167,48 @@ export const appRouter = router({
           role: z.enum(["user", "admin"]),
         })
       )
-      .mutation(({ input }) => updateUserRole(input.userId, input.role)),
+      .mutation(({ input, ctx }) => {
+        if (input.userId === ctx.user.id && input.role !== "admin")
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Você não pode remover sua própria permissão de administrador",
+          });
+        return updateUserRole(input.userId, input.role);
+      }),
+    update: adminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          username: z
+            .string()
+            .trim()
+            .min(1)
+            .max(80)
+            .regex(/^[a-zA-Z0-9._-]+$/),
+          name: z.string().trim().max(120).optional(),
+          role: z.enum(["user", "admin"]),
+          isActive: z.boolean(),
+          password: z.string().max(200).optional(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        if (input.userId === ctx.user.id && !input.isActive)
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Você não pode inativar o próprio usuário",
+          });
+        await updateLocalUser({
+          userId: input.userId,
+          username: input.username,
+          name: input.name,
+          role: input.role,
+          isActive: input.isActive,
+          passwordHash: input.password
+            ? await hashPassword(input.password)
+            : undefined,
+        });
+        return { success: true as const };
+      }),
   }),
 
   overview: router({

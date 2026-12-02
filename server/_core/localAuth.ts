@@ -18,7 +18,11 @@ export async function authenticateLocalUser(
   password: string
 ) {
   const user = await getUserByUsername(username);
-  if (!user || !(await verifyPassword(password, user.passwordHash)))
+  if (
+    !user ||
+    user.isActive !== 1 ||
+    !(await verifyPassword(password, user.passwordHash))
+  )
     return null;
   return user;
 }

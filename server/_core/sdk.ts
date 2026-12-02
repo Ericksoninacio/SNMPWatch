@@ -270,7 +270,8 @@ class SDKServer {
       const username = await verifyLocalSession(cookies.get(LOCAL_COOKIE_NAME));
       if (!username) throw ForbiddenError("Invalid local session");
       const user = await db.getUserByUsername(username);
-      if (!user) throw ForbiddenError("Local user not found");
+      if (!user || user.isActive !== 1)
+        throw ForbiddenError("Local user is inactive or not found");
       await db.upsertUser({ openId: user.openId, lastSignedIn: new Date() });
       return (await db.getUserByUsername(username)) as AuthenticatedUser;
     }

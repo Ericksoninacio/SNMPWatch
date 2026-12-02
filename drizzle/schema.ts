@@ -21,6 +21,7 @@ export const users = sqliteTable("users", {
   role: text("role", { enum: ["user", "admin"] })
     .default("user")
     .notNull(),
+  isActive: integer("isActive").default(1).notNull(),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)

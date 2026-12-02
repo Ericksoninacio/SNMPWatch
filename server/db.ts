@@ -168,6 +168,7 @@ export async function listUsers() {
       email: users.email,
       loginMethod: users.loginMethod,
       role: users.role,
+      isActive: users.isActive,
       createdAt: users.createdAt,
       lastSignedIn: users.lastSignedIn,
     })
@@ -193,6 +194,54 @@ export async function updateUserRole(userId: number, role: "user" | "admin") {
       throw new Error("Não é possível remover o último administrador");
   }
   await db.update(users).set({ role }).where(eq(users.id, userId));
+  return { success: true as const };
+}
+
+export async function updateLocalUser(input: {
+  userId: number;
+  username: string;
+  name?: string | null;
+  role: "user" | "admin";
+  isActive: boolean;
+  passwordHash?: string;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+
+  const target = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, input.userId))
+    .limit(1);
+  if (!target[0]) throw new Error("Usuário não encontrado");
+
+  if (target[0].role === "admin" && (!input.isActive || input.role !== "admin")) {
+    const activeAdminCount = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.role, "admin"), eq(users.isActive, 1)));
+    if (activeAdminCount.length <= 1)
+      throw new Error("Não é possível remover ou inativar o último administrador ativo");
+  }
+
+  const duplicate = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.username, input.username))
+    .limit(1);
+  if (duplicate[0] && duplicate[0].id !== input.userId)
+    throw new Error("Este nome de usuário já está cadastrado");
+
+  await db
+    .update(users)
+    .set({
+      username: input.username,
+      name: input.name ?? input.username,
+      role: input.role,
+      isActive: input.isActive ? 1 : 0,
+      ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
+    })
+    .where(eq(users.id, input.userId));
   return { success: true as const };
 }
 
