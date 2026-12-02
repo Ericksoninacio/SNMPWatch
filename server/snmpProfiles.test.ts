@@ -75,6 +75,16 @@ describe("SNMP profiles", () => {
     ).toBe(CISCO_CATALYST_1300_PROFILE);
   });
 
+  it("detects Intelbras SG 1002 by its enterprise sysObjectID", () => {
+    expect(
+      detectAutomaticSnmpProfile({
+        sysObjectID: ".1.3.6.1.4.1.26138.10.1.47.101",
+        sysDescr: "SG 1002 PoE L2+ Gigabit Ethernet Switch",
+        sysName: "SW-TI",
+      })
+    ).toBe(GENERIC_SG1002_PROFILE);
+  });
+
   it("falls back to the generic profile without a match", () => {
     expect(resolveSnmpProfile({})).toEqual({
       source: "default",

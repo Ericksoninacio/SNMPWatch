@@ -179,7 +179,7 @@ export const GENERIC_SG1002_PROFILE: SnmpProfile = {
   manufacturer: "Intelbras",
   model: "SG 1002",
   deviceType: "network",
-  sysObjectIds: [],
+  sysObjectIds: ["1.3.6.1.4.1.26138.10.1.47.101"],
   modelPatterns: [/sg\s*1002/i],
   oidOverrides: {},
   builtIn: true,

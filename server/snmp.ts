@@ -442,6 +442,19 @@ function formatMacAddress(value: unknown) {
   return text;
 }
 
+function mostFrequentMacAddress(values: unknown[]) {
+  const counts = new Map<string, number>();
+  for (const value of values) {
+    const mac = formatMacAddress(value);
+    if (!mac) continue;
+    const normalized = mac.toLowerCase();
+    counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .at(0)?.[0] ?? null;
+}
+
 function numericValue(value: unknown) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
@@ -1213,9 +1226,12 @@ export async function collectNetworkMetrics(input: {
     uptimeSeconds === null
       ? "Não informado pelo equipamento"
       : `${Math.floor(uptimeSeconds / 86400)}d ${Math.floor((uptimeSeconds % 86400) / 3600)}h ${Math.floor((uptimeSeconds % 3600) / 60)}min`;
-  const deviceMac = [...rowsByIndex.values()]
-    .map(row => formatMacAddress(row.physAddress))
-    .find(Boolean);
+  // Alguns switches, como o Intelbras SG 1002, expõem um MAC por porta
+  // e repetem o MAC-base nas interfaces de uplink/CPU. Preferimos o valor
+  // mais frequente em vez do primeiro ifIndex, que pode ser apenas uma porta.
+  const deviceMac = mostFrequentMacAddress(
+    [...rowsByIndex.values()].map(row => row.physAddress)
+  );
   metrics.push(
     metric("identification", "network_sys_descr", "Descrição do sistema", {
       valueText: input.sysDescr || "Não informado pelo equipamento",
