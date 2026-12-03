@@ -1170,6 +1170,9 @@ function DeviceRow({
               Informações da última coleta disponível para {device.ipAddress}.
             </DialogDescription>
           </DialogHeader>
+          {isNetworkDevice && (
+            <ExecutiveNetworkSummary device={device} metrics={metrics} />
+          )}
           <div className="rounded-xl border border-border bg-card p-3">
           {metricsQuery.isLoading ? (
             <p className="text-sm text-muted-foreground">
@@ -1986,6 +1989,93 @@ function NetworkInterfaceMetrics({
         </div>
       </div>
     </div>
+  );
+}
+
+function ExecutiveNetworkSummary({
+  device,
+  metrics,
+}: {
+  device: {
+    name: string;
+    manufacturer: string | null;
+    model: string | null;
+    status: string;
+  };
+  metrics: Array<{
+    category: string;
+    metricKey: string;
+    label: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+    unit: string | null;
+  }>;
+}) {
+  const uptime = metrics.find(item => item.metricKey === "network_uptime");
+  const temperatures = metrics.filter(item =>
+    /temperature|temperatura/i.test(`${item.metricKey} ${item.label}`)
+  );
+  const fans = metrics.filter(item => item.metricKey.startsWith("device_fan_"));
+  const power = metrics.filter(item => item.metricKey.startsWith("device_power_"));
+  const interfaceProblems = metrics.filter(
+    item =>
+      (item.metricKey.endsWith("_in_errors") || item.metricKey.endsWith("_out_discards")) &&
+      (item.valueNumeric ?? 0) > 0
+  );
+  const failedFans = fans.filter(item => (item.valueNumeric ?? 0) <= 0);
+  const failedPower = power.filter(item => (item.valueNumeric ?? 0) <= 0);
+  const isOffline = device.status === "offline";
+  const hasCritical = isOffline || failedFans.length > 0 || failedPower.length > 0;
+  const hasAttention = !hasCritical && interfaceProblems.length > 0;
+  const generalState = hasCritical ? "CRÍTICO" : hasAttention ? "ATENÇÃO" : "NORMAL";
+  const stateClass = hasCritical
+    ? "border-[#f0c4c0] bg-[#fff1f0] text-[#9f2f25]"
+    : hasAttention
+      ? "border-[#ead59a] bg-[#fff9e8] text-[#9a6500]"
+      : "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]";
+  const display = (metric: (typeof metrics)[number]) =>
+    metric.valueText ||
+    (metric.valueNumeric === null ? "Não informado" : `${metric.valueNumeric}${metric.unit ?? ""}`);
+  const sensorState = (metric: (typeof metrics)[number], failure: boolean) =>
+    failure ? "FAILURE" : "OK";
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-3">
+        <div>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Resumo executivo</p>
+          <div className="mt-2 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
+            <p><span className="font-semibold">Equipamento:</span> {device.name}</p>
+            <p><span className="font-semibold">Fabricante:</span> {device.manufacturer || "Não informado"}</p>
+            <p><span className="font-semibold">Modelo:</span> {device.model || "Não informado"}</p>
+            <p><span className="font-semibold">Uptime:</span> {display(uptime ?? { valueText: "Não informado", valueNumeric: null, unit: null } as (typeof metrics)[number])}</p>
+          </div>
+        </div>
+        <div className={`rounded-full border px-3 py-1.5 text-xs font-bold tracking-[0.12em] ${stateClass}`}>ESTADO GERAL: {generalState}</div>
+      </div>
+      <div className="mt-3">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Hardware</p>
+        <div className="mt-2 grid gap-x-8 gap-y-1 text-sm md:grid-cols-2">
+          {temperatures.map(metric => <p key={metric.metricKey}><span className="font-semibold">{metric.label.replace(/.*·\s*/, "Temperatura")}:</span> {display(metric)} – {metric.valueNumeric === null ? "NÃO INFORMADO" : "VALOR COLETADO"}.</p>)}
+          {fans.map(metric => <p key={metric.metricKey}><span className="font-semibold">{metric.label.replace(/.*·\s*/, "Ventoinha")}:</span> {display(metric)} – {sensorState(metric, failedFans.includes(metric))}.</p>)}
+          {power.map(metric => <p key={metric.metricKey}><span className="font-semibold">{metric.label.replace(/.*·\s*/, "Fonte")}:</span> {display(metric)} – {sensorState(metric, failedPower.includes(metric))}.</p>)}
+          {temperatures.length === 0 && fans.length === 0 && power.length === 0 && <p className="text-muted-foreground md:col-span-2">Nenhum sensor de hardware compatível foi informado pelo equipamento.</p>}
+        </div>
+      </div>
+      {(failedFans.length > 0 || failedPower.length > 0 || isOffline || interfaceProblems.length > 0) && (
+        <div className="mt-3 rounded-lg border border-[#ead59a] bg-[#fff9e8] px-3 py-2 text-sm">
+          <span className="font-semibold">Análise:</span> {isOffline ? "O equipamento está offline. " : "O equipamento permanece respondendo. "}{failedFans.length > 0 ? `Há ${failedFans.length} ventoinha(s) indicando falha. ` : ""}{failedPower.length > 0 ? `Há ${failedPower.length} sensor(es) de alimentação indicando falha. ` : ""}{interfaceProblems.length > 0 ? "Existem erros ou descartes acumulados em interfaces; confirme a taxa atual antes de intervir." : ""}
+        </div>
+      )}
+      <div className="mt-3 border-t border-border pt-3 text-sm">
+        <span className="font-semibold">Recomendação:</span>{" "}
+        {hasCritical
+          ? "Priorizar a verificação de conectividade e dos componentes indicados antes de qualquer intervenção operacional."
+          : hasAttention
+            ? "Acompanhar as interfaces com contadores de erro ou descarte e validar a causa no próximo ciclo de coleta."
+            : "Manter o monitoramento ativo. Não há falha confirmada pelos sensores disponibilizados nesta coleta."}
+      </div>
+    </section>
   );
 }
 
