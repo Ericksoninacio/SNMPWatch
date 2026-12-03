@@ -326,9 +326,12 @@ function readSubtree(
       reject(error);
     };
     attachSessionError(session, fail);
+    // Alguns switches Dell N-Series retornam somente o primeiro lote quando
+    // o agente recebe um GETBULK pequeno. 50 cobre modelos de 48 portas e
+    // continua sendo apenas o tamanho do lote; o walk segue até o fim da MIB.
     session.walk(
       oid,
-      20,
+      50,
       varbinds =>
         rows.push(
           ...varbinds.map(varbind => ({
