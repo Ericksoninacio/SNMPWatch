@@ -558,6 +558,10 @@ function openPrinterReader(
       oids: string[],
       cb: (error: Error | null, varbinds: RawVarbind[]) => void
     ) => void;
+    getNext: (
+      oids: string[],
+      cb: (error: Error | null, varbinds: RawVarbind[]) => void
+    ) => void;
     walk: (
       oid: string,
       maxRepetitions: number,
@@ -574,6 +578,46 @@ function openPrinterReader(
   attachSessionError(session, error => {
     socketError = error;
   });
+  const state = { useGetNext: version === "v1" };
+  const isTimeout = (error: unknown) =>
+    error instanceof Error &&
+    (error.name === "RequestTimedOutError" || /timed out/i.test(error.message));
+  const walkBulk = (oid: string) =>
+    new Promise<RawVarbind[]>((resolve, reject) => {
+      const rows: RawVarbind[] = [];
+      session.walk(
+        oid,
+        10,
+        varbinds => {
+          for (const varbind of varbinds) {
+            if (isVarbindError(varbind)) continue;
+            rows.push({ oid: normalizeOid(varbind.oid), value: varbind.value });
+          }
+        },
+        error => (error ? reject(error) : resolve(rows))
+      );
+    });
+  const walkNext = async (base: string) => {
+    const rows: RawVarbind[] = [];
+    let current = base;
+    for (let step = 0; step < 600; step += 1) {
+      const varbinds = await new Promise<RawVarbind[] | null>(
+        (resolve, reject) =>
+          session.getNext([current], (error, result) => {
+            // No SNMPv1 o fim da MIB volta como erro "noSuchName".
+            if (error) return isTimeout(error) ? reject(error) : resolve(null);
+            resolve(result);
+          })
+      );
+      const varbind = varbinds?.[0];
+      if (!varbind || isVarbindError(varbind)) break;
+      const oid = normalizeOid(varbind.oid);
+      if (!oid.startsWith(`${base}.`)) break;
+      rows.push({ oid, value: varbind.value });
+      current = oid;
+    }
+    return rows;
+  };
   return {
     get: oids =>
       new Promise((resolve, reject) => {
@@ -590,22 +634,24 @@ function openPrinterReader(
           );
         });
       }),
-    walk: oid =>
-      new Promise((resolve, reject) => {
-        if (socketError) return reject(socketError);
-        const rows: RawVarbind[] = [];
-        session.walk(
-          oid,
-          10,
-          varbinds => {
-            for (const varbind of varbinds) {
-              if (isVarbindError(varbind)) continue;
-              rows.push({ oid: normalizeOid(varbind.oid), value: varbind.value });
-            }
-          },
-          error => (error ? reject(error) : resolve(rows))
-        );
-      }),
+    walk: async oid => {
+      if (socketError) throw socketError;
+      // Alguns módulos de rede (ex.: Brother NC-xxxx) respondem GET e GETNEXT,
+      // mas ignoram o GETBULK usado pelo walk do SNMPv2c. Se o walk em bulk
+      // estourar o tempo, repete a mesma tabela com GETNEXT e passa a usar
+      // GETNEXT nas tabelas seguintes.
+      if (!state.useGetNext) {
+        try {
+          return await walkBulk(oid);
+        } catch (error) {
+          if (!isTimeout(error)) throw error;
+          const rows = await walkNext(oid);
+          state.useGetNext = true;
+          return rows;
+        }
+      }
+      return walkNext(oid);
+    },
     close: () => session.close(),
   };
 }
@@ -747,6 +793,9 @@ export async function collectPrinterMetrics(
         return rows;
       }
     });
+    // Sem resposta nem ao GET simples: evita esperar timeout em cada tabela.
+    const reachable = !(general.length === 0 && diagnostics.blocksFailed > 0);
+    if (reachable) {
     hrPrinter = await block("estado (hrPrinter)", () =>
       reader.walk(PRINTER_OIDS.hrPrinterTable)
     );
@@ -765,6 +814,7 @@ export async function collectPrinterMetrics(
     alertRowsRaw = await block("alertas", () =>
       reader.walk(PRINTER_OIDS.alertTable)
     );
+    }
   } finally {
     reader.close();
     diagnostics.tookMs = Date.now() - startedAt;

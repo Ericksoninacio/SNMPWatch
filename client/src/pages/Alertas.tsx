@@ -1,44 +1,167 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
 import {
   AlertCircle,
   AlertTriangle,
+  CheckCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock3,
+  Info,
+  Layers,
   RadioTower,
   RefreshCw,
+  Search,
   ShieldAlert,
+  X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useLocation } from "wouter";
 
-type AlertFilter = "all" | "open" | "acknowledged" | "resolved";
+type Severity = "critical" | "warning" | "info";
+type Status = "open" | "acknowledged" | "resolved";
+type StatusView = "active" | Status | "all";
+type SortKey = "priority" | "recent" | "oldest" | "recurrence";
 
-const severityConfig = {
-  critical: { label: "Crítico", className: "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" },
-  warning: { label: "Atenção", className: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300" },
-  info: { label: "Informativo", className: "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300" },
-} as const;
+const PAGE_SIZE = 40;
 
-const statusConfig = {
-  open: { label: "Aberto", className: "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" },
-  acknowledged: { label: "Reconhecido", className: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300" },
-  resolved: { label: "Resolvido", className: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" },
-} as const;
+const severityConfig: Record<
+  Severity,
+  { label: string; bar: string; badge: string; icon: string; rank: number }
+> = {
+  critical: {
+    label: "Crítico",
+    bar: "bg-[#e0403f]",
+    badge:
+      "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300",
+    icon: "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300",
+    rank: 0,
+  },
+  warning: {
+    label: "Atenção",
+    bar: "bg-[#e8a317]",
+    badge:
+      "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300",
+    icon: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+    rank: 1,
+  },
+  info: {
+    label: "Informativo",
+    bar: "bg-[#2f80ed]",
+    badge:
+      "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300",
+    icon: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
+    rank: 2,
+  },
+};
+
+const statusConfig: Record<Status, { label: string; className: string; rank: number }> = {
+  open: {
+    label: "Aberto",
+    className:
+      "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300",
+    rank: 0,
+  },
+  acknowledged: {
+    label: "Reconhecido",
+    className:
+      "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300",
+    rank: 1,
+  },
+  resolved: {
+    label: "Resolvido",
+    className:
+      "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300",
+    rank: 2,
+  },
+};
+
+const typeLabels: Record<string, string> = {
+  device_offline: "Equipamento offline",
+  device_flapping: "Equipamento instável",
+  device_cpu_high: "CPU alta",
+  device_memory_high: "Memória alta",
+  device_temperature_high: "Temperatura alta",
+  device_fan_failure: "Falha de ventilador",
+  device_power_supply_failure: "Falha de fonte",
+  latency_high: "Latência alta",
+  environment_out_of_range: "Ambiente fora da faixa",
+  interface_flapping: "Interface oscilando",
+  interface_high_traffic: "Tráfego alto",
+  interface_link_change: "Mudança de link",
+  network_interface_errors: "Erros de interface",
+  stp_blocked_port: "Porta STP bloqueada",
+  stp_topology_change: "Mudança de topologia STP",
+  printer_low_supply: "Suprimento baixo",
+  printer_no_paper: "Sem papel",
+  printer_fault: "Falha na impressora",
+  ups_on_battery: "Nobreak em bateria",
+};
+const typeLabel = (type: string) => typeLabels[type] ?? type.replace(/_/g, " ");
+
+const detailLabels: Record<string, string> = {
+  error: "Erro",
+  failures: "Falhas consecutivas",
+  recentOfflineIncidents: "Quedas recentes",
+  windowMinutes: "Janela (min)",
+  supplies: "Suprimentos",
+  trays: "Bandejas",
+  faults: "Falhas",
+  ports: "Portas",
+  changes: "Mudanças",
+};
+
+type AlertItem = {
+  id: number;
+  deviceId: number;
+  deviceName: string | null;
+  deviceType: string | null;
+  ipAddress: string | null;
+  location: string | null;
+  department: string | null;
+  type: string;
+  severity: Severity;
+  description: string;
+  status: Status;
+  openedAt: Date | string | null;
+  firstSeenAt: Date | string | null;
+  lastSeenAt: Date | string | null;
+  occurrenceCount: number;
+  detailsJson: string | null;
+  acknowledgedAt: Date | string | null;
+  resolvedAt: Date | string | null;
+};
+
+const toTime = (value: Date | string | null) => {
+  if (!value) return 0;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? 0 : time;
+};
 
 function formatDate(value: Date | string | null) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("pt-BR", {
+  const time = toTime(value);
+  if (!time) return "—";
+  return new Date(time).toLocaleString("pt-BR", {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatSpan(milliseconds: number) {
+  const minutes = Math.max(0, Math.round(milliseconds / 60_000));
+  if (minutes < 1) return "menos de 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  const days = Math.floor(hours / 24);
+  return `${days} d${hours % 24 ? ` ${hours % 24} h` : ""}`;
 }
 
 function devicePath(deviceType: string, deviceId?: number) {
@@ -59,134 +182,768 @@ function devicePath(deviceType: string, deviceId?: number) {
   return deviceId === undefined ? path : `${path}?deviceId=${deviceId}`;
 }
 
+function formatDetailValue(value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    return String(value);
+  if (Array.isArray(value))
+    return value
+      .slice(0, 8)
+      .map(item => formatDetailValue(item))
+      .join(" · ");
+  if (typeof value === "object")
+    return Object.entries(value as Record<string, unknown>)
+      .map(([key, item]) => `${key}: ${formatDetailValue(item)}`)
+      .join(", ");
+  return String(value);
+}
+
+function parseDetails(json: string | null) {
+  if (!json) return [] as Array<[string, string]>;
+  try {
+    const parsed = JSON.parse(json) as Record<string, unknown>;
+    return Object.entries(parsed).map(
+      ([key, value]) =>
+        [detailLabels[key] ?? key, formatDetailValue(value).slice(0, 400)] as [string, string]
+    );
+  } catch {
+    return [] as Array<[string, string]>;
+  }
+}
+
 export default function Alertas() {
   const [, setLocation] = useLocation();
-  const [filter, setFilter] = useState<AlertFilter>("open");
-  const alertsQuery = trpc.alerts.list.useQuery(undefined, { refetchInterval: 30_000 });
+  const [statusView, setStatusView] = useState<StatusView>("active");
+  const [severityFilter, setSeverityFilter] = useState<Severity | "all">("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortKey>("priority");
+  const [grouped, setGrouped] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [busy, setBusy] = useState(false);
+
+  const alertsQuery = trpc.alerts.list.useQuery(undefined, {
+    refetchInterval: 15_000,
+  });
   const utils = trpc.useUtils();
-  const acknowledge = trpc.alerts.acknowledge.useMutation({
-    onSuccess: () => void utils.alerts.list.invalidate(),
-  });
-  const resolve = trpc.alerts.resolve.useMutation({
-    onSuccess: () => void utils.alerts.list.invalidate(),
-  });
-  const alerts = alertsQuery.data ?? [];
-  const filteredAlerts = useMemo(
-    () => filter === "all" ? alerts : alerts.filter(alert => alert.status === filter),
-    [alerts, filter]
+  const acknowledge = trpc.alerts.acknowledge.useMutation();
+  const resolve = trpc.alerts.resolve.useMutation();
+  const alerts = useMemo(
+    () => (alertsQuery.data ?? []) as unknown as AlertItem[],
+    [alertsQuery.data]
   );
-  const counts = {
-    open: alerts.filter(alert => alert.status === "open").length,
-    critical: alerts.filter(alert => alert.severity === "critical" && alert.status !== "resolved").length,
-    recurring: alerts.filter(alert => alert.occurrenceCount > 1 && alert.status !== "resolved").length,
-    resolved: alerts.filter(alert => alert.status === "resolved").length,
+
+  const counts = useMemo(() => {
+    const active = alerts.filter(item => item.status !== "resolved");
+    return {
+      active: active.length,
+      open: alerts.filter(item => item.status === "open").length,
+      acknowledged: alerts.filter(item => item.status === "acknowledged").length,
+      resolved: alerts.filter(item => item.status === "resolved").length,
+      criticalOpen: active.filter(item => item.severity === "critical").length,
+      recurring: active.filter(item => item.occurrenceCount > 1).length,
+    };
+  }, [alerts]);
+
+  // O título da aba mostra quantos críticos estão ativos.
+  useEffect(() => {
+    const previous = document.title;
+    if (counts.criticalOpen > 0)
+      document.title = `(${counts.criticalOpen}) Alertas críticos`;
+    return () => {
+      document.title = previous;
+    };
+  }, [counts.criticalOpen]);
+
+  const availableTypes = useMemo(
+    () => Array.from(new Set(alerts.map(item => item.type))).sort(),
+    [alerts]
+  );
+
+  const filtered = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase("pt-BR");
+    const list = alerts.filter(item => {
+      if (statusView === "active" && item.status === "resolved") return false;
+      if (statusView !== "active" && statusView !== "all" && item.status !== statusView)
+        return false;
+      if (severityFilter !== "all" && item.severity !== severityFilter) return false;
+      if (typeFilter !== "all" && item.type !== typeFilter) return false;
+      if (!query) return true;
+      return [
+        item.description,
+        item.deviceName,
+        item.ipAddress,
+        item.location,
+        item.department,
+        typeLabel(item.type),
+      ]
+        .filter(Boolean)
+        .some(text => String(text).toLocaleLowerCase("pt-BR").includes(query));
+    });
+    const bySeverity = (a: AlertItem, b: AlertItem) =>
+      severityConfig[a.severity].rank - severityConfig[b.severity].rank;
+    const byStatus = (a: AlertItem, b: AlertItem) =>
+      statusConfig[a.status].rank - statusConfig[b.status].rank;
+    return [...list].sort((a, b) => {
+      if (sort === "recent") return toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
+      if (sort === "oldest") return toTime(a.openedAt) - toTime(b.openedAt);
+      if (sort === "recurrence")
+        return b.occurrenceCount - a.occurrenceCount || toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
+      return (
+        byStatus(a, b) ||
+        bySeverity(a, b) ||
+        toTime(b.lastSeenAt) - toTime(a.lastSeenAt)
+      );
+    });
+  }, [alerts, statusView, severityFilter, typeFilter, search, sort]);
+
+  // Mudar um filtro volta a paginação ao início; a atualização automática
+  // dos dados (a cada 15 s) não mexe nela.
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [statusView, severityFilter, typeFilter, search, sort]);
+
+  // Descarta da seleção alertas que saíram da visão atual.
+  useEffect(() => {
+    setSelected(current => {
+      const visibleIds = new Set(filtered.map(item => item.id));
+      const next = new Set([...current].filter(id => visibleIds.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [filtered]);
+
+  const shown = filtered.slice(0, visibleCount);
+  const selectedItems = filtered.filter(item => selected.has(item.id));
+  const canAck = selectedItems.filter(item => item.status === "open");
+  const canResolve = selectedItems.filter(item => item.status !== "resolved");
+  const hasFilters =
+    severityFilter !== "all" || typeFilter !== "all" || search.trim() !== "";
+
+  const groups = useMemo(() => {
+    if (!grouped) return [];
+    const map = new Map<number, AlertItem[]>();
+    for (const item of shown) {
+      const bucket = map.get(item.deviceId) ?? [];
+      bucket.push(item);
+      map.set(item.deviceId, bucket);
+    }
+    return [...map.entries()].map(([deviceId, items]) => ({ deviceId, items }));
+  }, [grouped, shown]);
+
+  const runBulk = async (
+    action: "ack" | "resolve",
+    items: AlertItem[],
+    label: string
+  ) => {
+    if (items.length === 0) return;
+    setBusy(true);
+    const results = await Promise.allSettled(
+      items.map(item =>
+        action === "ack"
+          ? acknowledge.mutateAsync({ id: item.id })
+          : resolve.mutateAsync({ id: item.id })
+      )
+    );
+    const failed = results.filter(result => result.status === "rejected").length;
+    await utils.alerts.list.invalidate();
+    setSelected(new Set());
+    setBusy(false);
+    if (failed > 0)
+      toast.error(`${failed} de ${items.length} alerta(s) não foram atualizados.`);
+    else toast.success(`${items.length} alerta(s) ${label}.`);
   };
+
+  const toggleSelected = (id: number) =>
+    setSelected(current => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const allShownSelected = shown.length > 0 && shown.every(item => selected.has(item.id));
+  const toggleAllShown = () =>
+    setSelected(allShownSelected ? new Set() : new Set(shown.map(item => item.id)));
+
+  const statusTabs: Array<{ key: StatusView; label: string; count: number }> = [
+    { key: "active", label: "Ativos", count: counts.active },
+    { key: "open", label: "Abertos", count: counts.open },
+    { key: "acknowledged", label: "Reconhecidos", count: counts.acknowledged },
+    { key: "resolved", label: "Resolvidos", count: counts.resolved },
+    { key: "all", label: "Todos", count: alerts.length },
+  ];
+
+  const rowProps = (item: AlertItem) => ({
+    item,
+    selected: selected.has(item.id),
+    expanded: expanded === item.id,
+    busy,
+    onSelect: () => toggleSelected(item.id),
+    onExpand: () => setExpanded(current => (current === item.id ? null : item.id)),
+    onAck: () => void runBulk("ack", [item], "reconhecido(s)"),
+    onResolve: () => void runBulk("resolve", [item], "resolvido(s)"),
+    onOpenDevice: () => setLocation(devicePath(item.deviceType ?? "other", item.deviceId)),
+    showDevice: !grouped,
+  });
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+      <div className="mx-auto max-w-[1440px] px-5 py-5 lg:px-9 lg:py-6">
+        <header className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-end">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary">Eventos operacionais</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">Alertas</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Incidentes persistidos de disponibilidade, reincidência, saúde dos dispositivos e alterações da topologia.
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary">
+              Eventos operacionais
             </p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">
+              Alertas
+            </h1>
           </div>
-          <Button variant="outline" className="rounded-xl" onClick={() => void alertsQuery.refetch()} disabled={alertsQuery.isFetching}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${alertsQuery.isFetching ? "animate-spin" : ""}`} />
-            Atualizar
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={grouped ? "default" : "outline"}
+              size="sm"
+              className="rounded-xl"
+              onClick={() => setGrouped(value => !value)}
+            >
+              <Layers className="mr-2 h-4 w-4" />
+              Agrupar por equipamento
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-xl"
+              onClick={() => void alertsQuery.refetch()}
+              disabled={alertsQuery.isFetching}
+            >
+              <RefreshCw
+                className={`mr-2 h-4 w-4 ${alertsQuery.isFetching ? "animate-spin" : ""}`}
+              />
+              Atualizar
+            </Button>
+          </div>
         </header>
 
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard label="Críticos abertos" value={counts.critical} icon={ShieldAlert} tone="red" />
-          <SummaryCard label="Alertas abertos" value={counts.open} icon={AlertTriangle} tone="amber" />
-          <SummaryCard label="Reincidentes" value={counts.recurring} icon={Clock3} tone="violet" />
-          <SummaryCard label="Resolvidos" value={counts.resolved} icon={CheckCircle2} tone="green" />
+          <SummaryCard
+            label="Críticos ativos"
+            value={counts.criticalOpen}
+            icon={ShieldAlert}
+            tone="red"
+            pulse={counts.criticalOpen > 0}
+            onClick={() => {
+              setStatusView("active");
+              setSeverityFilter("critical");
+            }}
+          />
+          <SummaryCard
+            label="Abertos (sem reconhecimento)"
+            value={counts.open}
+            icon={AlertTriangle}
+            tone="amber"
+            onClick={() => {
+              setStatusView("open");
+              setSeverityFilter("all");
+            }}
+          />
+          <SummaryCard
+            label="Reincidentes"
+            value={counts.recurring}
+            icon={Clock3}
+            tone="violet"
+            onClick={() => {
+              setStatusView("active");
+              setSeverityFilter("all");
+              setSort("recurrence");
+            }}
+          />
+          <SummaryCard
+            label="Resolvidos"
+            value={counts.resolved}
+            icon={CheckCircle2}
+            tone="green"
+            onClick={() => setStatusView("resolved")}
+          />
         </section>
 
-        <Card className="mt-5 rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-          <CardHeader className="gap-4 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-lg">Linha de incidentes</CardTitle>
-            <div className="flex flex-wrap gap-2">
-              {(["all", "open", "acknowledged", "resolved"] as AlertFilter[]).map(item => (
-                <Button key={item} variant={filter === item ? "default" : "outline"} size="sm" className="rounded-xl" onClick={() => setFilter(item)}>
-                  {item === "all" ? "Todos" : statusConfig[item].label}
-                </Button>
+        <section className="mt-4 rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+          <div className="space-y-3 border-b border-border px-4 py-3">
+            <div className="flex flex-wrap gap-1.5">
+              {statusTabs.map(tab => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusView(tab.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition ${
+                    statusView === tab.key
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-foreground hover:bg-muted/40"
+                  }`}
+                >
+                  {tab.label}
+                  <span
+                    className={`rounded-full px-1.5 text-[11px] tabular-nums ${statusView === tab.key ? "bg-white/20" : "bg-muted text-muted-foreground"}`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
               ))}
             </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            {alertsQuery.isLoading ? (
-              <div className="flex min-h-56 items-center justify-center text-sm text-muted-foreground">Carregando eventos persistidos…</div>
-            ) : filteredAlerts.length === 0 ? (
-              <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
-                <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-                <p className="mt-3 font-semibold text-foreground">Nenhum alerta nesta visão</p>
-                <p className="mt-1 text-sm text-muted-foreground">As próximas ocorrências detectadas pelo polling aparecerão aqui.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[220px] flex-1 md:max-w-sm">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={event => setSearch(event.target.value)}
+                  placeholder="Buscar equipamento, IP, local ou texto…"
+                  className="h-9 rounded-xl pl-9"
+                />
               </div>
-            ) : (
-              <div className="divide-y divide-border">
-                {filteredAlerts.map(alert => {
-                  const severity = severityConfig[alert.severity];
-                  const status = statusConfig[alert.status];
-                  return (
-                    <article key={alert.id} className="p-5 transition hover:bg-muted/20">
-                      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                        <div className="flex min-w-0 gap-3">
-                          <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${alert.severity === "critical" ? "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300" : "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"}`}>
-                            {alert.severity === "critical" ? <AlertCircle className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h2 className="font-semibold text-foreground">{alert.description}</h2>
-                              <Badge variant="outline" className={`rounded-full ${severity.className}`}>{severity.label}</Badge>
-                              <Badge variant="outline" className={`rounded-full ${status.className}`}>{status.label}</Badge>
-                            </div>
-                            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                              <button className="font-medium text-primary hover:underline" onClick={() => setLocation(devicePath(alert.deviceType ?? "other", alert.deviceId))}>{alert.deviceName ?? `Dispositivo ${alert.deviceId}`}</button>
-                              <span>·</span><span>{alert.location || alert.department || "Local não informado"}</span>
-                              <span>·</span><span className="font-mono text-xs">{alert.ipAddress ?? "IP não informado"}</span>
-                            </p>
-                            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                              <span>Aberto: {formatDate(alert.firstSeenAt)}</span>
-                              <span>Última ocorrência: {formatDate(alert.lastSeenAt)}</span>
-                              <span>{alert.occurrenceCount} ocorrência(s)</span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap gap-2 xl:justify-end">
-                          {alert.status === "open" && <Button size="sm" variant="outline" className="rounded-xl" onClick={() => acknowledge.mutate({ id: alert.id })}>Reconhecer</Button>}
-                          {alert.status !== "resolved" && <Button size="sm" variant="outline" className="rounded-xl" onClick={() => resolve.mutate({ id: alert.id })}>Resolver</Button>}
-                          <Button size="sm" variant="ghost" className="rounded-xl" onClick={() => setLocation(devicePath(alert.deviceType ?? "other", alert.deviceId))}><RadioTower className="mr-1.5 h-4 w-4" />Equipamento</Button>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
+              <div className="flex gap-1">
+                {(["critical", "warning", "info"] as Severity[]).map(level => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() =>
+                      setSeverityFilter(current => (current === level ? "all" : level))
+                    }
+                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                      severityFilter === level
+                        ? severityConfig[level].badge + " ring-2 ring-offset-1 ring-current"
+                        : "border-border text-muted-foreground hover:bg-muted/40"
+                    }`}
+                  >
+                    {severityConfig[level].label}
+                  </button>
+                ))}
+              </div>
+              <select
+                value={typeFilter}
+                onChange={event => setTypeFilter(event.target.value)}
+                className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
+                aria-label="Filtrar por tipo"
+              >
+                <option value="all">Todos os tipos</option>
+                {availableTypes.map(type => (
+                  <option key={type} value={type}>
+                    {typeLabel(type)}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={sort}
+                onChange={event => setSort(event.target.value as SortKey)}
+                className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
+                aria-label="Ordenar por"
+              >
+                <option value="priority">Prioridade</option>
+                <option value="recent">Mais recentes</option>
+                <option value="oldest">Mais antigos</option>
+                <option value="recurrence">Mais reincidentes</option>
+              </select>
+              {hasFilters && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-xl text-muted-foreground"
+                  onClick={() => {
+                    setSeverityFilter("all");
+                    setTypeFilter("all");
+                    setSearch("");
+                  }}
+                >
+                  <X className="mr-1 h-4 w-4" /> Limpar
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex min-h-12 flex-wrap items-center gap-3 border-b border-border bg-muted/20 px-4 py-2 text-sm">
+            <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={allShownSelected}
+                onChange={toggleAllShown}
+                className="h-4 w-4 accent-[var(--primary)]"
+                aria-label="Selecionar todos os alertas exibidos"
+              />
+              {selected.size > 0
+                ? `${selected.size} selecionado(s)`
+                : `${filtered.length} alerta(s)`}
+            </label>
+            {selected.size > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl"
+                  disabled={busy || canAck.length === 0}
+                  onClick={() => void runBulk("ack", canAck, "reconhecido(s)")}
+                >
+                  <CheckCheck className="mr-1.5 h-4 w-4" />
+                  Reconhecer ({canAck.length})
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl"
+                  disabled={busy || canResolve.length === 0}
+                  onClick={() => void runBulk("resolve", canResolve, "resolvido(s)")}
+                >
+                  <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                  Resolver ({canResolve.length})
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="rounded-xl"
+                  onClick={() => setSelected(new Set())}
+                >
+                  Limpar seleção
+                </Button>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+
+          {alertsQuery.isLoading ? (
+            <div className="flex min-h-56 items-center justify-center text-sm text-muted-foreground">
+              Carregando alertas…
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
+              <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+              <p className="mt-3 font-semibold text-foreground">
+                {hasFilters ? "Nenhum alerta com esses filtros" : "Nenhum alerta nesta visão"}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {hasFilters
+                  ? "Ajuste ou limpe os filtros para ver mais resultados."
+                  : "As próximas ocorrências detectadas pelo polling aparecerão aqui."}
+              </p>
+            </div>
+          ) : grouped ? (
+            <div className="divide-y divide-border">
+              {groups.map(group => {
+                const first = group.items[0];
+                const isCollapsed = collapsed.has(group.deviceId);
+                const worst = [...group.items].sort(
+                  (a, b) => severityConfig[a.severity].rank - severityConfig[b.severity].rank
+                )[0];
+                const groupAckable = group.items.filter(item => item.status === "open");
+                return (
+                  <div key={group.deviceId}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2.5">
+                      <button
+                        type="button"
+                        className="flex min-w-0 items-center gap-2 text-left"
+                        onClick={() =>
+                          setCollapsed(current => {
+                            const next = new Set(current);
+                            if (next.has(group.deviceId)) next.delete(group.deviceId);
+                            else next.add(group.deviceId);
+                            return next;
+                          })
+                        }
+                      >
+                        {isCollapsed ? (
+                          <ChevronRight className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 shrink-0" />
+                        )}
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${severityConfig[worst.severity].bar}`} />
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {first.deviceName ?? `Dispositivo ${group.deviceId}`}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {first.location || first.department || "Local não informado"} ·{" "}
+                          <span className="font-mono">{first.ipAddress ?? "—"}</span>
+                        </span>
+                        <Badge variant="outline" className="rounded-full">
+                          {group.items.length}
+                        </Badge>
+                      </button>
+                      <div className="flex gap-2">
+                        {groupAckable.length > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 rounded-lg text-xs"
+                            disabled={busy}
+                            onClick={() =>
+                              void runBulk("ack", groupAckable, "reconhecido(s)")
+                            }
+                          >
+                            Reconhecer todos ({groupAckable.length})
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 rounded-lg text-xs"
+                          onClick={() =>
+                            setLocation(devicePath(first.deviceType ?? "other", first.deviceId))
+                          }
+                        >
+                          <RadioTower className="mr-1 h-3.5 w-3.5" /> Equipamento
+                        </Button>
+                      </div>
+                    </div>
+                    {!isCollapsed && (
+                      <div className="divide-y divide-border">
+                        {group.items.map(item => (
+                          <AlertRow key={item.id} {...rowProps(item)} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {shown.map(item => (
+                <AlertRow key={item.id} {...rowProps(item)} />
+              ))}
+            </div>
+          )}
+
+          {filtered.length > shown.length && (
+            <div className="border-t border-border p-3 text-center">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl"
+                onClick={() => setVisibleCount(count => count + PAGE_SIZE)}
+              >
+                Mostrar mais ({filtered.length - shown.length} restantes)
+              </Button>
+            </div>
+          )}
+        </section>
       </div>
     </DashboardLayout>
   );
 }
 
-function SummaryCard({ label, value, icon: Icon, tone }: { label: string; value: number; icon: typeof AlertTriangle; tone: "red" | "amber" | "violet" | "green" }) {
+function AlertRow({
+  item,
+  selected,
+  expanded,
+  busy,
+  showDevice,
+  onSelect,
+  onExpand,
+  onAck,
+  onResolve,
+  onOpenDevice,
+}: {
+  item: AlertItem;
+  selected: boolean;
+  expanded: boolean;
+  busy: boolean;
+  showDevice: boolean;
+  onSelect: () => void;
+  onExpand: () => void;
+  onAck: () => void;
+  onResolve: () => void;
+  onOpenDevice: () => void;
+}) {
+  const severity = severityConfig[item.severity];
+  const status = statusConfig[item.status];
+  const Icon =
+    item.severity === "critical" ? AlertCircle : item.severity === "warning" ? AlertTriangle : Info;
+  const openedAt = toTime(item.openedAt);
+  const endedAt = item.status === "resolved" ? toTime(item.resolvedAt) : Date.now();
+  const duration = openedAt && endedAt ? formatSpan(endedAt - openedAt) : null;
+  const details = useMemo(() => parseDetails(item.detailsJson), [item.detailsJson]);
+  const occurrences = trpc.alerts.occurrences.useQuery(
+    { alertId: item.id },
+    { enabled: expanded }
+  );
+  const dim = item.status === "resolved" ? "opacity-70" : "";
+
+  return (
+    <article
+      className={`relative flex gap-3 py-3 pl-4 pr-4 transition hover:bg-muted/20 ${selected ? "bg-primary/5" : ""} ${dim}`}
+    >
+      <span className={`absolute inset-y-0 left-0 w-1 ${severity.bar}`} />
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={onSelect}
+        className="mt-2 h-4 w-4 shrink-0 accent-[var(--primary)]"
+        aria-label={`Selecionar alerta ${item.id}`}
+      />
+      <div
+        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${severity.icon}`}
+      >
+        <Icon
+          className={`h-[18px] w-[18px] ${item.severity === "critical" && item.status === "open" ? "bell-shake" : ""}`}
+        />
+      </div>
+      <div className="min-w-0 flex-1">
+        <button type="button" onClick={onExpand} className="block w-full text-left">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {typeLabel(item.type)}
+            </span>
+            <Badge variant="outline" className={`rounded-full text-[11px] ${severity.badge}`}>
+              {severity.label}
+            </Badge>
+            <Badge variant="outline" className={`rounded-full text-[11px] ${status.className}`}>
+              {status.label}
+            </Badge>
+            {item.occurrenceCount > 1 && (
+              <Badge variant="outline" className="rounded-full text-[11px]">
+                ×{item.occurrenceCount}
+              </Badge>
+            )}
+          </div>
+          <h2 className="mt-1 text-sm font-semibold leading-5 text-foreground">
+            {item.description}
+          </h2>
+        </button>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          {showDevice && (
+            <>
+              <button
+                className="font-medium text-primary hover:underline"
+                onClick={onOpenDevice}
+              >
+                {item.deviceName ?? `Dispositivo ${item.deviceId}`}
+              </button>
+              <span>·</span>
+              <span>{item.location || item.department || "Local não informado"}</span>
+              <span>·</span>
+              <span className="font-mono">{item.ipAddress ?? "IP não informado"}</span>
+              <span>·</span>
+            </>
+          )}
+          <span>
+            {item.status === "resolved" ? "Durou" : "Aberto há"} {duration ?? "—"}
+          </span>
+          <span>·</span>
+          <span>Última ocorrência {formatDate(item.lastSeenAt)}</span>
+          {item.acknowledgedAt && item.status === "acknowledged" && (
+            <>
+              <span>·</span>
+              <span>Reconhecido {formatDate(item.acknowledgedAt)}</span>
+            </>
+          )}
+        </p>
+        {expanded && (
+          <div className="mt-3 grid gap-3 rounded-xl border border-border bg-muted/20 p-3 text-xs lg:grid-cols-2">
+            <div>
+              <p className="mb-1.5 font-semibold uppercase tracking-wide text-muted-foreground">
+                Detalhes
+              </p>
+              {details.length === 0 ? (
+                <p className="text-muted-foreground">Sem detalhes técnicos registrados.</p>
+              ) : (
+                <dl className="space-y-1">
+                  {details.map(([label, value]) => (
+                    <div key={label} className="flex gap-2">
+                      <dt className="shrink-0 text-muted-foreground">{label}:</dt>
+                      <dd className="min-w-0 break-words text-foreground">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <p className="mt-2 text-muted-foreground">
+                Aberto em {formatDate(item.openedAt)}
+                {item.resolvedAt ? ` · Resolvido em ${formatDate(item.resolvedAt)}` : ""}
+              </p>
+            </div>
+            <div>
+              <p className="mb-1.5 font-semibold uppercase tracking-wide text-muted-foreground">
+                Histórico de ocorrências
+              </p>
+              {occurrences.isLoading ? (
+                <p className="text-muted-foreground">Carregando…</p>
+              ) : (occurrences.data ?? []).length === 0 ? (
+                <p className="text-muted-foreground">
+                  Nenhuma ocorrência detalhada registrada.
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {(occurrences.data ?? []).slice(0, 8).map(entry => (
+                    <li key={entry.id} className="flex gap-2">
+                      <span className="shrink-0 font-mono text-muted-foreground">
+                        {formatDate(entry.observedAt)}
+                      </span>
+                      <span className="min-w-0 break-words text-foreground">
+                        {entry.description}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-start justify-end gap-1.5">
+        {item.status === "open" && (
+          <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={busy} onClick={onAck}>
+            Reconhecer
+          </Button>
+        )}
+        {item.status !== "resolved" && (
+          <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={busy} onClick={onResolve}>
+            Resolver
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-8 rounded-lg px-2"
+          onClick={onExpand}
+          aria-label={expanded ? "Recolher detalhes" : "Ver detalhes"}
+        >
+          {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+function SummaryCard({
+  label,
+  value,
+  icon: Icon,
+  tone,
+  pulse = false,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  icon: typeof AlertTriangle;
+  tone: "red" | "amber" | "violet" | "green";
+  pulse?: boolean;
+  onClick: () => void;
+}) {
   const styles = {
-    red: "border-red-200 bg-red-50 text-red-700 dark:border-red-950 dark:bg-red-950/30 dark:text-red-300",
-    amber: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-950 dark:bg-amber-950/30 dark:text-amber-300",
-    violet: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-950 dark:bg-violet-950/30 dark:text-violet-300",
-    green: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-300",
+    red: { box: "border-l-[#e0403f] from-[#fdecec] dark:from-[#431f21]", icon: "bg-[#e0403f]" },
+    amber: { box: "border-l-[#e8a317] from-[#fff4dc] dark:from-[#41330f]", icon: "bg-[#e8a317]" },
+    violet: { box: "border-l-[#7c5cd6] from-[#f0ebfc] dark:from-[#2a2349]", icon: "bg-[#7c5cd6]" },
+    green: { box: "border-l-[#1e9e63] from-[#e6f6ee] dark:from-[#123a2a]", icon: "bg-[#1e9e63]" },
   }[tone];
   return (
-    <Card className={`rounded-2xl border shadow-[0_12px_40px_rgba(28,46,49,0.04)] ${styles}`}>
-      <CardContent className="flex items-center justify-between p-5">
-        <div><p className="text-xs font-medium opacity-80">{label}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{value}</p></div>
-        <Icon className="h-7 w-7 opacity-80" />
-      </CardContent>
-    </Card>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex items-center gap-3 rounded-xl border border-l-4 border-border bg-gradient-to-br to-card px-3.5 py-3 text-left shadow-[0_6px_20px_rgba(28,46,49,0.04)] transition hover:shadow-md ${styles.box}`}
+    >
+      <div
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ${styles.icon} ${pulse ? "bell-shake" : ""}`}
+      >
+        <Icon className="h-5 w-5" />
+      </div>
+      <div>
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        <p className="text-2xl font-semibold leading-tight tabular-nums text-foreground">{value}</p>
+      </div>
+    </button>
   );
 }
