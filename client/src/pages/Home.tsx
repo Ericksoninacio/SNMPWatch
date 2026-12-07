@@ -236,17 +236,17 @@ export default function Home() {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-6 flex flex-col justify-between gap-5 md:flex-row md:items-end">
+      <div className="mx-auto max-w-[1440px] px-5 py-5 lg:px-9 lg:py-6">
+        <header className="mb-4 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+            <div className="mb-2 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
               <span className="h-1.5 w-1.5 rounded-full bg-primary" />
               Central de operações
             </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[32px]">
               Estado operacional
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            <p className="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground">
               Uma leitura objetiva da infraestrutura monitorada.
             </p>
           </div>
@@ -353,7 +353,7 @@ export default function Home() {
           </div>
         )}
 
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
             label="Dispositivos cadastrados"
             value={summaryQuery.isLoading ? "—" : (summary?.total ?? 0)}
@@ -363,7 +363,7 @@ export default function Home() {
                 : "nenhum equipamento cadastrado"
             }
             icon={ServerCog}
-            tone="teal"
+            tone="blue"
           />
           <MetricCard
             label="Online agora"
@@ -404,7 +404,7 @@ export default function Home() {
                 : `${summary.online}/${summary.total} hosts online · proporção instantânea`
             }
             icon={MonitorCheck}
-            tone="amber"
+            tone="purple"
           />
         </section>
 
@@ -419,7 +419,7 @@ export default function Home() {
 
         <section className="mt-5 grid gap-4 xl:grid-cols-[1.08fr_1.08fr_0.94fr]">
           <Card className="h-full rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-[0_12px_40px_rgba(28,46,49,0.04)] dark:border-[#453a22] dark:bg-[#24211a]">
-            <CardHeader className="flex-row items-start justify-between px-6 pb-3 pt-5">
+            <CardHeader className="flex-row items-start justify-between px-4 pb-2 pt-4">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16] dark:text-[#e4bd69]">
                   Prioridade operacional
@@ -444,52 +444,56 @@ export default function Home() {
                 Ver inventário <ArrowUpRight className="ml-1 h-4 w-4" />
               </Button>
             </CardHeader>
-            <CardContent className="px-6 pb-5">
+            <CardContent className="px-4 pb-4">
               {operationalItems.length === 0 ? (
                 <div className="flex items-center gap-3 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-3 text-sm text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4]">
                   <CheckCircle2 className="h-4 w-4" />
                   Nenhum equipamento requer atenção neste momento.
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {operationalItems.slice(0, 4).map(item => (
+                <div className="space-y-1.5">
+                  {operationalItems.slice(0, 6).map(item => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => setLocation(devicePath(item.deviceType, item.deviceId))}
-                      className="flex w-full items-start justify-between gap-3 rounded-xl border border-[#f0d6a4] bg-card px-3 py-2.5 text-left transition hover:border-[#d7ad62] dark:border-[#453a22] dark:hover:border-[#80652e]"
+                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#f0d6a4] bg-card px-2.5 py-1.5 text-left transition hover:border-[#d7ad62] dark:border-[#453a22] dark:hover:border-[#80652e]"
                     >
-                      <span className="flex min-w-0 items-start gap-2.5">
-                        {item.severity === "critical" ? (
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#b94b42]" />
-                        ) : (
-                          <BatteryWarning className="mt-0.5 h-4 w-4 shrink-0 text-[#a76c16]" />
-                        )}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#fae9e7] dark:bg-[#4a2928]">
+                          {item.severity === "critical" ? (
+                            <>
+                              <AlertTriangle className="h-3.5 w-3.5 text-[#b94b42]" />
+                              <span className="sev-ping absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#e0403f]" />
+                            </>
+                          ) : (
+                            <BatteryWarning className="h-3.5 w-3.5 text-[#a76c16]" />
+                          )}
+                        </span>
                         <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-foreground">
-                            {item.name}
+                          <span className="flex items-baseline gap-1.5">
+                            <span className="truncate text-[13px] font-semibold text-foreground">
+                              {item.name}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground">
+                              {deviceTypeLabel[item.deviceType] || "Dispositivo"}
+                            </span>
                           </span>
-                          <span className="mt-1 block truncate text-xs text-muted-foreground">
-                            {item.subtitle}
-                          </span>
-                          <span className="mt-1 block truncate text-[11px] text-[#8b7770] dark:text-[#bba7a0]">
-                            {item.reason} · {item.ipAddress} · {formatLastContact(item.lastCheckedAt)}
+                          <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                            {item.ipAddress} · {item.reason} · {formatLastContact(item.lastCheckedAt)}
                           </span>
                         </span>
                       </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <StatusBadge status={item.status} />
-                        <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
-                      </span>
+                      <StatusBadge status={item.status} />
                     </button>
                   ))}
-                  {operationalItems.length > 4 && (
+                  {operationalItems.length > 6 && (
                     <button
                       type="button"
                       onClick={() => setLocation("/dispositivos")}
                       className="w-full pt-1 text-left text-xs font-semibold text-[#a76c16] hover:underline dark:text-[#e4bd69]"
                     >
-                      Ver mais {operationalItems.length - 4} ocorrências no inventário
+                      Ver mais {operationalItems.length - 6} ocorrências no inventário
                     </button>
                   )}
                 </div>
@@ -752,17 +756,19 @@ function WeatherCard({
   );
   const rainExpected =
     today.precipitationProbability > 0 || today.precipitationMm > 0;
-  const CurrentIcon = weatherIcon(data.current.weatherCode);
+  const highRain = today.precipitationProbability >= 70;
+  const showAlert = stormWarning || highRain;
 
   return (
     <Card className="mt-5 gap-0 overflow-hidden rounded-2xl border-[#bcd2cf] bg-card shadow-[0_12px_40px_rgba(28,46,49,0.05)] dark:border-[#385052]">
       <CardHeader className="flex-row items-center gap-3 border-b border-border px-5 py-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
-            Clima local
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
+            <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-primary" />
+            Tempo real
           </p>
           <CardTitle className="text-lg text-foreground">
-            Condições em tempo real
+            Clima local
           </CardTitle>
           <p className="text-xs text-muted-foreground">
             {data.location.displayName} · {data.location.latitude.toFixed(6)},{" "}
@@ -774,12 +780,10 @@ function WeatherCard({
           </p>
         </div>
       </CardHeader>
-      <CardContent className="p-5 pt-3">
+      <CardContent className="p-4 pt-3">
         <div className="grid items-stretch gap-4 xl:grid-cols-[1.35fr_0.85fr_0.95fr_1fr]">
           <div className="flex items-center gap-4 rounded-2xl border border-border bg-muted/30 p-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-accent text-primary">
-              <CurrentIcon className="h-9 w-9" />
-            </div>
+            <WeatherHero code={data.current.weatherCode} />
             <div className="min-w-0">
               <p className="text-4xl font-semibold tracking-tight text-foreground tabular-nums">
                 {formatWeatherNumber(data.current.temperature)}°C
@@ -807,7 +811,11 @@ function WeatherCard({
           <WeatherFact
             icon={CloudLightning}
             label={
-              stormWarning ? "Possibilidade de tempestade" : "Condição prevista"
+              stormWarning
+                ? "Possibilidade de tempestade"
+                : highRain
+                  ? "Chuva provável hoje"
+                  : "Condição prevista"
             }
             value={
               stormWarning
@@ -816,7 +824,7 @@ function WeatherCard({
                   ? "Há possibilidade de chuva"
                   : "Sem chuva relevante prevista"
             }
-            alert={stormWarning}
+            alert={showAlert}
           />
         </div>
         <div className="mt-5 border-t border-border pt-4">
@@ -834,12 +842,14 @@ function WeatherCard({
               return (
                 <div
                   key={day.date}
-                  className="rounded-xl border border-border bg-card px-2.5 py-2.5 text-center"
+                  className={`rounded-xl border px-2.5 py-2 text-center ${index === 0 ? "border-primary/60 bg-accent" : "border-border bg-card"}`}
                 >
                   <p className="text-[11px] font-semibold capitalize text-foreground">
                     {index === 0 ? "Hoje" : formatWeatherDay(day.date)}
                   </p>
-                  <DayIcon className="mx-auto my-2 h-5 w-5 text-primary" />
+                  <DayIcon
+                    className={`mx-auto my-1.5 h-6 w-6 ${weatherTone(day.weatherCode)} ${index === 0 ? "wx-bob" : ""}`}
+                  />
                   <p className="font-mono text-xs text-foreground">
                     {formatWeatherNumber(day.maxTemperature)}°{" "}
                     <span className="text-muted-foreground">
@@ -873,12 +883,12 @@ function WeatherFact({
 }) {
   return (
     <div
-      className={`rounded-xl border p-3 ${alert ? "border-[#d7ad62] bg-[#fff8e9] dark:border-[#80652e] dark:bg-[#24211a]" : "border-border bg-muted/30"}`}
+      className={`rounded-xl border p-3 ${alert ? "alert-glow border-[#d7ad62] bg-[#fff8e9] dark:border-[#80652e] dark:bg-[#24211a]" : "border-border bg-muted/30"}`}
     >
       <div
         className={`flex items-center gap-2 text-xs font-semibold ${alert ? "text-[#a76c16] dark:text-[#e4bd69]" : "text-foreground"}`}
       >
-        <Icon className="h-4 w-4" />
+        <Icon className={`h-4 w-4 ${alert ? "bell-shake" : ""}`} />
         {label}
       </div>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">{value}</p>
@@ -908,6 +918,38 @@ function weatherIcon(code: number): LucideIcon {
   return Cloud;
 }
 
+function weatherTone(code: number) {
+  if (code === 0) return "text-[#f5a524]";
+  if ([1, 2].includes(code)) return "text-[#e8a317]";
+  if (isStormCode(code)) return "text-[#7c5cd6]";
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code))
+    return "text-[#2f80ed]";
+  return "text-[#8a9a97]";
+}
+
+function WeatherHero({ code }: { code: number }) {
+  const storm = isStormCode(code);
+  const rain =
+    storm ||
+    [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code);
+  const sunny = code === 0 || [1, 2].includes(code);
+  const cloudy = code !== 0;
+  return (
+    <div className="relative h-20 w-24 shrink-0" aria-hidden="true">
+      {sunny && <span className="wx-sun" />}
+      {cloudy && <span className={`wx-cloud ${rain ? "wx-cloud-dark" : ""}`} />}
+      {rain && (
+        <>
+          <i className="wx-drop" style={{ left: 34 }} />
+          <i className="wx-drop" style={{ left: 50, animationDelay: ".3s" }} />
+          <i className="wx-drop" style={{ left: 66, animationDelay: ".6s" }} />
+        </>
+      )}
+      {storm && <span className="wx-bolt">⚡</span>}
+    </div>
+  );
+}
+
 function isStormCode(code: number) {
   return [95, 96, 99].includes(code);
 }
@@ -933,36 +975,49 @@ function MetricCard({
   value: string | number;
   detail: string;
   icon: LucideIcon;
-  tone: "teal" | "green" | "red" | "amber" | "neutral";
+  tone: "blue" | "green" | "red" | "purple" | "neutral";
 }) {
   const styles = {
-    teal: "bg-accent text-primary",
-    green: "bg-[#e7f3e9] text-[#2d7a45] dark:bg-[#193022] dark:text-[#a9d7b4]",
-    red: "bg-[#fae9e7] text-[#b94b42] dark:bg-[#4a2928] dark:text-[#f28b82]",
-    amber: "bg-[#fff3dc] text-[#a76c16] dark:bg-[#3b321f] dark:text-[#e4bd69]",
-    neutral: "bg-muted text-[#68736e] dark:text-[#b6c3bf]",
-  };
+    blue: {
+      box: "border-l-[#2f80ed] from-[#eaf2ff] dark:from-[#17304f]",
+      icon: "bg-[#2f80ed]",
+    },
+    green: {
+      box: "border-l-[#1e9e63] from-[#e6f6ee] dark:from-[#123a2a]",
+      icon: "bg-[#1e9e63]",
+    },
+    red: {
+      box: "border-l-[#e0403f] from-[#fdecec] dark:from-[#431f21]",
+      icon: "bg-[#e0403f] bell-shake",
+    },
+    purple: {
+      box: "border-l-[#7c5cd6] from-[#f0ebfc] dark:from-[#2a2349]",
+      icon: "bg-[#7c5cd6]",
+    },
+    neutral: {
+      box: "border-l-[#8a9a97] from-muted dark:from-[#1e2e30]",
+      icon: "bg-[#8a9a97]",
+    },
+  }[tone];
   return (
-    <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">{label}</p>
-            <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground tabular-nums">
-              {value}
-            </p>
-          </div>
-          <div
-            className={`flex h-10 w-10 items-center justify-center rounded-xl ${styles[tone]}`}
-          >
-            <Icon className="h-4 w-4" />
-          </div>
-        </div>
-        <p className="mt-3 truncate text-xs text-[#9aa39f] dark:text-[#9eafab]">
-          {detail}
+    <div
+      className={`flex items-center gap-3 rounded-xl border border-l-4 border-border bg-gradient-to-br to-card px-3.5 py-3 shadow-[0_6px_20px_rgba(28,46,49,0.04)] ${styles.box}`}
+    >
+      <div
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ${styles.icon}`}
+      >
+        <Icon className="h-5 w-5" />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-xs font-medium text-muted-foreground">
+          {label}
         </p>
-      </CardContent>
-    </Card>
+        <p className="text-2xl font-semibold leading-tight tracking-tight text-foreground tabular-nums">
+          {value}
+        </p>
+        <p className="truncate text-[11px] text-muted-foreground">{detail}</p>
+      </div>
+    </div>
   );
 }
 
@@ -1063,6 +1118,9 @@ function StatusBadge({ status }: { status: string }) {
       variant="outline"
       className={`rounded-full px-2.5 py-1 text-[11px] ${item.className}`}
     >
+      {status === "offline" && (
+        <span className="sev-ping mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#e0403f]" />
+      )}
       {item.label}
     </Badge>
   );

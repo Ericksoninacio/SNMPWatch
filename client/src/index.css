@@ -280,3 +280,34 @@
     page-break-inside: avoid;
   }
 }
+
+
+/* ===== Dashboard: animações do clima e dos alertas ===== */
+.wx-sun{position:absolute;left:4px;top:2px;width:44px;height:44px;border-radius:9999px;
+  background:radial-gradient(#ffd54a,#ffb300);box-shadow:0 0 0 6px #ffc10733,0 0 24px #ffc107aa;
+  animation:wx-spin 14s linear infinite}
+.wx-cloud{position:absolute;left:18px;top:24px;width:70px;height:32px;border-radius:30px;
+  background:linear-gradient(#e9eff6,#b4c2d3);animation:wx-float 4s ease-in-out infinite}
+.wx-cloud:before,.wx-cloud:after{content:"";position:absolute;background:inherit;border-radius:9999px}
+.wx-cloud:before{width:34px;height:34px;left:10px;top:-16px}
+.wx-cloud:after{width:26px;height:26px;left:36px;top:-10px}
+.wx-cloud-dark{background:linear-gradient(#aebbcb,#7d8da2)}
+.wx-drop{position:absolute;top:58px;width:3px;height:10px;border-radius:3px;background:#3b82f6;
+  animation:wx-fall 1s linear infinite}
+.wx-bolt{position:absolute;left:44px;top:50px;font-size:18px;animation:wx-flash 2.2s infinite}
+.wx-bob{animation:wx-float 3s ease-in-out infinite}
+.pulse-dot{animation:pulse-ring 1.8s infinite}
+.sev-ping{animation:sev-ping 1.3s ease-out infinite}
+.bell-shake{animation:bell-shake 2.6s ease-in-out infinite;transform-origin:50% 10%}
+.alert-glow{animation:alert-glow 2s ease-in-out infinite}
+@keyframes wx-spin{to{transform:rotate(360deg)}}
+@keyframes wx-float{50%{transform:translateY(-4px)}}
+@keyframes wx-fall{0%{transform:translateY(0);opacity:1}100%{transform:translateY(20px);opacity:0}}
+@keyframes wx-flash{0%,86%,100%{opacity:0}90%,96%{opacity:1}}
+@keyframes pulse-ring{0%{box-shadow:0 0 0 0 rgb(31 169 143 / .5)}100%{box-shadow:0 0 0 8px rgb(31 169 143 / 0)}}
+@keyframes sev-ping{0%{box-shadow:0 0 0 0 rgb(224 64 63 / .6)}100%{box-shadow:0 0 0 7px rgb(224 64 63 / 0)}}
+@keyframes bell-shake{0%,88%,100%{transform:rotate(0)}91%{transform:rotate(-14deg)}94%{transform:rotate(14deg)}97%{transform:rotate(-8deg)}}
+@keyframes alert-glow{50%{box-shadow:0 0 0 5px rgb(232 163 23 / .22)}}
+@media (prefers-reduced-motion: reduce){
+  .wx-sun,.wx-cloud,.wx-drop,.wx-bolt,.wx-bob,.pulse-dot,.sev-ping,.bell-shake,.alert-glow{animation:none}
+}
