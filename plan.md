@@ -8,11 +8,11 @@ O SNMPWatch será uma central web para descobrir, cadastrar e acompanhar impress
 
 - **Frontend:** React + TypeScript + Tailwind CSS + componentes Radix/shadcn existentes + Recharts. O menu lateral organiza Dashboard, Dispositivos, Impressoras, Equipamentos de rede, Descoberta, Alertas, Histórico, Relatórios, Grupos e setores, Configurações e Usuários.
 - **Backend HTTP:** Express do template gerenciado, com tRPC para consultas/mutações tipadas e endpoint de saúde. A preferência original por FastAPI será atendida conceitualmente por uma API modular, mas o projeto usa Express/tRPC porque é a stack nativa já provisionada pelo Webdev; não haverá um segundo servidor concorrente sem necessidade.
-- **Persistência:** Drizzle ORM com o banco gerenciado MySQL-compatible do projeto. A modelagem será relacional e portátil: `devices`, `device_credentials`, `device_metrics`, `alerts`, `alert_events`, `device_groups`, `locations`, `oid_profiles` e `audit_logs`, além de `users`. Credenciais não retornam nas queries de leitura e serão criptografadas em repouso quando o worker for implementado.
-- **Coleta:** serviço isolado em `server/monitoring/`, com scheduler por intervalo, fila de jobs, timeout, retries e limite de concorrência. Adaptadores por família consultam MIBs padronizadas (SNMPv2-MIB, IF-MIB, HOST-RESOURCES-MIB, Printer-MIB RFC 3805 e extensões, UPS-MIB RFC 1628) e perfis de OIDs por fabricante/modelo. A API só persiste/expõe resultados normalizados; o coletor não bloqueia a interface.
+- **Persistência:** Drizzle ORM com SQLite (`better-sqlite3`, modo WAL), arquivo local em `data/`. A modelagem será relacional e portátil: `devices`, `device_credentials`, `device_metrics`, `alerts`, `alert_events`, `device_groups`, `locations`, `oid_profiles` e `audit_logs`, além de `users`. Credenciais não retornam nas queries de leitura e serão criptografadas em repouso quando o worker for implementado.
+- **Coleta:** hoje o worker (`server/polling.ts`) e o cliente SNMP (`server/snmp.ts`) rodam no mesmo processo do servidor; a evolução planejada é um serviço isolado em `server/monitoring/`, com scheduler por intervalo, fila de jobs, timeout, retries e limite de concorrência. Adaptadores por família consultam MIBs padronizadas (SNMPv2-MIB, IF-MIB, HOST-RESOURCES-MIB, Printer-MIB RFC 3805 e extensões, UPS-MIB RFC 1628) e perfis de OIDs por fabricante/modelo. A API só persiste/expõe resultados normalizados; o coletor não bloqueia a interface.
 - **SNMP:** v1/v2c/v3, UDP 161 para polling e base preparada para UDP 162/traps. Cada dispositivo poderá definir versão, community ou usuário/segurança SNMPv3, timeout, tentativas e intervalo. Descoberta terá CIDR ou faixa inicial/final, porta, credenciais e rate limit, com restrição explícita a redes autorizadas.
 - **Atualização:** polling assíncrono atualiza métricas e alertas; o dashboard será preparado para invalidação tRPC e, posteriormente, WebSocket/SSE quando houver eventos em tempo real.
-- **Segurança:** autenticação Manus OAuth do starter, `protectedProcedure`/`adminProcedure`, auditoria, ausência de comunidades/senhas na API, restrição de faixas monitoradas e prioridade para SNMPv3. Cookies do starter permanecem compatíveis com Preview.
+- **Segurança:** login local (usuários próprios, hash scrypt, sessão assinada) com Manus OAuth opcional (`AUTH_MODE=manus`), `protectedProcedure`/`adminProcedure`, auditoria, ausência de comunidades/senhas na API, restrição de faixas monitoradas e prioridade para SNMPv3. Cookies do starter permanecem compatíveis com Preview.
 - **Entrega:** Dockerfile existente, variáveis de ambiente e endpoint `/api/health`. O código continua full-stack no projeto gerenciado; se for preparada uma implantação Vercel no futuro, será criada uma variante frontend-only conforme a preferência do projeto, sem remover o backend desta base funcional.
 
 ## Fluxo de dados do coletor
@@ -48,21 +48,21 @@ Cada coleta grava somente métricas observadas, com `observedAt`, `deviceId`, `m
 ```text
 snmpwatch/
 ├── client/
-│   ├── public/manus-routes.json
 │   └── src/
 │       ├── components/          # shell, cartões e componentes visuais
 │       ├── pages/               # dashboard e módulos por rota
 │       ├── lib/                 # cliente tRPC e utilitários
 │       └── index.css            # tokens e estilo visual
 ├── server/
-│   ├── _core/                   # Express, OAuth, tRPC e infraestrutura do starter
-│   ├── monitoring/               # scheduler, fila, adaptadores, normalização e OIDs
-│   ├── routers/                 # procedimentos tRPC por domínio
+│   ├── _core/                   # Express, autenticação, tRPC e configuração
+│   ├── snmp.ts                  # cliente SNMP, MIBs padrão e normalização
+│   ├── snmpProfiles.ts          # perfis de OIDs por fabricante/modelo
+│   ├── polling.ts               # worker de coleta e geração de alertas
 │   ├── db.ts                    # conexão e queries de persistência
-│   └── routers.ts               # composição da API
+│   └── routers.ts               # composição da API tRPC
 ├── drizzle/
-│   ├── schema.ts                # schema Drizzle
-│   └── migrations/              # mudanças incrementais e determinísticas
+│   └── schema.ts                # schema Drizzle (SQLite)
+├── drizzle-sqlite/              # migrações SQL versionadas
 ├── shared/                      # tipos e contratos compartilhados
 ├── plan.md
 ├── TODO.md
@@ -71,7 +71,7 @@ snmpwatch/
 
 ## Dependências necessárias
 
-A base já possui React, TypeScript, Tailwind, tRPC, Drizzle, MySQL2, Recharts, Zod e Vitest. Para a etapa SNMP será adicionada uma biblioteca consolidada compatível com Node para v1/v2c/v3, mais um mecanismo de agendamento/fila somente se a implementação exigir; a etapa de fundação não instalará dependências SNMP sem código que as utilize. Exportação PDF/Excel, notificações e traps entram em etapas posteriores.
+A base possui React, TypeScript, Tailwind, tRPC, Drizzle (SQLite), `net-snmp`, Nodemailer, Recharts, Zod e Vitest. Para a etapa SNMP será adicionada uma biblioteca consolidada compatível com Node para v1/v2c/v3, mais um mecanismo de agendamento/fila somente se a implementação exigir; a etapa de fundação não instalará dependências SNMP sem código que as utilize. Exportação PDF/Excel, notificações e traps entram em etapas posteriores.
 
 ## Direção de design
 

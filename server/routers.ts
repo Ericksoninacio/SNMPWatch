@@ -46,7 +46,6 @@ import {
   createLocalUser,
 } from "./db";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
-import { isAuthDisabled } from "./_core/authMode";
 import {
   discoverHost,
   expandIpv4Cidr,
@@ -93,8 +92,8 @@ const ipv4CidrSchema = z
       octets.every(octet => octet >= 0 && octet <= 255) && Number(prefix) <= 32
     );
   }, "Informe uma rede IPv4 válida com prefixo entre /0 e /32");
-const localProcedure = isAuthDisabled ? publicProcedure : protectedProcedure;
-const localAdminProcedure = isAuthDisabled ? publicProcedure : adminProcedure;
+const localProcedure = protectedProcedure;
+const localAdminProcedure = adminProcedure;
 
 export const appRouter = router({
   system: systemRouter,

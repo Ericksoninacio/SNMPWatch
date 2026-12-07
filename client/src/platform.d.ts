@@ -2,11 +2,9 @@ export {};
 declare global {
   interface Window {
     __MANUS_CONFIG__?: {
-      authMode: "none" | "local" | "manus";
+      authMode: "local" | "manus";
       projectId: string;
       oauthPortalUrl: string;
-      apiUrl: string;
-      apiBrowserKey: string;
     };
   }
 }

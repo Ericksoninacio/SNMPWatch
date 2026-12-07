@@ -92,23 +92,22 @@ type OperationalPriorityItem = {
 
 export default function Home() {
   const { user } = useAuth();
-  const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
   const [, setLocation] = useLocation();
   const summaryQuery = trpc.overview.summary.useQuery(undefined, {
-    enabled: authDisabled || Boolean(user),
+    enabled: Boolean(user),
     refetchInterval: 30_000,
   });
   const devicesQuery = trpc.devices.list.useQuery(undefined, {
-    enabled: authDisabled || Boolean(user),
+    enabled: Boolean(user),
     refetchInterval: 30_000,
   });
   const weatherConfigQuery = trpc.weather.config.useQuery(undefined, {
-    enabled: authDisabled || Boolean(user),
+    enabled: Boolean(user),
     refetchInterval: 60_000,
   });
   const weatherQuery = trpc.weather.forecast.useQuery(undefined, {
     enabled:
-      (authDisabled || Boolean(user)) &&
+      Boolean(user) &&
       weatherConfigQuery.data?.enabled === true,
     refetchInterval:
       (weatherConfigQuery.data?.refreshIntervalMinutes ?? 30) * 60_000,

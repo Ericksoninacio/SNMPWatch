@@ -8,7 +8,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      AUTH_MODE: ${AUTH_MODE:-none}
+      AUTH_MODE: ${AUTH_MODE:-local}
+      SNMPWATCH_AUTH_SECRET: ${SNMPWATCH_AUTH_SECRET:-}
       SQLITE_DATABASE_PATH: /app/data/snmpwatch.sqlite
       MANUS_PROJECT_ID: ${MANUS_PROJECT_ID:-}
       MANUS_JWT_SECRET: ${MANUS_JWT_SECRET:-}
@@ -23,7 +24,6 @@ services:
       IDFACE_API_PROTOCOL: ${IDFACE_API_PROTOCOL:-http}
       IDFACE_API_PORT: ${IDFACE_API_PORT:-80}
       IDFACE_API_TIMEOUT_MS: ${IDFACE_API_TIMEOUT_MS:-5000}
-    command: ["sh", "-c", "pnpm db:migrate && node dist/index.js"]
     ports:
       - "${APP_PORT:-3000}:3000"
     volumes:

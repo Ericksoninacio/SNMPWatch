@@ -149,16 +149,15 @@ export default function DashboardLayout({
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
   const { loading, user } = useAuth();
-  const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
   const localAuth = window.__MANUS_CONFIG__?.authMode === "local";
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
   }, [sidebarWidth]);
 
-  if (loading && !authDisabled) return <DashboardLayoutSkeleton />;
+  if (loading) return <DashboardLayoutSkeleton />;
 
-  if (!user && !authDisabled) {
+  if (!user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-6">
         <div className="w-full max-w-md rounded-2xl border border-border bg-card p-9 shadow-xl">

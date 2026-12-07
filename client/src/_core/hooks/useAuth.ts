@@ -15,10 +15,8 @@ export function useAuth(options?: UseAuthOptions) {
   // desync it from an in-flight login's `state`.
   const { redirectOnUnauthenticated = false, redirectPath } = options ?? {};
   const utils = trpc.useUtils();
-  const authDisabled = window.__MANUS_CONFIG__?.authMode === "none";
 
   const meQuery = trpc.auth.me.useQuery(undefined, {
-    enabled: !authDisabled,
     retry: false,
     refetchOnWindowFocus: false,
   });

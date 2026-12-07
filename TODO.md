@@ -13,7 +13,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Atualização sem recarregar:** há polling/atualizações da interface e worker de coleta, mas o dashboard ainda precisa validar estados vazios e indicadores com dados reais em todos os cenários.
 - [~] **Cadastro manual:** persiste dispositivo, tipo, IP, porta, fabricante, modelo, localização, setor/grupo e intervalo. A resposta de criação e alguns fluxos internos ainda podem carregar `snmpCommunity`; credenciais não estão totalmente isoladas da API.
 - [x] **Endpoint de saúde HTTP:** `/api/health` está disponível.
-- [x] **Endpoint de saúde do banco:** `/api/health/db` verifica a conexão MySQL.
+- [x] **Endpoint de saúde do banco:** `/api/health/db` verifica a conexão com o SQLite.
 
 ## 2. Modelo de dispositivos e configurações SNMP
 
@@ -103,7 +103,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Segredos e credenciais:** senha SMTP é criptografada; communities SNMP ainda não são protegidas adequadamente.
 - [ ] **Auditoria:** não há registro de alterações, ações administrativas ou acessos.
 - [ ] **Limitação de tentativas e restrição de IPs:** não implementadas.
-- [x] **Docker/Compose:** Dockerfile e `docker-compose.yml` estão disponíveis, com MySQL persistente e migração na inicialização.
+- [x] **Docker/Compose:** Dockerfile e `docker-compose.yml` estão disponíveis, com SQLite em volume persistente; a migração roda na inicialização do servidor.
 - [~] **Backup e operação:** variáveis de ambiente e documentação local existem; backup automatizado, logs estruturados e procedimento de restauração ainda faltam.
 
 ## 10. Qualidade e entrega

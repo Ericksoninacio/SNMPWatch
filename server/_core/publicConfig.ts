@@ -5,8 +5,6 @@ export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
     authMode,
     projectId: env.MANUS_PROJECT_ID ?? "",
     oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
-    apiUrl: env.MANUS_API_URL ?? "",
-    apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? "",
   };
 }
 

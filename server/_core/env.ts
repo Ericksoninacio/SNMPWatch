@@ -6,9 +6,6 @@ export const ENV = {
   get cookieSecret() {
     return process.env.MANUS_JWT_SECRET ?? "";
   },
-  get databaseUrl() {
-    return process.env.DATABASE_URL ?? "";
-  },
   get oAuthServerUrl() {
     return process.env.MANUS_OAUTH_API_URL ?? "";
   },
