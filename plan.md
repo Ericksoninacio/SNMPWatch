@@ -13,7 +13,7 @@ O SNMPWatch será uma central web para descobrir, cadastrar e acompanhar impress
 - **SNMP:** v1/v2c/v3, UDP 161 para polling e base preparada para UDP 162/traps. Cada dispositivo poderá definir versão, community ou usuário/segurança SNMPv3, timeout, tentativas e intervalo. Descoberta terá CIDR ou faixa inicial/final, porta, credenciais e rate limit, com restrição explícita a redes autorizadas.
 - **Atualização:** polling assíncrono atualiza métricas e alertas; o dashboard será preparado para invalidação tRPC e, posteriormente, WebSocket/SSE quando houver eventos em tempo real.
 - **Segurança:** login local (usuários próprios, hash scrypt, sessão assinada) com Manus OAuth opcional (`AUTH_MODE=manus`), `protectedProcedure`/`adminProcedure`, auditoria, ausência de comunidades/senhas na API, restrição de faixas monitoradas e prioridade para SNMPv3. Cookies do starter permanecem compatíveis com Preview.
-- **Entrega:** Dockerfile existente, variáveis de ambiente e endpoint `/api/health`. O código continua full-stack no projeto gerenciado; se for preparada uma implantação Vercel no futuro, será criada uma variante frontend-only conforme a preferência do projeto, sem remover o backend desta base funcional.
+- **Entrega:** execução direta com Node.js (`pnpm build` e `pnpm start`), variáveis de ambiente em `.env` e endpoints de saúde `/api/health` e `/api/health/db`.
 
 ## Fluxo de dados do coletor
 
@@ -65,8 +65,7 @@ snmpwatch/
 ├── drizzle-sqlite/              # migrações SQL versionadas
 ├── shared/                      # tipos e contratos compartilhados
 ├── plan.md
-├── TODO.md
-└── Dockerfile
+└── TODO.md
 ```
 
 ## Dependências necessárias

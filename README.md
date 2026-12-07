@@ -28,21 +28,11 @@ As migrações são aplicadas automaticamente quando o servidor inicia. O banco 
 
 Primeiro acesso: usuário `admin`, senha `admin`. **Troque a senha logo após entrar** na tela Usuários.
 
-## Execução com Docker Compose
-
-```bash
-cp .env.example .env
-docker compose up --build   # http://localhost:3000
-```
-
-- O banco fica no volume `snmpwatch_data` (`/app/data`). `docker compose down` preserva os dados; `docker compose down -v` apaga o volume.
-- O container aplica as migrações ao iniciar e cria o usuário `admin`/`admin` se ele ainda não existir.
-
 ## Variáveis de ambiente
 
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `APP_PORT` / `PORT` | `3000` | Porta HTTP (`APP_PORT` é a porta publicada pelo Compose) |
+| `PORT` | `3000` | Porta HTTP |
 | `SQLITE_DATABASE_PATH` | `./data/snmpwatch.sqlite` | Caminho do arquivo SQLite |
 | `AUTH_MODE` | `local` | `local` (usuários do próprio sistema) ou `manus` (OAuth Manus legado) |
 | `SNMPWATCH_AUTH_SECRET` | *(vazio)* | Segredo que assina as sessões. **Defina uma chave aleatória longa.** Sem ela o sistema usa um valor padrão público, o que não é seguro fora de desenvolvimento |

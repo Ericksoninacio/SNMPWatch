@@ -103,7 +103,6 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [~] **Segredos e credenciais:** senha SMTP é criptografada; communities SNMP ainda não são protegidas adequadamente.
 - [ ] **Auditoria:** não há registro de alterações, ações administrativas ou acessos.
 - [ ] **Limitação de tentativas e restrição de IPs:** não implementadas.
-- [x] **Docker/Compose:** Dockerfile e `docker-compose.yml` estão disponíveis, com SQLite em volume persistente; a migração roda na inicialização do servidor.
 - [~] **Backup e operação:** variáveis de ambiente e documentação local existem; backup automatizado, logs estruturados e procedimento de restauração ainda faltam.
 
 ## 10. Qualidade e entrega
@@ -114,7 +113,7 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [x] **Build reproduzível:** `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test` e `pnpm build` foram executados com sucesso nesta auditoria.
 - [~] **Testes automatizados:** os testes existentes cobrem logout/autenticação e perfis SNMP; ainda faltam testes unitários/integrados específicos para regras de polling, banco de alertas, descoberta, segurança e interface.
 - [x] **Estrutura modular inicial:** servidor, cliente, schema/migrações e integrações estão separados em módulos.
-- [~] **Documentação:** README cobre execução local, Docker, SMTP e healthchecks; faltam documentação operacional, segurança, SNMPv3, backup, troubleshooting e critérios de produção.
+- [~] **Documentação:** README cobre execução local, SMTP, backup e healthchecks; faltam documentação operacional, segurança, SNMPv3, backup, troubleshooting e critérios de produção.
 
 ## Prioridade sugerida para as próximas etapas
 
