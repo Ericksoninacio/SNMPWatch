@@ -302,23 +302,50 @@ async function evaluateMetricAlerts(
     await resolveOperationalAlert(device.id, "printer_low_supply");
   }
 
-  const emptyTrays = metrics.filter(
+  const trayLevels = metrics.filter(
     metric =>
       metric.category === "trays" &&
       /_level$/.test(metric.metricKey) &&
-      metric.valueNumeric !== null &&
-      metric.valueNumeric <= 0
+      metric.valueNumeric !== null
   );
-  if (emptyTrays.length) {
+  const printerErrorText =
+    metrics.find(metric => metric.metricKey === "printer_errors")?.valueText ??
+    "";
+  // Bandeja manual/bypass costuma ficar em 0 com a impressora normal; só
+  // alerta quando todas as bandejas com leitura estão vazias ou quando o
+  // próprio equipamento informa "sem papel".
+  const allTraysEmpty =
+    trayLevels.length > 0 && trayLevels.every(metric => (metric.valueNumeric ?? 0) <= 0);
+  const reportsNoPaper = /Sem papel|Bandeja de entrada vazia/.test(printerErrorText);
+  if (allTraysEmpty || reportsNoPaper) {
     await openOperationalAlert({
       deviceId: device.id,
       type: "printer_no_paper",
       severity: "warning",
-      description: `${emptyTrays.length} bandeja(s) sem papel`,
-      details: { trays: emptyTrays.map(metric => metric.label) },
+      description: reportsNoPaper
+        ? "Impressora informa falta de papel"
+        : `${trayLevels.length} bandeja(s) sem papel`,
+      details: { trays: trayLevels.map(metric => metric.label) },
     });
   } else if (device.deviceType === "printer") {
     await resolveOperationalAlert(device.id, "printer_no_paper");
+  }
+
+  if (device.deviceType === "printer" && metrics.some(m => m.metricKey === "printer_status")) {
+    const faults = printerErrorText
+      .split(" · ")
+      .filter(item => /atolado|porta aberta|sem toner|offline|manuten/i.test(item));
+    if (faults.length) {
+      await openOperationalAlert({
+        deviceId: device.id,
+        type: "printer_fault",
+        severity: "critical",
+        description: `Impressora com falha: ${faults.join(", ")}`,
+        details: { faults },
+      });
+    } else {
+      await resolveOperationalAlert(device.id, "printer_fault");
+    }
   }
 
   if (device.deviceType === "ups") {
