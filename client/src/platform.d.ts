@@ -5,6 +5,8 @@ declare global {
       authMode: "local" | "manus";
       projectId: string;
       oauthPortalUrl: string;
+      apiUrl?: string;
+      apiBrowserKey?: string;
     };
   }
 }
