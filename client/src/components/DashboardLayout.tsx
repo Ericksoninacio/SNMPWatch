@@ -28,6 +28,7 @@ import {
   Bell,
   Boxes,
   Cable,
+  Clock3,
   FileBarChart,
   History,
   LayoutDashboard,
@@ -546,6 +547,28 @@ function EnvironmentTopbar({
   onToggleAlerts: () => void;
 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentDate(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const dateLabel = currentDate
+    .toLocaleDateString("pt-BR", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    })
+    .replaceAll(" de ", " ")
+    .replaceAll(".", "");
+  const timeLabel = currentDate.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const shortTimeLabel = currentDate.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   const temperatureAlert =
     temperature?.valueNumeric !== null &&
     temperature?.valueNumeric !== undefined &&
@@ -567,7 +590,7 @@ function EnvironmentTopbar({
   return (
     <div className="relative z-40 h-0 max-md:h-14">
       <div className="mx-auto flex h-12 max-w-[1440px] justify-end px-5 pt-4 lg:px-9 max-md:h-14 max-md:items-center max-md:px-0 max-md:pt-0">
-        <div className="flex w-full max-w-[760px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
+        <div className="flex w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
           {isMobile && (
             <>
               <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
@@ -591,6 +614,23 @@ function EnvironmentTopbar({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
+              <div
+                className="hidden items-center gap-2 border-l border-border pl-3 sm:flex"
+                aria-label={`Data e hora atuais: ${dateLabel}, ${timeLabel}`}
+              >
+                <Clock3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <div className="leading-tight">
+                  <p className="font-mono text-[10px] text-muted-foreground">
+                    {dateLabel}
+                  </p>
+                  <p className="font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                    {timeLabel}
+                  </p>
+                </div>
+              </div>
+              <span className="hidden font-mono text-[11px] font-semibold tabular-nums text-foreground max-sm:inline">
+                {shortTimeLabel}
+              </span>
               <button
                 type="button"
                 onClick={toggleTheme}
