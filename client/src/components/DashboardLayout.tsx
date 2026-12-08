@@ -28,7 +28,6 @@ import {
   Bell,
   Boxes,
   Cable,
-  Clock3,
   FileBarChart,
   History,
   LayoutDashboard,
@@ -614,21 +613,16 @@ function EnvironmentTopbar({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
-              <div
-                className="hidden items-center gap-2 border-l border-border pl-3 sm:flex"
+              <span
+                className="hidden whitespace-nowrap text-foreground sm:inline"
                 aria-label={`Data e hora atuais: ${dateLabel}, ${timeLabel}`}
               >
-                <Clock3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                <div className="leading-tight">
-                  <p className="font-mono text-[10px] text-muted-foreground">
-                    {dateLabel}
-                  </p>
-                  <p className="font-mono text-[11px] font-semibold tabular-nums text-foreground">
-                    {timeLabel}
-                  </p>
-                </div>
-              </div>
-              <span className="hidden font-mono text-[11px] font-semibold tabular-nums text-foreground max-sm:inline">
+                {dateLabel} · {timeLabel}
+              </span>
+              <span
+                className="whitespace-nowrap text-foreground sm:hidden"
+                aria-label={`Hora atual: ${shortTimeLabel}`}
+              >
                 {shortTimeLabel}
               </span>
               <button
