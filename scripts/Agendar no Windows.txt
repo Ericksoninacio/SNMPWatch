@@ -1,0 +1,8 @@
+Pelo PowerShell (como administrador):
+
+
+# Verifica atualizações a cada 5 minutos
+schtasks /Create /TN "SNMPWatch Update" /TR "C:\Projetos\snmpwatch\scripts\update.bat" /SC MINUTE /MO 5 /RL HIGHEST /F
+
+# Sobe o sistema quando o Windows iniciar
+schtasks /Create /TN "SNMPWatch Start" /TR "wscript.exe C:\Projetos\snmpwatch\scripts\start-hidden.vbs" /SC ONSTART /RL HIGHEST /F
