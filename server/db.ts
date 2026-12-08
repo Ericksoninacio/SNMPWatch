@@ -929,6 +929,10 @@ export async function listNetworkTrafficSummaries(deviceIds: number[]) {
       uptimeText: string | null;
       interfacesTotal: number | null;
       interfacesUp: number | null;
+      totalRxBps: number | null;
+      totalTxBps: number | null;
+      peakUtilization: number | null;
+      peakUtilizationInterface: string | null;
     }
   >();
   for (const row of rows) {
@@ -942,7 +946,24 @@ export async function listNetworkTrafficSummaries(deviceIds: number[]) {
       uptimeText: null,
       interfacesTotal: null,
       interfacesUp: null,
+      totalRxBps: null,
+      totalTxBps: null,
+      peakUtilization: null,
+      peakUtilizationInterface: null,
     };
+    if (row.metricKey === "network_total_rx_bps")
+      current.totalRxBps = row.valueNumeric;
+    if (row.metricKey === "network_total_tx_bps")
+      current.totalTxBps = row.valueNumeric;
+    if (
+      row.valueNumeric !== null &&
+      row.metricKey.endsWith("_utilization") &&
+      (current.peakUtilization === null ||
+        row.valueNumeric > current.peakUtilization)
+    ) {
+      current.peakUtilization = row.valueNumeric;
+      current.peakUtilizationInterface = row.label.split(" · ")[0] || null;
+    }
     if (row.metricKey === "network_uptime") current.uptimeText = row.valueText;
     if (row.metricKey === "network_interfaces_total")
       current.interfacesTotal = row.valueNumeric;
@@ -967,6 +988,12 @@ export async function listNetworkTrafficSummaries(deviceIds: number[]) {
       current.observedAt = row.observedAt;
     summaries.set(row.deviceId, current);
   }
+  // Quando o coletor informa o total das portas físicas, ele é o tráfego real
+  // do equipamento; sem ele, mantém o maior valor individual como antes.
+  for (const summary of summaries.values()) {
+    if (summary.totalRxBps !== null) summary.rxBps = summary.totalRxBps;
+    if (summary.totalTxBps !== null) summary.txBps = summary.totalTxBps;
+  }
   return deviceIds.map(
     deviceId =>
       summaries.get(deviceId) ?? {
@@ -979,6 +1006,10 @@ export async function listNetworkTrafficSummaries(deviceIds: number[]) {
         uptimeText: null,
         interfacesTotal: null,
         interfacesUp: null,
+        totalRxBps: null,
+        totalTxBps: null,
+        peakUtilization: null,
+        peakUtilizationInterface: null,
       }
   );
 }

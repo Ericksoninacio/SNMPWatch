@@ -112,7 +112,22 @@ type TrafficSummary = {
   interfacesUp: number | null;
   hasRate: boolean;
   maxMbps: number | null;
+  peakUtilization?: number | null;
+  peakUtilizationInterface?: string | null;
 };
+
+// Alerta de tráfego: usa a utilização da porta mais carregada (% da velocidade
+// negociada) quando disponível; sem ela, cai no limite absoluto em Mbps.
+const TRAFFIC_UTILIZATION_ALERT_PERCENT = 80;
+function isTrafficAlert(
+  summary: TrafficSummary | undefined,
+  thresholdMbps: number
+) {
+  if (!summary) return false;
+  if (summary.peakUtilization !== null && summary.peakUtilization !== undefined)
+    return summary.peakUtilization >= TRAFFIC_UTILIZATION_ALERT_PERCENT;
+  return (summary.maxMbps ?? 0) >= thresholdMbps;
+}
 
 function formatRate(value: number | null) {
   if (value === null) return "—";
@@ -417,7 +432,7 @@ export default function Devices({
       const summary = trafficByDevice.get(device.id);
       const isAlert =
         summary?.hasRate === true &&
-        (summary.maxMbps ?? 0) >= trafficThresholdMbps;
+        isTrafficAlert(summary, trafficThresholdMbps);
       return (
         (statusFilter === "all" || device.status === statusFilter) &&
         (!isNetworkModule || trafficFilter === "all" || isAlert)
@@ -1096,7 +1111,6 @@ function DeviceRow({
           device={device}
           supplies={supplies}
           trays={trays}
-          statusMetrics={status}
           expanded={false}
           onToggle={() => setMetricsOpen(true)}
           onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
@@ -1500,7 +1514,7 @@ function NetworkSummaryRow({
         title="O SNMP associa a taxa ao equipamento e à interface. Não identifica o processo, aplicativo ou arquivo transferido."
         className={
           trafficSummary?.hasRate &&
-          (trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps
+          isTrafficAlert(trafficSummary, trafficThresholdMbps)
             ? "rounded-lg border border-[#f0c4c0] bg-destructive/10 px-2 py-1.5"
             : ""
         }
@@ -1511,7 +1525,7 @@ function NetworkSummaryRow({
         {trafficSummary?.hasRate ? (
           <>
             <p
-              className={`text-sm font-semibold ${(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps ? "text-[#b94b42]" : "text-foreground"}`}
+              className={`text-sm font-semibold ${isTrafficAlert(trafficSummary, trafficThresholdMbps) ? "text-[#b94b42]" : "text-foreground"}`}
             >
               <span className="text-primary">
                 ↓ {formatRate(trafficSummary.rxBps)}
@@ -1525,7 +1539,11 @@ function NetworkSummaryRow({
               Maior:{" "}
               {trafficSummary.interfaceName || "interface não identificada"} ·
               pico {formatRate(trafficSummary.peakBps)}
-              {(trafficSummary.maxMbps ?? 0) >= trafficThresholdMbps
+              {trafficSummary.peakUtilization !== null &&
+              trafficSummary.peakUtilization !== undefined
+                ? ` · mais cheia: ${trafficSummary.peakUtilizationInterface ?? "porta"} ${trafficSummary.peakUtilization.toFixed(0)}%`
+                : ""}
+              {isTrafficAlert(trafficSummary, trafficThresholdMbps)
                 ? " · Acima do limite"
                 : ""}
             </p>
@@ -1545,7 +1563,6 @@ function PrinterSummaryRow({
   device,
   supplies,
   trays,
-  statusMetrics,
   expanded,
   onToggle,
   onDiagnostic,
@@ -1581,11 +1598,6 @@ function PrinterSummaryRow({
     valueText: string | null;
     unit: string | null;
   }>;
-  statusMetrics: Array<{
-    metricKey: string;
-    valueNumeric: number | null;
-    valueText: string | null;
-  }>;
   expanded: boolean;
   onToggle: () => void;
   onDiagnostic: () => void;
@@ -1594,27 +1606,13 @@ function PrinterSummaryRow({
   onRefresh: () => void;
   refreshing: boolean;
 }) {
-  const statusOf = (key: string) =>
-    statusMetrics.find(item => item.metricKey === key);
-  const operationalText = statusOf("printer_status")?.valueText ?? null;
-  const reportedErrors = statusOf("printer_errors")?.valueText ?? null;
-  const reportedAlerts = statusOf("printer_alerts")?.valueText ?? null;
-  const hasFault = Boolean(
-    reportedErrors && /atolado|aberta|sem toner|sem papel|offline|manuten/i.test(reportedErrors)
-  );
-  // Suprimentos com percentual ordenados do mais crítico; os que o
-  // equipamento só informa como "OK" entram depois, sem simular percentual.
-  const numericSupplies = supplies
+  const visibleSupplies = supplies
     .filter(item => item.valueNumeric !== null)
-    .sort((left, right) => (left.valueNumeric ?? 0) - (right.valueNumeric ?? 0));
-  const okOnlySupplies = supplies.filter(
-    item => item.valueNumeric === null && /^OK/i.test(item.valueText ?? "")
-  );
-  const visibleSupplies = numericSupplies.slice(0, 3);
+    .sort((left, right) => (left.valueNumeric ?? 0) - (right.valueNumeric ?? 0))
+    .slice(0, 3);
   const visibleTrays = trays
-    .filter(item => /_level$/.test(item.metricKey) && item.valueNumeric !== null)
+    .filter(item => item.valueNumeric !== null)
     .slice(0, 2);
-  const trayWithPaper = trays.filter(item => item.metricKey.endsWith("_state"));
   const location =
     device.location || device.department || "Local não informado";
   const formatContact = () => {
@@ -1718,31 +1716,10 @@ function PrinterSummaryRow({
               </span>
             )}
           </div>
-        ) : okOnlySupplies.length > 0 ? (
-          <span className="text-xs font-semibold text-[#2d7a45]">
-            OK · {okOnlySupplies.length} suprimento(s) sem percentual
-          </span>
         ) : (
           <span className="text-xs text-muted-foreground">
             Sem leitura de suprimentos
           </span>
-        )}
-        {visibleSupplies.length > 0 && (
-          <p className="mt-1 truncate text-[11px] text-muted-foreground">
-            {visibleSupplies
-              .map(
-                item =>
-                  `${translatePrinterText(item.label).replace(/ink tank|toner/gi, "").trim()} ${Math.round(item.valueNumeric ?? 0)}${item.unit === "%" ? "%" : ""}`
-              )
-              .join(" · ")}
-          </p>
-        )}
-        {visibleTrays.length === 0 && trayWithPaper.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <span className="rounded-full border border-[#b8ddc1] bg-[#edf8ef] px-2 py-1 text-[11px] font-medium text-[#2d7a45]">
-              Com papel
-            </span>
-          </div>
         )}
         {visibleTrays.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1752,41 +1729,22 @@ function PrinterSummaryRow({
                 title={translatePrinterText(item.label)}
                 className="rounded-full border border-border bg-muted px-2 py-1 text-[11px] font-medium text-foreground"
               >
-                {(item.valueNumeric ?? 0) <= 0
-                  ? "Sem papel"
-                  : `Papel ${item.valueNumeric} ${item.unit || "folhas"}`}
+                Papel {item.valueNumeric} {item.unit || "folhas"}
               </span>
             ))}
           </div>
         )}
         {device.status === "offline" && (
           <p className="mt-1 text-xs font-medium text-[#b94b42]">
-            Equipamento offline · exibindo a última leitura conhecida
+            Atenção: equipamento offline
           </p>
         )}
       </div>
       <div>
         <StatusBadge status={device.status} />
         <p className="mt-2 text-xs text-muted-foreground">
-          {device.status === "offline"
-            ? formatContact()
-            : operationalText && operationalText !== "Não informado pelo equipamento"
-              ? `Estado: ${operationalText}`
-              : "SNMP respondendo"}
+          {device.status === "offline" ? formatContact() : "SNMP respondendo"}
         </p>
-        {device.status !== "offline" && reportedErrors && (
-          <p
-            className={`mt-1 text-[11px] font-semibold ${hasFault ? "text-[#b94b42]" : "text-[#a46b00]"}`}
-            title={reportedAlerts ?? undefined}
-          >
-            {reportedErrors}
-          </p>
-        )}
-        {device.status !== "offline" && !reportedErrors && reportedAlerts && (
-          <p className="mt-1 text-[11px] text-[#a46b00]" title={reportedAlerts}>
-            {reportedAlerts.split(" · ")[0]}
-          </p>
-        )}
       </div>
       <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
     </div>

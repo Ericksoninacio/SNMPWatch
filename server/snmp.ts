@@ -26,6 +26,7 @@ const IF_OIDS = {
   inErrors: "1.3.6.1.2.1.2.2.1.14",
   outDiscards: "1.3.6.1.2.1.2.2.1.19",
   duplexStatus: "1.3.6.1.2.1.10.7.2.1.19",
+  ifType: "1.3.6.1.2.1.2.2.1.3",
 };
 
 const HOST_RESOURCE_OIDS = {
@@ -77,25 +78,31 @@ const INTELBRAS_SG1002_OIDS = {
 const PRINTER_OIDS = {
   model: "1.3.6.1.2.1.43.5.1.1.16.1",
   serial: "1.3.6.1.2.1.43.5.1.1.17.1",
-  // Tabelas completas da Printer-MIB (RFC 3805). Cada uma é lida com um único
-  // walk, em vez de um walk por coluna.
-  markerTable: "1.3.6.1.2.1.43.10.2.1", // col 3 = unidade, col 4 = contador de vida
-  suppliesTable: "1.3.6.1.2.1.43.11.1.1",
-  colorantTable: "1.3.6.1.2.1.43.12.1.1", // col 4 = prtMarkerColorantValue
-  inputTable: "1.3.6.1.2.1.43.8.2.1",
-  alertTable: "1.3.6.1.2.1.43.18.1.1",
-  hrPrinterTable: "1.3.6.1.2.1.25.3.5.1", // col 1 = status, col 2 = erros
-} as const;
-
-// prtMarkerSuppliesEntry: 3 colorante, 5 tipo, 6 descrição, 7 unidade,
-// 8 capacidade máxima, 9 nível atual.
-const SUPPLY_COLUMNS = { colorant: 3, type: 5, name: 6, unit: 7, max: 8, level: 9 };
-// prtMarkerSuppliesEntry em agentes antigos "deslocados": 3 nome, 4 unidade,
-// 5 máximo, 6 nível. Só é usado quando a coluna 9 não existe.
-const LEGACY_SUPPLY_COLUMNS = { name: 3, unit: 4, max: 5, level: 6 };
-// prtInputEntry: 8 unidade, 9 capacidade máxima, 10 nível atual, 11 status,
-// 12 nome da mídia, 13 nome da bandeja.
-const INPUT_COLUMNS = { unit: 8, max: 9, level: 10, status: 11, media: 12, name: 13 };
+  markerLifeCount: "1.3.6.1.2.1.43.10.2.1.4",
+  markerCounterUnit: "1.3.6.1.2.1.43.10.2.1.3",
+  // Printer-MIB (RFC 3805): description, unit, max capacity and level are
+  // columns 6, 7, 8 and 9. Canon, Brother and HP agents commonly expose this
+  // standard layout; the old shifted layout below remains as fallback.
+  supplyColorantIndex: "1.3.6.1.2.1.43.11.1.1.3",
+  supplyType: "1.3.6.1.2.1.43.11.1.1.5",
+  supplyName: "1.3.6.1.2.1.43.11.1.1.6",
+  supplyUnit: "1.3.6.1.2.1.43.11.1.1.7",
+  supplyMax: "1.3.6.1.2.1.43.11.1.1.8",
+  supplyLevel: "1.3.6.1.2.1.43.11.1.1.9",
+  colorName: "1.3.6.1.2.1.43.12.1.1.4",
+  trayMedia: "1.3.6.1.2.1.43.8.2.1.9",
+  trayName: "1.3.6.1.2.1.43.8.2.1.3",
+  trayMax: "1.3.6.1.2.1.43.8.2.1.10",
+  trayLevel: "1.3.6.1.2.1.43.8.2.1.11",
+  // A few older agents expose a vendor-shifted layout used by the previous
+  // collector. Keep it as a fallback without mixing it with the standard OIDs.
+  legacySupplyName: "1.3.6.1.2.1.43.11.1.1.3",
+  legacySupplyUnit: "1.3.6.1.2.1.43.11.1.1.4",
+  legacySupplyMax: "1.3.6.1.2.1.43.11.1.1.5",
+  legacySupplyLevel: "1.3.6.1.2.1.43.11.1.1.6",
+  legacyTrayMedia: "1.3.6.1.2.1.43.8.2.1.12",
+  legacyTrayName: "1.3.6.1.2.1.43.8.2.1.13",
+};
 
 const UPS_OIDS = {
   manufacturer: "1.3.6.1.2.1.33.1.1.1.0",
@@ -118,6 +125,13 @@ const UPS_OIDS = {
 };
 
 type RawVarbind = { oid: string; value: unknown };
+
+function humanRate(bps: number) {
+  if (bps >= 1_000_000_000) return `${(bps / 1_000_000_000).toFixed(2)} Gbps`;
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(2)} Mbps`;
+  if (bps >= 1_000) return `${(bps / 1_000).toFixed(1)} Kbps`;
+  return `${bps.toFixed(0)} bps`;
+}
 
 function normalizeOid(oid: string) {
   return oid.replace(/^\.+/, "");
@@ -254,19 +268,22 @@ function readSession(
         [SYS_OIDS.sysLocation, "sysLocation"],
         [SYS_OIDS.sysContact, "sysContact"],
       ];
-      // Impressoras e outros agentes embarcados descartam datagramas quando
-      // recebem várias sessões ao mesmo tempo; por isso as leituras opcionais
-      // são feitas em sequência e herdam timeout/retries da consulta principal.
-      const optionalRows: Array<[string, RawVarbind[]]> = [];
-      for (const [oid, label] of optionalOids) {
-        optionalRows.push([
-          label,
-          await readOidsSafely(target, community, version, port, [oid], label, {
-            timeout,
-            retries,
-          }),
-        ]);
-      }
+      const optionalRows: Array<[string, RawVarbind[]]> = await Promise.all(
+        optionalOids.map(
+          async ([oid, label]) =>
+            [
+              label,
+              await readOidsSafely(
+                target,
+                community,
+                version,
+                port,
+                [oid],
+                label
+              ),
+            ] as [string, RawVarbind[]]
+        )
+      );
       const optionalValues = new Map(
         optionalRows.map(([label, rows]) => [
           label,
@@ -290,14 +307,17 @@ function readSubtree(
   community: string,
   version: "v1" | "v2c",
   port: number,
-  oid: string
+  oid: string,
+  options: { maxRepetitions?: number; timeout?: number; retries?: number } = {}
 ): Promise<RawVarbind[]> {
   return new Promise((resolve, reject) => {
     const session = makeSession(
       target,
       community,
       version,
-      port
+      port,
+      options.timeout ?? 5000,
+      options.retries ?? 1
     ) as unknown as {
       walk: (
         oid: string,
@@ -309,6 +329,7 @@ function readSubtree(
       close: () => void;
     };
     const rows: RawVarbind[] = [];
+    const prefix = `${normalizeOid(oid)}.`;
     let settled = false;
     const fail = (error: Error) => {
       if (settled) return;
@@ -322,14 +343,24 @@ function readSubtree(
     // continua sendo apenas o tamanho do lote; o walk segue até o fim da MIB.
     session.walk(
       oid,
-      50,
-      varbinds =>
-        rows.push(
-          ...varbinds.map(varbind => ({
-            oid: normalizeOid(varbind.oid),
-            value: varbind.value,
-          }))
-        ),
+      options.maxRepetitions ?? 50,
+      varbinds => {
+        if (settled) return;
+        // Alguns agentes (ex.: Intelbras SG 1002 sem ifXTable) respondem com
+        // OIDs de OUTRAS tabelas quando a subárvore pedida não existe, e o
+        // net-snmp repassa essas linhas. Só aceitamos o que está sob o OID
+        // pedido e encerramos a leitura assim que sair da subárvore.
+        for (const varbind of varbinds) {
+          const rowOid = normalizeOid(varbind.oid);
+          if (!rowOid.startsWith(prefix)) {
+            settled = true;
+            session.close();
+            resolve(rows);
+            return;
+          }
+          rows.push({ oid: rowOid, value: varbind.value });
+        }
+      },
       error => {
         if (settled) return;
         settled = true;
@@ -346,18 +377,10 @@ function readOids(
   community: string,
   version: "v1" | "v2c",
   port: number,
-  oids: string[],
-  options: { timeout?: number; retries?: number } = {}
+  oids: string[]
 ): Promise<RawVarbind[]> {
   return new Promise((resolve, reject) => {
-    const session = makeSession(
-      target,
-      community,
-      version,
-      port,
-      options.timeout,
-      options.retries
-    );
+    const session = makeSession(target, community, version, port);
     let settled = false;
     const fail = (error: Error) => {
       if (settled) return;
@@ -394,11 +417,10 @@ async function readOidsSafely(
   version: "v1" | "v2c",
   port: number,
   oids: string[],
-  label: string,
-  options: { timeout?: number; retries?: number } = {}
+  label: string
 ) {
   try {
-    const rows = await readOids(target, community, version, port, oids, options);
+    const rows = await readOids(target, community, version, port, oids);
     console.log(`[SNMP] Printer-MIB ${label}: ${rows.length} OIDs`);
     return rows;
   } catch (error) {
@@ -417,17 +439,45 @@ async function readSubtreeSafely(
   port: number,
   oid: string
 ) {
-  try {
-    const rows = await readSubtree(target, community, version, port, oid);
-    console.log(`[SNMP] Printer-MIB ${oid}: ${rows.length} OIDs`);
-    return rows;
-  } catch (error) {
-    console.warn(
-      `[SNMP] Printer-MIB indisponível em ${target} (${oid}):`,
-      error instanceof Error ? error.message : error
-    );
-    return [] as RawVarbind[];
+  // Equipamentos pequenos (ex.: Intelbras SG 1002) descartam GETBULKs grandes
+  // ou respondem devagar. Tentamos lotes menores e, por fim, GETNEXT (SNMPv1).
+  const attempts: Array<{
+    version: "v1" | "v2c";
+    maxRepetitions: number;
+    timeout: number;
+  }> = [
+    { version, maxRepetitions: 50, timeout: 5000 },
+    { version, maxRepetitions: 10, timeout: 8000 },
+    { version: "v1", maxRepetitions: 1, timeout: 8000 },
+  ];
+  let lastError: unknown = null;
+  for (const attempt of attempts) {
+    try {
+      const rows = await readSubtree(
+        target,
+        community,
+        attempt.version,
+        port,
+        oid,
+        { maxRepetitions: attempt.maxRepetitions, timeout: attempt.timeout }
+      );
+      console.log(
+        `[SNMP] ${target} ${oid}: ${rows.length} OIDs (${attempt.version}, bulk ${attempt.maxRepetitions})`
+      );
+      return rows;
+    } catch (error) {
+      lastError = error;
+      console.warn(
+        `[SNMP] falha em ${target} (${oid}) com ${attempt.version}/bulk ${attempt.maxRepetitions}:`,
+        error instanceof Error ? error.message : error
+      );
+    }
   }
+  console.warn(
+    `[SNMP] OID indisponível em ${target} (${oid}):`,
+    lastError instanceof Error ? lastError.message : lastError
+  );
+  return [] as RawVarbind[];
 }
 
 function indexFromOid(oid: string) {
@@ -478,14 +528,9 @@ function formatSensorValue(value: number) {
 }
 
 function printerSupplyUnit(value: number | null) {
-  // RFC 3805 – PrtMarkerSuppliesSupplyUnitTC
   if (value === 19) return "%";
-  if (value === 8) return "folhas";
-  if (value === 7) return "impressões";
-  if (value === 18) return "itens";
-  if (value === 15) return "ml"; // décimos de mL
-  if (value === 13) return "g"; // décimos de grama
-  if (value === 11) return "h";
+  if (value === 10) return "folhas";
+  if (value === 20) return "unidades";
   return null;
 }
 
@@ -521,308 +566,275 @@ function metric(
   };
 }
 
-export type PrinterCollectionDiagnostics = {
-  blocksAttempted: number;
-  blocksFailed: number;
-  blocksWithData: number;
-  errors: string[];
-  tookMs: number;
-};
-
-type PrinterReader = {
-  get: (oids: string[]) => Promise<RawVarbind[]>;
-  walk: (oid: string) => Promise<RawVarbind[]>;
-  close: () => void;
-};
-
-// Uma única sessão UDP para toda a coleta: impressoras embarcadas (Brother,
-// Canon) costumam descartar datagramas quando recebem dezenas de sessões
-// simultâneas, o que aparecia como "sem leitura de suprimentos".
-function openPrinterReader(
-  target: string,
-  community: string,
-  version: "v1" | "v2c",
-  port: number,
-  timeout: number,
-  retries: number
-): PrinterReader {
-  const session = makeSession(
-    target,
-    community,
-    version,
-    port,
-    timeout,
-    retries
-  ) as unknown as {
-    get: (
-      oids: string[],
-      cb: (error: Error | null, varbinds: RawVarbind[]) => void
-    ) => void;
-    getNext: (
-      oids: string[],
-      cb: (error: Error | null, varbinds: RawVarbind[]) => void
-    ) => void;
-    walk: (
-      oid: string,
-      maxRepetitions: number,
-      feed: (varbinds: RawVarbind[]) => void,
-      done: (error: Error | null) => void
-    ) => void;
-    on: (event: "error", listener: (error: Error) => void) => void;
-    close: () => void;
-  };
-  const isVarbindError = (
-    snmp as unknown as { isVarbindError: (varbind: unknown) => boolean }
-  ).isVarbindError;
-  let socketError: Error | null = null;
-  attachSessionError(session, error => {
-    socketError = error;
-  });
-  const state = { useGetNext: version === "v1" };
-  const isTimeout = (error: unknown) =>
-    error instanceof Error &&
-    (error.name === "RequestTimedOutError" || /timed out/i.test(error.message));
-  const walkBulk = (oid: string) =>
-    new Promise<RawVarbind[]>((resolve, reject) => {
-      const rows: RawVarbind[] = [];
-      session.walk(
-        oid,
-        10,
-        varbinds => {
-          for (const varbind of varbinds) {
-            if (isVarbindError(varbind)) continue;
-            rows.push({ oid: normalizeOid(varbind.oid), value: varbind.value });
-          }
-        },
-        error => (error ? reject(error) : resolve(rows))
-      );
-    });
-  const walkNext = async (base: string) => {
-    const rows: RawVarbind[] = [];
-    let current = base;
-    for (let step = 0; step < 600; step += 1) {
-      const varbinds = await new Promise<RawVarbind[] | null>(
-        (resolve, reject) =>
-          session.getNext([current], (error, result) => {
-            // No SNMPv1 o fim da MIB volta como erro "noSuchName".
-            if (error) return isTimeout(error) ? reject(error) : resolve(null);
-            resolve(result);
-          })
-      );
-      const varbind = varbinds?.[0];
-      if (!varbind || isVarbindError(varbind)) break;
-      const oid = normalizeOid(varbind.oid);
-      if (!oid.startsWith(`${base}.`)) break;
-      rows.push({ oid, value: varbind.value });
-      current = oid;
-    }
-    return rows;
-  };
-  return {
-    get: oids =>
-      new Promise((resolve, reject) => {
-        if (socketError) return reject(socketError);
-        session.get(oids, (error, varbinds) => {
-          if (error) return reject(error);
-          resolve(
-            varbinds
-              .filter(varbind => !isVarbindError(varbind))
-              .map(varbind => ({
-                oid: normalizeOid(varbind.oid),
-                value: varbind.value,
-              }))
-          );
-        });
-      }),
-    walk: async oid => {
-      if (socketError) throw socketError;
-      // Alguns módulos de rede (ex.: Brother NC-xxxx) respondem GET e GETNEXT,
-      // mas ignoram o GETBULK usado pelo walk do SNMPv2c. Se o walk em bulk
-      // estourar o tempo, repete a mesma tabela com GETNEXT e passa a usar
-      // GETNEXT nas tabelas seguintes.
-      if (!state.useGetNext) {
-        try {
-          return await walkBulk(oid);
-        } catch (error) {
-          if (!isTimeout(error)) throw error;
-          const rows = await walkNext(oid);
-          state.useGetNext = true;
-          return rows;
-        }
-      }
-      return walkNext(oid);
-    },
-    close: () => session.close(),
-  };
-}
-
-/** Agrupa as linhas de uma tabela SNMP em { índice → { coluna → valor } }. */
-function groupTable(rows: RawVarbind[], tableOid: string) {
-  const table = new Map<string, Map<number, unknown>>();
-  const prefix = `${tableOid}.`;
-  for (const row of rows) {
-    if (!row.oid.startsWith(prefix)) continue;
-    const [column, ...index] = row.oid.slice(prefix.length).split(".");
-    const columnNumber = Number(column);
-    if (!Number.isInteger(columnNumber) || index.length === 0) continue;
-    const key = index.join(".");
-    const entry = table.get(key) ?? new Map<number, unknown>();
-    entry.set(columnNumber, row.value);
-    table.set(key, entry);
-  }
-  return table;
-}
-
-const HR_PRINTER_STATUS: Record<number, string> = {
-  1: "Outro",
-  2: "Desconhecido",
-  3: "Pronta",
-  4: "Imprimindo",
-  5: "Aquecendo",
-};
-
-// hrPrinterDetectedErrorState: o bit 0 é o bit mais significativo do 1º octeto.
-const HR_PRINTER_ERRORS = [
-  "Pouco papel",
-  "Sem papel",
-  "Toner baixo",
-  "Sem toner",
-  "Porta aberta",
-  "Papel atolado",
-  "Impressora offline",
-  "Requer manutenção",
-  "Bandeja de entrada ausente",
-  "Bandeja de saída ausente",
-  "Suprimento ausente",
-  "Bandeja de saída quase cheia",
-  "Bandeja de saída cheia",
-  "Bandeja de entrada vazia",
-  "Manutenção preventiva vencida",
-];
-
-function decodePrinterErrors(value: unknown) {
-  const bytes =
-    Buffer.isBuffer(value) || value instanceof Uint8Array
-      ? [...(value as Uint8Array)]
-      : [];
-  const errors: string[] = [];
-  HR_PRINTER_ERRORS.forEach((label, bit) => {
-    const byte = bytes[Math.floor(bit / 8)];
-    if (byte !== undefined && (byte & (0x80 >> bit % 8)) !== 0)
-      errors.push(label);
-  });
-  return errors;
-}
-
-// prtAlertSeverityLevel: 1 outro, 3 crítico, 4 aviso
-const ALERT_SEVERITY: Record<number, string> = {
-  1: "Info",
-  3: "Crítico",
-  4: "Aviso",
-};
-
-export async function collectPrinterMetrics(
-  input: {
-    ipAddress: string;
-    port: number;
-    snmpVersion: "v1" | "v2c";
-    community: string;
-    sysDescr?: string | null;
-    sysName?: string | null;
-    timeoutMs?: number;
-    retries?: number;
-  },
-  report?: (diagnostics: PrinterCollectionDiagnostics) => void
-) {
-  const startedAt = Date.now();
-  const reader = openPrinterReader(
-    input.ipAddress,
-    input.community,
-    input.snmpVersion,
-    input.port,
-    input.timeoutMs ?? 5000,
-    input.retries ?? 2
-  );
-  const diagnostics: PrinterCollectionDiagnostics = {
-    blocksAttempted: 0,
-    blocksFailed: 0,
-    blocksWithData: 0,
-    errors: [],
-    tookMs: 0,
-  };
-  // Cada bloco é independente: a falha de um não apaga os demais.
-  const block = async (
-    label: string,
-    reading: () => Promise<RawVarbind[]>
-  ): Promise<RawVarbind[]> => {
-    diagnostics.blocksAttempted += 1;
-    try {
-      const rows = await reading();
-      if (rows.length > 0) diagnostics.blocksWithData += 1;
-      console.log(`[SNMP] Printer-MIB ${label}: ${rows.length} OIDs`);
-      return rows;
-    } catch (error) {
-      diagnostics.blocksFailed += 1;
-      const message = error instanceof Error ? error.message : String(error);
-      diagnostics.errors.push(`${label}: ${message}`.slice(0, 200));
-      console.warn(
-        `[SNMP] Printer-MIB indisponível em ${input.ipAddress} (${label}):`,
-        message
-      );
-      return [];
-    }
-  };
-
-  let general: RawVarbind[] = [];
-  let hrPrinter: RawVarbind[] = [];
-  let supplyRowsRaw: RawVarbind[] = [];
-  let colorantRowsRaw: RawVarbind[] = [];
-  let inputRowsRaw: RawVarbind[] = [];
-  let markerRowsRaw: RawVarbind[] = [];
-  let alertRowsRaw: RawVarbind[] = [];
-  try {
-    // Em SNMPv1 um OID inexistente derruba o GET inteiro; por isso, se o GET
-    // conjunto falhar, tenta cada OID isoladamente.
-    general = await block("identificação", async () => {
-      try {
-        return await reader.get([PRINTER_OIDS.model, PRINTER_OIDS.serial]);
-      } catch {
-        const rows: RawVarbind[] = [];
-        for (const oid of [PRINTER_OIDS.model, PRINTER_OIDS.serial])
-          rows.push(...(await reader.get([oid]).catch(() => [])));
-        return rows;
-      }
-    });
-    // Sem resposta nem ao GET simples: evita esperar timeout em cada tabela.
-    const reachable = !(general.length === 0 && diagnostics.blocksFailed > 0);
-    if (reachable) {
-    hrPrinter = await block("estado (hrPrinter)", () =>
-      reader.walk(PRINTER_OIDS.hrPrinterTable)
-    );
-    supplyRowsRaw = await block("suprimentos", () =>
-      reader.walk(PRINTER_OIDS.suppliesTable)
-    );
-    colorantRowsRaw = await block("cores", () =>
-      reader.walk(PRINTER_OIDS.colorantTable)
-    );
-    inputRowsRaw = await block("bandejas", () =>
-      reader.walk(PRINTER_OIDS.inputTable)
-    );
-    markerRowsRaw = await block("contadores", () =>
-      reader.walk(PRINTER_OIDS.markerTable)
-    );
-    alertRowsRaw = await block("alertas", () =>
-      reader.walk(PRINTER_OIDS.alertTable)
-    );
-    }
-  } finally {
-    reader.close();
-    diagnostics.tookMs = Date.now() - startedAt;
-    report?.(diagnostics);
-  }
-
+export async function collectPrinterMetrics(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+  sysDescr?: string | null;
+  sysName?: string | null;
+}) {
+  const [
+    general,
+    markerLifeCounts,
+    markerCounterUnits,
+    supplyColorantIndices,
+    supplyTypes,
+    supplyNames,
+    supplyUnits,
+    supplyMaxes,
+    supplyLevels,
+    colors,
+    traysMedia,
+    traysNames,
+    traysMaxes,
+    traysLevels,
+    legacySupplyNames,
+    legacySupplyUnits,
+    legacySupplyMaxes,
+    legacySupplyLevels,
+    legacyTraysMedia,
+    legacyTraysNames,
+  ] = await Promise.all([
+    readOidsSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      [PRINTER_OIDS.model, PRINTER_OIDS.serial],
+      "identificação"
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.markerLifeCount
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.markerCounterUnit
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyColorantIndex
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyType
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyName
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyUnit
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyMax
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.supplyLevel
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.colorName
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayMedia
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayName
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayMax
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.trayLevel
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyName
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyUnit
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyMax
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacySupplyLevel
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacyTrayMedia
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      PRINTER_OIDS.legacyTrayName
+    ),
+  ]);
   const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
   const generalMap = valueMap(general);
+  const supplyRows = new Map<number, Record<string, unknown>>();
+  const colorMap = new Map<number, string>();
+  const trayRows = new Map<number, Record<string, unknown>>();
+  const hasStandardSupplyData =
+    supplyLevels.length > 0 ||
+    (legacySupplyLevels.length === 0 &&
+      supplyNames.length +
+        supplyUnits.length +
+        supplyMaxes.length +
+        supplyLevels.length >
+        0);
+  const supplySources = hasStandardSupplyData
+    ? [supplyNames, supplyUnits, supplyMaxes, supplyLevels]
+    : [
+        legacySupplyNames,
+        legacySupplyUnits,
+        legacySupplyMaxes,
+        legacySupplyLevels,
+      ];
+  const supplyColumns = hasStandardSupplyData
+    ? [
+        PRINTER_OIDS.supplyName,
+        PRINTER_OIDS.supplyUnit,
+        PRINTER_OIDS.supplyMax,
+        PRINTER_OIDS.supplyLevel,
+      ]
+    : [
+        PRINTER_OIDS.legacySupplyName,
+        PRINTER_OIDS.legacySupplyUnit,
+        PRINTER_OIDS.legacySupplyMax,
+        PRINTER_OIDS.legacySupplyLevel,
+      ];
+  const supplies = supplySources.flat();
+  const hasStandardTrayData =
+    traysLevels.length > 0 ||
+    (legacyTraysMedia.length + legacyTraysNames.length === 0 &&
+      traysMedia.length +
+        traysNames.length +
+        traysMaxes.length +
+        traysLevels.length >
+        0);
+  const trays = hasStandardTrayData
+    ? [...traysMedia, ...traysNames, ...traysMaxes, ...traysLevels]
+    : [...legacyTraysMedia, ...legacyTraysNames];
+  const trayColumns = hasStandardTrayData
+    ? [
+        PRINTER_OIDS.trayMedia,
+        PRINTER_OIDS.trayName,
+        PRINTER_OIDS.trayMax,
+        PRINTER_OIDS.trayLevel,
+      ]
+    : [PRINTER_OIDS.legacyTrayMedia, PRINTER_OIDS.legacyTrayName];
+
+  for (const row of colors) {
+    if (row.oid.startsWith(PRINTER_OIDS.colorName + ".")) {
+      colorMap.set(indexFromOid(row.oid), textValue(row.value));
+    }
+  }
+  for (const row of supplies) {
+    const index = indexFromOid(row.oid);
+    const entry = supplyRows.get(index) ?? {};
+    if (row.oid.startsWith(supplyColumns[0] + ".")) entry.name = row.value;
+    else if (row.oid.startsWith(supplyColumns[1] + ".")) entry.unit = row.value;
+    else if (row.oid.startsWith(supplyColumns[2] + ".")) entry.max = row.value;
+    else if (row.oid.startsWith(supplyColumns[3] + "."))
+      entry.level = row.value;
+    else continue;
+    if (Number.isInteger(index) && index > 0) supplyRows.set(index, entry);
+  }
+  if (hasStandardSupplyData) {
+    for (const row of supplyColorantIndices) {
+      const index = indexFromOid(row.oid);
+      const entry = supplyRows.get(index) ?? {};
+      entry.colorantIndex = row.value;
+      supplyRows.set(index, entry);
+    }
+    for (const row of supplyTypes) {
+      const index = indexFromOid(row.oid);
+      const entry = supplyRows.get(index) ?? {};
+      entry.type = row.value;
+      supplyRows.set(index, entry);
+    }
+  }
+  for (const row of trays) {
+    const index = indexFromOid(row.oid);
+    const entry = trayRows.get(index) ?? {};
+    if (row.oid.startsWith(trayColumns[0] + ".")) entry.media = row.value;
+    if (row.oid.startsWith(trayColumns[1] + ".")) entry.name = row.value;
+    if (hasStandardTrayData && row.oid.startsWith(trayColumns[2] + "."))
+      entry.max = row.value;
+    if (hasStandardTrayData && row.oid.startsWith(trayColumns[3] + "."))
+      entry.level = row.value;
+    trayRows.set(index, entry);
+  }
+
   const model = textValue(generalMap.get(PRINTER_OIDS.model));
   const serial = textValue(generalMap.get(PRINTER_OIDS.serial));
   if (input.sysDescr)
@@ -848,164 +860,62 @@ export async function collectPrinterMetrics(
       })
     );
 
-  // --- Contador de páginas
-  const markers = groupTable(markerRowsRaw, PRINTER_OIDS.markerTable);
-  for (const entry of markers.values()) {
-    const count = numericValue(entry.get(4));
-    if (count === null || count < 0) continue;
-    const unit = numericValue(entry.get(3));
+  const markerCount = numericValue(markerLifeCounts[0]?.value);
+  const markerUnit = numericValue(markerCounterUnits[0]?.value);
+  if (markerCount !== null)
     metrics.push(
       metric("usage", "printer_page_count", "Contagem total de páginas", {
-        valueNumeric: count,
-        unit: unit === 7 ? "impressões" : unit === 8 ? "folhas" : "unidades",
-      })
-    );
-    break;
-  }
-
-  // --- Estado operacional e erros
-  const hrEntry = groupTable(hrPrinter, PRINTER_OIDS.hrPrinterTable)
-    .values()
-    .next().value as Map<number, unknown> | undefined;
-  const hrStatusCode = numericValue(hrEntry?.get(1));
-  const errorStates = decodePrinterErrors(hrEntry?.get(2));
-  const alerts = [...groupTable(alertRowsRaw, PRINTER_OIDS.alertTable).values()]
-    .map(entry => ({
-      severity: numericValue(entry.get(2)),
-      code: numericValue(entry.get(7)),
-      description: textValue(entry.get(8)).trim(),
-    }))
-    .filter(alert => alert.description || alert.code !== null)
-    .filter(alert => alert.severity === 3 || alert.severity === 4);
-  const hasCriticalAlert = alerts.some(alert => alert.severity === 3);
-  const stoppedErrors = errorStates.filter(error =>
-    ["Sem papel", "Papel atolado", "Porta aberta", "Sem toner", "Impressora offline", "Requer manutenção"].includes(error)
-  );
-  const operationalLabel =
-    hrStatusCode === null
-      ? "Não informado pelo equipamento"
-      : stoppedErrors.length > 0 || hasCriticalAlert
-        ? "Atenção"
-        : (HR_PRINTER_STATUS[hrStatusCode] ?? "Desconhecido");
-  metrics.push(
-    metric("status", "printer_status", "Estado operacional", {
-      valueNumeric: hrStatusCode,
-      valueText: operationalLabel,
-    })
-  );
-  if (errorStates.length > 0)
-    metrics.push(
-      metric("status", "printer_errors", "Erros detectados", {
-        valueNumeric: errorStates.length,
-        valueText: errorStates.join(" · "),
-      })
-    );
-  if (alerts.length > 0)
-    metrics.push(
-      metric("status", "printer_alerts", "Alertas da impressora", {
-        valueNumeric: alerts.length,
-        valueText: alerts
-          .slice(0, 4)
-          .map(
-            alert =>
-              `${ALERT_SEVERITY[alert.severity ?? 1] ?? "Info"}: ${alert.description || `código ${alert.code}`}`
-          )
-          .join(" · ")
-          .slice(0, 400),
+        valueNumeric: markerCount,
+        unit: markerUnit === 7 ? "impressões" : "unidades",
       })
     );
 
-  // --- Suprimentos
-  const colorants = groupTable(colorantRowsRaw, PRINTER_OIDS.colorantTable);
-  const colorName = (index: number | null) =>
-    index === null
-      ? ""
-      : textValue(colorants.get(String(index))?.get(4)).trim();
-  const supplies = groupTable(supplyRowsRaw, PRINTER_OIDS.suppliesTable);
-  const hasStandardLevel = [...supplies.values()].some(entry =>
-    entry.has(SUPPLY_COLUMNS.level)
-  );
-  const cols = hasStandardLevel ? SUPPLY_COLUMNS : null;
-  for (const [key, entry] of supplies) {
-    const index = Number(key.split(".").at(-1));
-    if (!Number.isInteger(index) || index <= 0) continue;
-    const rawName = textValue(
-      entry.get(cols ? cols.name : LEGACY_SUPPLY_COLUMNS.name)
-    ).trim();
-    const level = numericValue(
-      entry.get(cols ? cols.level : LEGACY_SUPPLY_COLUMNS.level)
-    );
-    const max = numericValue(
-      entry.get(cols ? cols.max : LEGACY_SUPPLY_COLUMNS.max)
-    );
-    const rawUnit = numericValue(
-      entry.get(cols ? cols.unit : LEGACY_SUPPLY_COLUMNS.unit)
-    );
-    // No layout deslocado a coluna 6 pode ser a descrição textual; ignora.
-    if (!cols && level === null) continue;
-    const unit = printerSupplyUnit(rawUnit);
-    const typeName = printerSupplyType(numericValue(entry.get(SUPPLY_COLUMNS.type)));
+  for (const [index, entry] of supplyRows) {
+    const rawName = textValue(entry.name).trim();
+    const colorantIndex = numericValue(entry.colorantIndex);
+    const colorName = textValue(colorMap.get(colorantIndex ?? index)).trim();
+    const typeName = printerSupplyType(numericValue(entry.type));
     const name =
       rawName && !/^-?\d+$/.test(rawName)
         ? rawName
-        : colorName(numericValue(entry.get(SUPPLY_COLUMNS.colorant))) ||
-          typeName ||
-          `Suprimento ${index}`;
-    // Printer-MIB: -1 outro, -2 desconhecido, -3 "há pelo menos uma unidade".
+        : colorName || typeName || `Suprimento ${index}`;
+    const level = numericValue(entry.level);
+    const max = numericValue(entry.max);
+    const rawUnit = numericValue(entry.unit);
+    const unit = printerSupplyUnit(rawUnit);
     const validLevel = level !== null && level >= 0;
     const percentage =
       validLevel && max !== null && max > 0
         ? Math.max(0, Math.min(100, (level! / max) * 100))
         : null;
     const valueNumeric =
-      unit === "%" || (unit === null && max === 100)
+      unit === "%"
         ? (percentage ?? (validLevel ? level : null))
-        : percentage;
-    const resolvedUnit =
-      valueNumeric !== null && percentage !== null ? "%" : unit;
-    const statusText =
-      level === -3
-        ? "OK (sem percentual informado)"
-        : valueNumeric === null
-          ? validLevel && unit
-            ? `${level} ${unit}`
-            : "Nível não informado pelo equipamento"
-          : (colorName(numericValue(entry.get(SUPPLY_COLUMNS.colorant))) ||
-              null);
+        : validLevel
+          ? level
+          : null;
     metrics.push(
       metric("supplies", `supply_${index}`, name, {
-        valueNumeric: valueNumeric === null ? null : Math.round(valueNumeric * 10) / 10,
-        valueText: statusText,
-        unit: resolvedUnit,
+        valueNumeric,
+        valueText:
+          valueNumeric === null
+            ? "Nível não informado pelo equipamento"
+            : (colorMap.get(index) ?? null),
+        unit,
       })
     );
   }
-
-  // --- Bandejas de papel (prtInputTable, colunas 8–13)
-  const inputs = groupTable(inputRowsRaw, PRINTER_OIDS.inputTable);
-  for (const [key, entry] of inputs) {
-    const index = Number(key.split(".").at(-1));
-    if (!Number.isInteger(index) || index <= 0) continue;
-    const tray =
-      textValue(entry.get(INPUT_COLUMNS.name)).trim() || `Bandeja ${index}`;
-    const media = textValue(entry.get(INPUT_COLUMNS.media)).trim();
-    const level = numericValue(entry.get(INPUT_COLUMNS.level));
-    const max = numericValue(entry.get(INPUT_COLUMNS.max));
-    const unit = numericValue(entry.get(INPUT_COLUMNS.unit));
-    const unitName = unit === 8 ? "folhas" : unit === 19 ? "%" : "folhas";
+  for (const [index, entry] of trayRows) {
+    const tray = textValue(entry.name) || `Bandeja ${index}`;
+    const media = textValue(entry.media);
+    const level = numericValue(entry.level);
+    const max = numericValue(entry.max);
     if (level !== null && level >= 0)
       metrics.push(
         metric("trays", `tray_${index}_level`, `${tray} · quantidade`, {
           valueNumeric: level,
-          valueText: max !== null && max > 0 ? `máx. ${max}` : null,
-          unit: unitName,
-        })
-      );
-    else if (level === -3)
-      // O equipamento garante que há papel, mas não informa a quantidade.
-      metrics.push(
-        metric("trays", `tray_${index}_state`, `${tray} · estado`, {
-          valueText: "Com papel",
+          valueText: max !== null && max >= 0 ? `máx. ${max}` : null,
+          unit: "folhas",
         })
       );
     if (media)
@@ -1015,18 +925,14 @@ export async function collectPrinterMetrics(
         })
       );
   }
-  const noPaper =
-    errorStates.includes("Sem papel") ||
-    errorStates.includes("Bandeja de entrada vazia");
+  metrics.push(
+    metric("status", "printer_status", "Estado operacional", {
+      valueText: "Não informado pelo equipamento",
+    })
+  );
   metrics.push(
     metric("status", "paper_status", "Papel", {
-      valueText: noPaper
-        ? "Sem papel"
-        : errorStates.includes("Pouco papel")
-          ? "Pouco papel"
-          : metrics.some(item => item.category === "trays")
-            ? "Informado pelas bandejas"
-            : "Quantidade não informada pelo equipamento",
+      valueText: "Quantidade não informada pelo equipamento",
     })
   );
   return metrics;
@@ -1106,7 +1012,10 @@ export function parseIntelbrasSg1002InterfaceNames(rows: RawVarbind[]) {
   for (const row of rows) {
     const index = indexFromOid(row.oid);
     const name = textValue(row.value).trim();
-    if (Number.isInteger(index) && index > 0 && name)
+    // Alguns firmwares devolvem velocidade/estado/MTU/porta nessa coluna.
+    const looksLikeName =
+      /[a-z]/i.test(name) && !/^(disabled|enabled|up|down)$/i.test(name);
+    if (Number.isInteger(index) && index > 0 && looksLikeName)
       names.set(index, name);
   }
   return names;
@@ -1368,17 +1277,26 @@ export async function collectNetworkMetrics(input: {
     inErrors,
     outDiscards,
     duplexes,
-  ] = await Promise.all(
-    Object.values(IF_OIDS).map((oid, index) =>
-      readSubtreeSafely(
-        input.ipAddress,
-        input.community,
-        input.snmpVersion,
-        input.port,
-        oid
-      ).then(rows => ({ index, rows }))
-    )
-  );
+    ifTypes,
+  ] = await (async () => {
+    // Sequencial: dispositivos de borda não toleram 14 walks simultâneos.
+    const results: Array<{ index: number; rows: RawVarbind[] }> = [];
+    let index = 0;
+    for (const oid of Object.values(IF_OIDS)) {
+      results.push({
+        index,
+        rows: await readSubtreeSafely(
+          input.ipAddress,
+          input.community,
+          input.snmpVersion,
+          input.port,
+          oid
+        ),
+      });
+      index += 1;
+    }
+    return results;
+  })();
   const [intelbrasInterfaceRows, intelbrasMacRows] =
     input.profileKey === INTELBRAS_SG1002_OIDS.profileKey
       ? await Promise.all([
@@ -1421,6 +1339,7 @@ export async function collectNetworkMetrics(input: {
     inErrors,
     outDiscards,
     duplexes,
+    ifTypes,
   ];
   const keys = [
     "description",
@@ -1437,6 +1356,7 @@ export async function collectNetworkMetrics(input: {
     "inErrors",
     "outDiscards",
     "duplexStatus",
+    "ifType",
   ] as const;
   sources.forEach(({ rows }, sourceIndex) => {
     for (const row of rows) {
@@ -1522,10 +1442,19 @@ export async function collectNetworkMetrics(input: {
       valueText: deviceMac ?? "Não informado pelo equipamento",
     })
   );
-  const total = rowsByIndex.size;
-  const up = [...rowsByIndex.values()].filter(
-    row => numericValue(row.operStatus) === 1
-  ).length;
+  // Portas reais = interfaces Ethernet físicas (ifType 6/62/69/117) presentes.
+  // Exclui VLAN, loopback, agregados (LAG) e interfaces notPresent (status 6).
+  // Se o equipamento não informar ifType, a interface é considerada real.
+  const PHYSICAL_IF_TYPES = new Set([6, 62, 69, 117]);
+  const isRealPort = (row: Record<string, unknown>) => {
+    const type = numericValue(row.ifType);
+    const status = numericValue(row.operStatus);
+    if (status === 6) return false;
+    return type === null || PHYSICAL_IF_TYPES.has(type);
+  };
+  const realPorts = [...rowsByIndex.values()].filter(isRealPort);
+  const total = realPorts.length;
+  const up = realPorts.filter(row => numericValue(row.operStatus) === 1).length;
   metrics.push(
     metric("interfaces", "network_interfaces_total", "Interfaces detectadas", {
       valueNumeric: total,
@@ -1539,16 +1468,41 @@ export async function collectNetworkMetrics(input: {
       unit: " portas",
     })
   );
+  // Tráfego total do equipamento = soma das portas físicas (exclui VLAN,
+  // loopback e agregados, que repetiriam o mesmo tráfego).
+  let totalRxBps = 0;
+  let totalTxBps = 0;
+  let totalRateSamples = 0;
   for (const [index, row] of rowsByIndex) {
+    if (numericValue(row.operStatus) === 6) continue; // notPresent
+    const isRealName = (value: unknown) => {
+      const text = textValue(value).trim();
+      return /[a-z]/i.test(text) && !/^(disabled|enabled)$/i.test(text)
+        ? text
+        : "";
+    };
     const name =
+      isRealName(row.name) ||
+      isRealName(row.description) ||
       intelbrasInterfaceNames.get(index) ||
-      textValue(row.name) ||
-      textValue(row.description) ||
       `Interface ${index}`;
     const alias = textValue(row.alias) || "—";
-    const operStatus = numericValue(row.operStatus);
+    const rawOperStatus = numericValue(row.operStatus);
+    const operStatus =
+      rawOperStatus !== null && rawOperStatus >= 1 && rawOperStatus <= 7
+        ? rawOperStatus
+        : null;
+    // ifSpeed satura em 4294967295 (~4,29 Gbps) em portas de 10G: nesse caso
+    // só ifHighSpeed é confiável, então o valor saturado é descartado.
+    const ifSpeedBps = numericValue(row.speed);
+    const rawSpeed =
+      numericValue(row.highSpeed) ??
+      (ifSpeedBps === 4_294_967_295 ? null : scaledNumber(row.speed, 1_000_000));
+    // Velocidades acima de 400 Gbps ou abaixo de 1 Mbps são lixo de agente.
     const speed =
-      numericValue(row.highSpeed) ?? scaledNumber(row.speed, 1_000_000);
+      rawSpeed !== null && rawSpeed >= 1 && rawSpeed <= 400_000
+        ? rawSpeed
+        : null;
     metrics.push(
       metric("interfaces", `port_${index}_status`, `${name} · estado`, {
         valueText:
@@ -1590,11 +1544,16 @@ export async function collectNetworkMetrics(input: {
       currentCounters.get(index)?.outOctets ?? null,
       previousCounters?.outOctets ?? null
     );
+    if (isRealPort(row) && rxRate !== null && txRate !== null) {
+      totalRxBps += rxRate;
+      totalTxBps += txRate;
+      totalRateSamples += 1;
+    }
     if (rxRate !== null)
       metrics.push(
         metric("traffic", `port_${index}_in_rate`, `${name} · entrada`, {
           valueNumeric: rxRate,
-          valueText: `${rxRate.toFixed(0)} bps`,
+          valueText: humanRate(rxRate),
           unit: " bps",
         })
       );
@@ -1602,13 +1561,22 @@ export async function collectNetworkMetrics(input: {
       metrics.push(
         metric("traffic", `port_${index}_out_rate`, `${name} · saída`, {
           valueNumeric: txRate,
-          valueText: `${txRate.toFixed(0)} bps`,
+          valueText: humanRate(txRate),
           unit: " bps",
         })
       );
+    // Enlaces Ethernet full-duplex têm a capacidade em CADA sentido: a
+    // utilização é a do sentido mais carregado, não a soma de entrada + saída.
+    // Só em half-duplex (ifMauType/duplex = 2) as duas direções dividem o meio.
+    const isHalfDuplex = numericValue(row.duplexStatus) === 2;
     const utilization =
       speed !== null && speed > 0 && rxRate !== null && txRate !== null
-        ? Math.min(100, ((rxRate + txRate) / (speed * 1_000_000)) * 100)
+        ? Math.min(
+            100,
+            ((isHalfDuplex ? rxRate + txRate : Math.max(rxRate, txRate)) /
+              (speed * 1_000_000)) *
+              100
+          )
         : null;
     if (utilization !== null)
       metrics.push(
@@ -1674,6 +1642,20 @@ export async function collectNetworkMetrics(input: {
           unit: " /min",
         })
       );
+  }
+  if (totalRateSamples > 0) {
+    metrics.push(
+      metric("traffic", "network_total_rx_bps", "Total de entrada do equipamento", {
+        valueNumeric: totalRxBps,
+        valueText: humanRate(totalRxBps),
+        unit: " bps",
+      }),
+      metric("traffic", "network_total_tx_bps", "Total de saída do equipamento", {
+        valueNumeric: totalTxBps,
+        valueText: humanRate(totalTxBps),
+        unit: " bps",
+      })
+    );
   }
   return metrics;
 }
@@ -2163,18 +2145,12 @@ export async function pollDevice(
   >
 ) {
   const snmpStartedAt = Date.now();
-  // Impressoras (principalmente jato de tinta em economia de energia) demoram
-  // a responder e perdem datagramas: mais tempo e uma retransmissão evitam
-  // marcar o equipamento como offline por uma única perda de pacote.
-  const isPrinterDevice = device.deviceType === "printer";
   const result = await testSnmpConnection({
     ipAddress: device.ipAddress,
     port: device.port,
     snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
     community: device.snmpCommunity,
     tolerateMalformed: true,
-    timeoutMs: isPrinterDevice ? 5000 : undefined,
-    retries: isPrinterDevice ? 2 : undefined,
   });
   const resolvedProfile = resolveSnmpProfile({
     mode: device.snmpProfileMode,
@@ -2214,8 +2190,8 @@ export async function pollDevice(
     return profiledResult;
   try {
     if (collectsNetworkMetrics) {
-      const [networkMetrics, systemHealthMetrics] = await Promise.all([
-        collectNetworkMetrics({
+      // Sequencial para não sobrecarregar o agente SNMP do equipamento.
+      const networkMetrics = await collectNetworkMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
           snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
@@ -2224,14 +2200,13 @@ export async function pollDevice(
           sysObjectID: result.sysObjectID,
           sysUpTime: result.sysUpTime,
           profileKey: resolvedProfile.profile.key,
-        }),
-        collectSystemHealthMetrics({
+      });
+      const systemHealthMetrics = await collectSystemHealthMetrics({
           ipAddress: device.ipAddress,
           port: device.port,
           snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
           community: device.snmpCommunity,
-        }),
-      ]);
+      });
       return {
         ...profiledResult,
         networkMetrics: [...networkMetrics, ...systemHealthMetrics],
@@ -2278,45 +2253,24 @@ export async function pollDevice(
         }),
       };
     }
-    let printerDiagnostics: PrinterCollectionDiagnostics | undefined;
-    const printerMetrics = await collectPrinterMetrics(
-      {
-        ipAddress: device.ipAddress,
-        port: device.port,
-        snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
-        community: device.snmpCommunity,
-        sysDescr: result.sysDescr,
-        sysName: result.sysName,
-      },
-      report => {
-        printerDiagnostics = report;
-      }
-    );
-    // Só considera "ok" quando algum bloco da Printer-MIB devolveu dado útil.
-    // Assim, uma coleta vazia (timeout parcial, OID não suportado) não apaga o
-    // último snapshot conhecido de suprimentos e bandejas.
+    const printerMetrics = await collectPrinterMetrics({
+      ipAddress: device.ipAddress,
+      port: device.port,
+      snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+      community: device.snmpCommunity,
+      sysDescr: result.sysDescr,
+      sysName: result.sysName,
+    });
     const hasPrinterData = printerMetrics.some(
-      item =>
-        ["supplies", "trays", "usage"].includes(item.category) ||
-        (item.category === "status" &&
-          item.metricKey === "printer_status" &&
-          item.valueNumeric !== null)
+      item => item.category !== "status"
     );
-    const allBlocksFailed =
-      printerDiagnostics !== undefined &&
-      printerDiagnostics.blocksAttempted > 0 &&
-      printerDiagnostics.blocksFailed === printerDiagnostics.blocksAttempted;
     return {
       ...profiledResult,
       printerMetrics,
       printerCollectionStatus: hasPrinterData
         ? ("ok" as const)
-        : allBlocksFailed
-          ? ("communication_error" as const)
-          : ("not_reported" as const),
-      printerCollectionError: hasPrinterData
-        ? null
-        : (printerDiagnostics?.errors.slice(0, 3).join(" | ") ?? null),
+        : ("not_reported" as const),
+      printerCollectionError: null,
     };
   } catch (error) {
     if (device.deviceType === "ups") {
