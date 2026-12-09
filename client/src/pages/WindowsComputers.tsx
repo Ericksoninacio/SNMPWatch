@@ -20,6 +20,10 @@ function MiniResourceBar({ label, value }: { label: string; value: number | null
   return <div className="min-w-[76px] flex-1"><div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-[0.08em]"><span className="text-muted-foreground">{label}</span><span className={`font-mono text-[11px] normal-case tracking-normal ${tone.text}`}>{value === null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full transition-all ${tone.bar}`} style={{ width: `${safeValue}%` }} /></div></div>;
 }
 
+function isLocalNetworkIp(ipAddress: string | null | undefined) {
+  return /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(ipAddress ?? "");
+}
+
 export default function WindowsComputers() {
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"all" | "online" | "pending" | "local" | "vpn">("all");
@@ -33,8 +37,10 @@ export default function WindowsComputers() {
       const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
       if (activeFilter === "online" && !isOnline) return false;
       if (activeFilter === "pending" && isOnline) return false;
-      if (activeFilter === "local" && !device.networkConnectionType?.includes("REDE_LOCAL")) return false;
-      if (activeFilter === "vpn" && !device.networkConnectionType?.includes("VPN")) return false;
+      const localNetwork = device.networkConnectionType?.includes("REDE_LOCAL") || (!device.networkConnectionType && isLocalNetworkIp(device.ipAddress));
+      const vpn = device.networkConnectionType?.includes("VPN") || (!device.networkConnectionType && isOnline && Boolean(device.ipAddress) && !isLocalNetworkIp(device.ipAddress));
+      if (activeFilter === "local" && !localNetwork) return false;
+      if (activeFilter === "vpn" && !vpn) return false;
       if (!needle) return true;
       return [
         device.name,
