@@ -45,4 +45,7 @@ export const ENV = {
     const timeout = Number(process.env.IDFACE_API_TIMEOUT_MS ?? 5000);
     return Number.isFinite(timeout) && timeout > 0 ? timeout : 5000;
   },
+  get agentEnrollmentToken() {
+    return process.env.SNMPWATCH_AGENT_ENROLLMENT_TOKEN ?? "";
+  },
 };

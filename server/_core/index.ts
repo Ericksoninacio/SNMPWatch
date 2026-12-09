@@ -13,6 +13,7 @@ import { ensureLocalAdmin, getDb } from "../db";
 import { startPollingWorker } from "../polling";
 import { startGlpiSyncWorker } from "../glpiSync";
 import { serveStatic, setupVite } from "./vite";
+import { registerAgentRoutes } from "../agent";
 
 async function runDatabaseMigrations() {
   const db = await getDb();
@@ -52,6 +53,7 @@ async function startServer() {
       .type("application/javascript")
       .send(publicPlatformScript());
   });
+  registerAgentRoutes(app);
   registerOAuthRoutes(app);
   // tRPC API
   app.use(
