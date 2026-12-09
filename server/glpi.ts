@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { ENV } from "./_core/env";
 
-const PREFIX = "snmpwatch:v1";
+const PREFIX = "snmpwatch-v1";
+const LEGACY_PREFIX = "snmpwatch:v1";
 
 type GlpiComputer = {
   id: number;
@@ -38,8 +39,14 @@ export function encryptGlpiSecret(value: string) {
 }
 
 export function decryptGlpiSecret(value: string) {
-  const [prefix, ivText, tagText, encryptedText] = value.split(":");
-  if (prefix !== PREFIX || !ivText || !tagText || !encryptedText)
+  const parts = value.split(":");
+  const isLegacy = parts[0] === "snmpwatch" && parts[1] === "v1";
+  const prefix = isLegacy ? LEGACY_PREFIX : parts[0];
+  const offset = isLegacy ? 2 : 1;
+  const ivText = parts[offset];
+  const tagText = parts[offset + 1];
+  const encryptedText = parts[offset + 2];
+  if ((prefix !== PREFIX && prefix !== LEGACY_PREFIX) || !ivText || !tagText || !encryptedText)
     throw new Error("Credencial GLPI armazenada em formato inválido");
   const decipher = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(ivText, "base64url"));
   decipher.setAuthTag(Buffer.from(tagText, "base64url"));
