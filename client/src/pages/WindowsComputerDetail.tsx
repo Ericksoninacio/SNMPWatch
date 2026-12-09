@@ -34,11 +34,11 @@ export default function WindowsComputerDetail() {
   const statusLabel = device?.status === "online" ? "Online" : device?.status === "offline" ? "Offline" : "Aguardando agente";
 
   if (devicesQuery.isLoading) return <DashboardLayout><div className="p-8 text-sm text-muted-foreground">Carregando computador…</div></DashboardLayout>;
-  if (!device || device.source !== "glpi") return <DashboardLayout><div className="mx-auto max-w-3xl px-6 py-12"><p className="text-sm text-muted-foreground">Computador não encontrado.</p><Button variant="outline" className="mt-4 rounded-xl" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores Onno</Button></div></DashboardLayout>;
+  if (!device || device.source !== "glpi") return <DashboardLayout><div className="mx-auto max-w-3xl px-6 py-12"><p className="text-sm text-muted-foreground">Computador não encontrado.</p><Button className="mt-5 h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm hover:bg-primary/90" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores Onno</Button></div></DashboardLayout>;
 
   return <DashboardLayout>
     <div className="mx-auto max-w-[1500px] px-5 py-7 lg:px-9 lg:py-9">
-      <Button variant="ghost" className="mb-5 -ml-3 rounded-xl text-muted-foreground" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Computadores Onno</Button>
+      <Button className="mb-6 h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 hover:shadow-md" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores Onno</Button>
       <header className="mb-7 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
         <div><div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Detalhes da estação</div><h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">{device.name}</h1><p className="mt-2 text-sm text-muted-foreground">{device.ipAddress} · {device.domainName || "Domínio não informado"} · origem patrimonial GLPI</p></div>
         <Badge variant="outline" className={device.status === "online" ? "w-fit border-emerald-300 px-3 py-1.5 text-emerald-700" : device.status === "offline" ? "w-fit border-red-300 px-3 py-1.5 text-red-700" : "w-fit px-3 py-1.5"}>{device.status === "online" ? <CheckCircle2 className="mr-1.5 h-4 w-4" /> : <CircleAlert className="mr-1.5 h-4 w-4" />}{statusLabel}</Badge>
