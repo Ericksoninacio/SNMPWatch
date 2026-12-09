@@ -89,7 +89,7 @@ O agente coleta CPU, RAM, discos lógicos, sistema operacional, domínio, IP, ho
 
 ### Rede, VPN e rede local
 
-O agente classifica as interfaces pelo endereço IPv4, sem depender do nome do adaptador. As faixas atuais são `192.168.1.0/24` para VPN e `172.15.20.0/24` para rede local. A classificação pode ser `VPN`, `REDE_LOCAL`, `VPN + REDE_LOCAL`, `OUTRA_REDE` ou `DESCONHECIDA`.
+O agente classifica as interfaces pelo endereço IPv4, sem depender do nome do adaptador. A faixa fixa da rede local é `172.15.20.0/24`. Qualquer outro IPv4 ativo é tratado como VPN, pois o endereço da VPN pode mudar. A classificação pode ser `VPN`, `REDE_LOCAL`, `VPN + REDE_LOCAL` ou `DESCONHECIDA`.
 
 Também são enviados, quando disponíveis, nome da interface, MAC, IPv4, IPv6, gateway, DNS, estado, velocidade, interface ativa e IP ativo. As métricas principais são `network_connection_type`, `network_vpn_connected`, `network_lan_connected`, `network_active_interface`, `network_active_ip` e `network_gateway`.
 

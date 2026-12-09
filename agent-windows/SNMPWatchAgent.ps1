@@ -50,8 +50,13 @@ function Get-NetworkClassification($ipAddresses) {
   $hasVpn = $false
   $hasLan = $false
   foreach ($ip in $ipAddresses) {
-    if (Test-IPv4InCidr $ip "192.168.1.0/24") { $hasVpn = $true }
-    if (Test-IPv4InCidr $ip "172.15.20.0/24") { $hasLan = $true }
+    if (Test-IPv4InCidr $ip "172.15.20.0/24") {
+      $hasLan = $true
+    } else {
+      # A faixa da VPN pode mudar. Todo IPv4 ativo fora da LAN fixa é tratado
+      # como VPN para não depender de um prefixo específico.
+      $hasVpn = $true
+    }
   }
   if ($hasVpn -and $hasLan) { return "VPN + REDE_LOCAL" }
   if ($hasVpn) { return "VPN" }
