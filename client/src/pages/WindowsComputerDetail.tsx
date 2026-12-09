@@ -45,6 +45,38 @@ function metricValue(metrics: Map<string, Metric>, ...keys: string[]) {
   return keys.map(key => metrics.get(key)).find(Boolean);
 }
 
+const metricCategoryLabels: Record<string, string> = {
+  battery: "Bateria",
+  bios: "BIOS e firmware",
+  cpu: "Processador",
+  diagnostics: "Diagnóstico",
+  disk: "Discos",
+  environment: "Ambiente",
+  gpu: "GPU",
+  memory: "Memória",
+  motherboard: "Placa-mãe",
+  network: "Rede",
+  security: "Segurança",
+  storage: "Armazenamento",
+  system: "Sistema",
+};
+
+const metricCategoryOrder = [
+  "cpu",
+  "memory",
+  "storage",
+  "disk",
+  "battery",
+  "gpu",
+  "motherboard",
+  "bios",
+  "network",
+  "security",
+  "diagnostics",
+  "system",
+  "environment",
+];
+
 function toneFor(value: number | null) {
   if (value === null) return { color: "#94a3b8", text: "text-muted-foreground", label: "Sem leitura" };
   if (value >= 90) return { color: "#dc2626", text: "text-red-600", label: "Crítico" };
@@ -117,9 +149,24 @@ export default function WindowsComputerDetail() {
     "os_caption", "os_version", "computer_manufacturer", "computer_model", "computer_serial",
     "tpm_status", "secure_boot", "bitlocker_status", "bitlocker_protection", "defender_status", "firewall_status",
   ].includes(metric.metricKey));
+  const additionalMetricGroups = useMemo(() => {
+    const grouped = new Map<string, Metric[]>();
+    for (const metric of additionalMetrics) {
+      const current = grouped.get(metric.category) ?? [];
+      current.push(metric);
+      grouped.set(metric.category, current);
+    }
+    return [...grouped.entries()].sort(([left], [right]) => {
+      const leftIndex = metricCategoryOrder.indexOf(left);
+      const rightIndex = metricCategoryOrder.indexOf(right);
+      return (leftIndex < 0 ? Number.MAX_SAFE_INTEGER : leftIndex) -
+        (rightIndex < 0 ? Number.MAX_SAFE_INTEGER : rightIndex) ||
+        left.localeCompare(right);
+    });
+  }, [additionalMetrics]);
   const hasAgentData = metrics.length > 0;
   const hasAgentContact = Boolean(device?.agentLastSeenAt);
-  const statusLabel = hasAgentContact && device?.status === "online" ? "Online" : hasAgentContact && device?.status === "offline" ? "Offline" : "Aguardando agente";
+  const statusLabel = hasAgentContact && device?.status === "online" ? "Online" : "Aguardando agente";
 
   if (devicesQuery.isLoading) return <DashboardLayout><div className="p-8 text-sm text-muted-foreground">Carregando computador…</div></DashboardLayout>;
   if (!device || device.source !== "glpi") return <DashboardLayout><div className="mx-auto max-w-3xl px-6 py-12"><p className="text-sm text-muted-foreground">Computador não encontrado.</p><Button className="mt-5 h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm hover:bg-primary/90" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores Onno</Button></div></DashboardLayout>;
@@ -129,7 +176,7 @@ export default function WindowsComputerDetail() {
       <Button className="mb-6 h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 hover:shadow-md" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores Onno</Button>
       <header className="mb-7 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
         <div><div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Detalhes da estação</div><h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">{device.name}</h1><p className="mt-2 text-sm text-muted-foreground">{device.ipAddress || "IP não informado"} · {device.domainName || "Domínio não informado"} · origem patrimonial GLPI</p></div>
-        <Badge variant="outline" className={statusLabel === "Online" ? "w-fit border-emerald-300 px-3 py-1.5 text-emerald-700" : statusLabel === "Offline" ? "w-fit border-red-300 px-3 py-1.5 text-red-700" : "w-fit px-3 py-1.5"}>{statusLabel === "Online" ? <CheckCircle2 className="mr-1.5 h-4 w-4" /> : <CircleAlert className="mr-1.5 h-4 w-4" />}{statusLabel}</Badge>
+        <Badge variant="outline" className={statusLabel === "Online" ? "w-fit border-emerald-300 px-3 py-1.5 text-emerald-700" : "w-fit px-3 py-1.5"}>{statusLabel === "Online" ? <CheckCircle2 className="mr-1.5 h-4 w-4" /> : <CircleAlert className="mr-1.5 h-4 w-4" />}{statusLabel}</Badge>
       </header>
 
       <div className="mb-6 grid gap-4 xl:grid-cols-5">
@@ -144,11 +191,11 @@ export default function WindowsComputerDetail() {
         <div className="space-y-6">
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Saúde e armazenamento</CardTitle></CardHeader><CardContent className="p-6"><StorageBar drive="C:" used={disk} free={diskFree} total={diskTotal} /></CardContent></Card>
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Monitor className="h-5 w-5 text-primary" />Inventário e sistema</CardTitle></CardHeader><CardContent className="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3"><div><p className="text-xs text-muted-foreground">Hostname</p><p className="mt-1 font-medium">{device.name}</p></div><div><p className="text-xs text-muted-foreground">Sistema operacional</p><p className="mt-1 font-medium">{device.osName || "Não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Número de série</p><p className="mt-1 font-medium">{device.serialNumber || "Não informado"}</p></div><div><p className="text-xs text-muted-foreground">Fabricante / modelo</p><p className="mt-1 font-medium">{device.manufacturer || "Não informado"}{device.model ? ` · ${device.model}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Domínio / grupo</p><p className="mt-1 font-medium">{device.domainName || "Não informado"}{device.groupName ? ` · ${device.groupName}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Localização</p><p className="mt-1 font-medium">{device.location || "Não informada"}</p></div></CardContent></Card>
-          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Dados adicionais</CardTitle></CardHeader><CardContent className="p-6">{!hasAgentData ? <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">O agente Windows ainda não enviou métricas para esta máquina.</div> : additionalMetrics.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum dado adicional disponível.</p> : <div className="grid gap-3 sm:grid-cols-2">{additionalMetrics.map(metric => <div key={`${metric.category}-${metric.metricKey}-${metric.label}`} className="flex items-center justify-between rounded-xl border border-border/70 px-4 py-3"><div><p className="text-sm font-medium">{metric.label || metric.metricKey}</p><p className="text-xs text-muted-foreground">{metric.category}</p></div><p className="font-mono text-sm">{metricText(metric)}{metric.unit ? ` ${metric.unit}` : ""}</p></div>)}</div>}</CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Dados adicionais</CardTitle><p className="mt-1 text-sm text-muted-foreground">Métricas organizadas por componente e subsistema.</p></CardHeader><CardContent className="space-y-6 p-6">{!hasAgentData ? <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">O agente Windows ainda não enviou métricas para esta máquina.</div> : additionalMetricGroups.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum dado adicional disponível.</p> : additionalMetricGroups.map(([category, categoryMetrics]) => <section key={category} className="space-y-3"><div className="flex items-center gap-2 border-b border-muted pb-2"><span className="h-2 w-2 rounded-full bg-primary" /><h3 className="text-sm font-semibold text-foreground">{metricCategoryLabels[category] || category}</h3><span className="text-xs text-muted-foreground">{categoryMetrics.length} {categoryMetrics.length === 1 ? "item" : "itens"}</span></div><div className="grid gap-3 sm:grid-cols-2">{categoryMetrics.map(metric => <div key={`${metric.category}-${metric.metricKey}-${metric.label}`} className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{metric.label || metric.metricKey}</p></div><p className="shrink-0 text-right font-mono text-sm">{metricText(metric)}{metric.unit ? ` ${metric.unit}` : ""}</p></div>)}</div></section>)}</CardContent></Card>
         </div>
         <div className="space-y-6">
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-primary" />Saúde e segurança</CardTitle></CardHeader><CardContent className="space-y-3 p-6"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">SMART dos discos</span><Badge variant="outline">{smart?.valueText || "Não suportado"}</Badge></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">TPM</span><span className="text-sm font-medium">{tpm?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Secure Boot</span><span className="text-sm font-medium">{secureBoot?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">BitLocker</span><span className="text-sm font-medium">{bitlocker?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Defender</span><span className="text-right text-sm font-medium">{defender?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Firewall</span><span className="text-sm font-medium">{firewall?.valueText || "Não informado"}</span></div></CardContent></Card>
-          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Disponibilidade</CardTitle></CardHeader><CardContent className="p-6"><div className="mb-4 flex items-center gap-3"><div className={`h-3 w-3 rounded-full ${statusLabel === "Online" ? "bg-emerald-500" : statusLabel === "Offline" ? "bg-red-500" : "bg-amber-500"}`} /><div><p className="font-medium">{statusLabel}</p><p className="text-xs text-muted-foreground">Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "Não realizada"}</p></div></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Tempo ligado</p><p className="mt-1 font-semibold">{uptime ? `${metricText(uptime)} dias` : "Não informado"}</p></div><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Processos</p><p className="mt-1 font-semibold">{metricByKey.get("process_count") ? `${metricText(metricByKey.get("process_count"))} ativos` : "Não informado"}</p></div></div><p className="mt-4 text-sm text-muted-foreground">O agente atualiza CPU, memória, armazenamento e saúde do Windows a cada cinco minutos.</p></CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Disponibilidade</CardTitle></CardHeader><CardContent className="p-6"><div className="mb-4 flex items-center gap-3"><div className={`h-3 w-3 rounded-full ${statusLabel === "Online" ? "bg-emerald-500" : "bg-amber-500"}`} /><div><p className="font-medium">{statusLabel}</p><p className="text-xs text-muted-foreground">Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "Não realizada"}</p></div></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Tempo ligado</p><p className="mt-1 font-semibold">{uptime ? `${metricText(uptime)} dias` : "Não informado"}</p></div><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Processos</p><p className="mt-1 font-semibold">{metricByKey.get("process_count") ? `${metricText(metricByKey.get("process_count"))} ativos` : "Não informado"}</p></div></div><p className="mt-4 text-sm text-muted-foreground">O agente atualiza CPU, memória, armazenamento e saúde do Windows a cada cinco minutos.</p></CardContent></Card>
         </div>
       </div>
     </div>
