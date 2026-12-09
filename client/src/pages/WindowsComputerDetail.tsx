@@ -51,26 +51,21 @@ function toneFor(value: number | null) {
   return { color: "#0e9f8a", text: "text-emerald-600", label: "Normal" };
 }
 
-function RadialMetric({ icon: Icon, title, metric, detail, tone = "text-primary" }: { icon: typeof Cpu; title: string; metric?: Metric; detail: string; tone?: string }) {
+function ResourceUsageBar({ icon: Icon, title, metric, detail, tone = "text-primary" }: { icon: typeof Cpu; title: string; metric?: Metric; detail: string; tone?: string }) {
   const value = percentValue(metric);
   const state = toneFor(value);
   const display = value === null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
   return (
     <Card className="rounded-2xl border-border/70 shadow-sm">
-      <CardContent className="flex min-h-[190px] flex-col items-center justify-center p-5 text-center">
-        <div className="mb-3 flex w-full items-center justify-between">
-          <div className={`flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 ${tone}`}><Icon className="h-4 w-4" /></div>
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">agente Windows</span>
+      <CardContent className="p-5">
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3"><div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 ${tone}`}><Icon className="h-5 w-5" /></div><div><p className="text-sm font-semibold text-foreground">{title}</p><p className="mt-0.5 text-xs text-muted-foreground">{detail}</p></div></div>
+          <span className={`font-mono text-xl font-semibold tracking-tight ${state.text}`}>{display}</span>
         </div>
-        <div className="relative flex h-24 w-24 items-center justify-center rounded-full" style={{ background: `conic-gradient(${state.color} ${value ?? 0}%, hsl(var(--muted)) 0)` }}>
-          <div className="flex h-[76px] w-[76px] flex-col items-center justify-center rounded-full bg-card">
-            <span className={`text-xl font-semibold tracking-tight ${state.text}`}>{display}</span>
-            <span className="text-[9px] uppercase tracking-wider text-muted-foreground">{state.label}</span>
-          </div>
-        </div>
-        <p className="mt-3 text-sm font-semibold text-foreground">{title}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+        <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-[0.14em] text-muted-foreground"><span>Uso do recurso</span><span>{state.label}</span></div>
+        <div className="h-3 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full transition-all duration-500" style={{ width: `${value ?? 0}%`, background: `linear-gradient(90deg, ${state.color}99, ${state.color})` }} /></div>
+        <div className="mt-3 flex justify-between text-xs text-muted-foreground"><span>0%</span><span>Atualizado pelo agente Windows</span><span>100%</span></div>
       </CardContent>
     </Card>
   );
@@ -121,12 +116,12 @@ export default function WindowsComputerDetail() {
         <Badge variant="outline" className={statusLabel === "Online" ? "w-fit border-emerald-300 px-3 py-1.5 text-emerald-700" : statusLabel === "Offline" ? "w-fit border-red-300 px-3 py-1.5 text-red-700" : "w-fit px-3 py-1.5"}>{statusLabel === "Online" ? <CheckCircle2 className="mr-1.5 h-4 w-4" /> : <CircleAlert className="mr-1.5 h-4 w-4" />}{statusLabel}</Badge>
       </header>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <RadialMetric icon={Cpu} title="CPU" metric={cpu} detail={device.model || "Processador"} />
-        <RadialMetric icon={MemoryStick} title="Memória" metric={memory} detail={memory ? `${metricText(metricByKey.get("memory_available_gb"))} GB disponíveis` : "Aguardando agente"} tone="text-violet-600" />
-        <RadialMetric icon={HardDrive} title="Disco C:" metric={disk} detail={diskTotal ? `${metricText(diskTotal)} ${diskTotal.unit || "GB"} totais` : "Armazenamento"} tone="text-amber-600" />
-        <RadialMetric icon={Thermometer} title="Temperatura" metric={temperature} detail="CPU, GPU e placa-mãe conforme sensores" tone="text-rose-600" />
+      <div className="mb-6 grid gap-4 xl:grid-cols-3">
+        <ResourceUsageBar icon={Cpu} title="CPU" metric={cpu} detail={device.model || "Utilização do processador"} />
+        <ResourceUsageBar icon={MemoryStick} title="RAM" metric={memory} detail={memory ? `${metricText(metricByKey.get("memory_available_gb"))} GB disponíveis` : "Utilização da memória"} tone="text-violet-600" />
+        <ResourceUsageBar icon={HardDrive} title="Disco C:" metric={disk} detail={diskTotal ? `${metricText(diskTotal)} ${diskTotal.unit || "GB"} de capacidade` : "Utilização do armazenamento"} tone="text-amber-600" />
       </div>
+      <div className="mb-6 grid gap-4 sm:grid-cols-2"><Card className="rounded-2xl border-border/70 shadow-sm"><CardContent className="flex items-center justify-between gap-4 p-5"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600"><Thermometer className="h-5 w-5" /></div><div><p className="text-sm font-semibold">Temperatura</p><p className="text-xs text-muted-foreground">CPU, GPU e placa-mãe conforme sensores</p></div></div><span className="font-mono text-lg font-semibold">{temperature ? `${metricText(temperature)} °C` : "Indisponível"}</span></CardContent></Card></div>
 
       <div className="grid gap-6 xl:grid-cols-[1.25fr_.75fr]">
         <div className="space-y-6">
