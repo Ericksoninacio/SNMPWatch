@@ -5,9 +5,11 @@ import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
 import { Monitor, Search, Server, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useLocation } from "wouter";
 
 export default function WindowsComputers() {
   const [search, setSearch] = useState("");
+  const [, setLocation] = useLocation();
   const query = trpc.devices.list.useQuery();
   const computers = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
@@ -66,7 +68,7 @@ export default function WindowsComputers() {
             {query.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando computadores…</p> : computers.length === 0 ? <p className="p-6 text-sm text-muted-foreground">Nenhum computador importado do GLPI encontrado.</p> : (
               <div className="divide-y divide-border">
                 {computers.map(device => (
-                  <div key={device.id} className="grid gap-4 px-6 py-5 lg:grid-cols-[1.4fr_1fr_1fr_auto] lg:items-center">
+                  <div key={device.id} role="button" tabIndex={0} onClick={() => setLocation(`/computadores/${device.id}`)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setLocation(`/computadores/${device.id}`); }} className="grid cursor-pointer gap-4 px-6 py-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid-cols-[1.4fr_1fr_1fr_auto] lg:items-center" title="Abrir detalhes do computador">
                     <div className="min-w-0"><p className="truncate font-semibold text-foreground">{device.name}</p><p className="mt-1 text-xs text-muted-foreground">{device.manufacturer || "Fabricante não informado"}{device.model ? ` · ${device.model}` : ""}</p></div>
                     <div><p className="text-xs text-muted-foreground">IP / serial</p><p className="mt-1 text-sm text-foreground">{device.ipAddress}</p><p className="text-xs text-muted-foreground">{device.serialNumber || "Serial não informado"}</p></div>
                     <div><p className="text-xs text-muted-foreground">Sistema / domínio</p><p className="mt-1 text-sm text-foreground">{device.osName || "Windows não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p><p className="text-xs text-muted-foreground">{device.domainName || "Domínio não informado"}</p></div>

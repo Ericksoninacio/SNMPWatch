@@ -12,6 +12,7 @@ import Users from "@/pages/Users";
 import Topology from "@/pages/Topology";
 import Alertas from "@/pages/Alertas";
 import WindowsComputers from "@/pages/WindowsComputers";
+import WindowsComputerDetail from "@/pages/WindowsComputerDetail";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -39,6 +40,7 @@ function Router() {
       <Route path="/servidores">
         <Devices deviceTypeFilter="server" />
       </Route>
+      <Route path="/computadores/:id" component={WindowsComputerDetail} />
       <Route path="/computadores" component={WindowsComputers} />
       <Route path="/active-directory">
         <ModulePage
