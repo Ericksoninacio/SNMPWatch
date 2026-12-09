@@ -317,6 +317,7 @@ export async function getWindowsComputerOverview() {
     const values = byDevice.get(device.id) ?? [];
     const numeric = (key: string) => values.find(metric => metric.metricKey === key)?.valueNumeric ?? null;
     const diskMetric = values.find(metric => metric.metricKey === "disk_C_used_percent") ?? values.find(metric => metric.category === "disk" && metric.metricKey.endsWith("_used_percent"));
+    const networkConnectionType = values.find(metric => metric.metricKey === "network_connection_type")?.valueText ?? null;
     return {
       ...device,
       resourceMetrics: {
@@ -324,6 +325,7 @@ export async function getWindowsComputerOverview() {
         memory: numeric("memory_used_percent"),
         disk: diskMetric?.valueNumeric ?? null,
       },
+      networkConnectionType,
     };
   });
   return {

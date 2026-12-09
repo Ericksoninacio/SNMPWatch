@@ -22,6 +22,7 @@ function MiniResourceBar({ label, value }: { label: string; value: number | null
 
 export default function WindowsComputers() {
   const [search, setSearch] = useState("");
+  const [activeFilter, setActiveFilter] = useState<"all" | "online" | "pending" | "local" | "vpn">("all");
   const [, setLocation] = useLocation();
   const overviewQuery = trpc.devices.windowsOverview.useQuery(undefined, { refetchInterval: 30_000 });
   const allComputers = overviewQuery.data?.computers ?? [];
@@ -29,6 +30,11 @@ export default function WindowsComputers() {
     const needle = search.trim().toLocaleLowerCase();
     return allComputers.filter(device => {
       if (device.source !== "glpi") return false;
+      const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
+      if (activeFilter === "online" && !isOnline) return false;
+      if (activeFilter === "pending" && isOnline) return false;
+      if (activeFilter === "local" && !device.networkConnectionType?.includes("REDE_LOCAL")) return false;
+      if (activeFilter === "vpn" && !device.networkConnectionType?.includes("VPN")) return false;
       if (!needle) return true;
       return [
         device.name,
@@ -42,8 +48,15 @@ export default function WindowsComputers() {
         device.model,
       ].some(value => value?.toLocaleLowerCase().includes(needle));
     });
-  }, [allComputers, search]);
+  }, [activeFilter, allComputers, search]);
   const summary = overviewQuery.data?.summary ?? { imported: allComputers.length, online: 0, offlineOrPending: allComputers.length, localNetwork: 0, vpn: 0 };
+  const summaryCards = [
+    { key: "all" as const, label: "Computadores importados", value: summary.imported, icon: Monitor, color: "text-primary", valueColor: "text-foreground" },
+    { key: "online" as const, label: "Online", value: summary.online, icon: ShieldCheck, color: "text-emerald-600", valueColor: "text-emerald-700" },
+    { key: "pending" as const, label: "Offline ou aguardando agente", value: summary.offlineOrPending, icon: Server, color: "text-amber-600", valueColor: "text-amber-700" },
+    { key: "local" as const, label: "Rede local", value: summary.localNetwork, icon: Wifi, color: "text-sky-600", valueColor: "text-sky-700" },
+    { key: "vpn" as const, label: "VPN", value: summary.vpn, icon: Globe2, color: "text-violet-600", valueColor: "text-violet-700" },
+  ];
 
   return (
     <DashboardLayout>
@@ -67,17 +80,18 @@ export default function WindowsComputers() {
         </header>
 
         <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Monitor className="h-8 w-8 text-primary" /><div><p className="text-xs text-muted-foreground">Computadores importados</p><p className="text-2xl font-semibold">{summary.imported}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><ShieldCheck className="h-8 w-8 text-emerald-600" /><div><p className="text-xs text-muted-foreground">Online</p><p className="text-2xl font-semibold text-emerald-700">{summary.online}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Server className="h-8 w-8 text-amber-600" /><div><p className="text-xs text-muted-foreground">Offline ou aguardando agente</p><p className="text-2xl font-semibold text-amber-700">{summary.offlineOrPending}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Wifi className="h-8 w-8 text-sky-600" /><div><p className="text-xs text-muted-foreground">Rede local</p><p className="text-2xl font-semibold text-sky-700">{summary.localNetwork}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Globe2 className="h-8 w-8 text-violet-600" /><div><p className="text-xs text-muted-foreground">VPN</p><p className="text-2xl font-semibold text-violet-700">{summary.vpn}</p></div></CardContent></Card>
+          {summaryCards.map(({ key, label, value, icon: Icon, color, valueColor }) => (
+            <Card key={key} role="button" tabIndex={0} onClick={() => setActiveFilter(key)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setActiveFilter(key); }} className={`cursor-pointer rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeFilter === key ? "border-primary bg-primary/[0.04] shadow-sm ring-1 ring-primary/30" : ""}`} title={`Filtrar por: ${label}`}>
+              <CardContent className="flex items-center gap-4 p-5"><Icon className={`h-8 w-8 ${color}`} /><div><p className="text-xs text-muted-foreground">{label}</p><p className={`text-2xl font-semibold ${valueColor}`}>{value}</p></div></CardContent>
+            </Card>
+          ))}
         </div>
 
         <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="border-b border-muted px-6 py-5">
             <CardTitle className="text-lg">Inventário de computadores</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">A origem patrimonial é o GLPI. CPU, RAM, discos, SMART, temperatura e alertas serão preenchidos pelo agente Windows.</p>
+            {activeFilter !== "all" && <button type="button" onClick={() => setActiveFilter("all")} className="mt-3 text-xs font-medium text-primary hover:underline">Remover filtro e mostrar todos</button>}
           </CardHeader>
           <CardContent className="p-0">
             {overviewQuery.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando computadores…</p> : computers.length === 0 ? <p className="p-6 text-sm text-muted-foreground">Nenhum computador importado do GLPI encontrado.</p> : (
