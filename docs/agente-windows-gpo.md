@@ -85,7 +85,17 @@ O instalador:
 5. Cria a tarefa agendada `SNMPWatch Agent` executada como `SYSTEM`.
 6. Envia heartbeat a cada cinco minutos.
 
-O primeiro agente coleta CPU, RAM, discos lógicos, sistema operacional, domínio, IP e hostname. SMART, antivírus, firewall, uptime detalhado e conciliação de hardware entram na segunda versão da coleta.
+O agente coleta CPU, RAM, discos lógicos, sistema operacional, domínio, IP, hostname, fabricante, modelo e número de série. Quando o Windows disponibiliza os dados, também envia uptime, processos, SMART, temperatura de disco, desgaste, BIOS, placa-mãe, módulos de memória, GPU, bateria, TPM, Secure Boot, BitLocker, Defender, Firewall e diagnósticos resumidos.
+
+### Rede, VPN e rede local
+
+O agente classifica as interfaces pelo endereço IPv4, sem depender do nome do adaptador. As faixas atuais são `192.168.1.0/24` para VPN e `172.15.20.0/24` para rede local. A classificação pode ser `VPN`, `REDE_LOCAL`, `VPN + REDE_LOCAL`, `OUTRA_REDE` ou `DESCONHECIDA`.
+
+Também são enviados, quando disponíveis, nome da interface, MAC, IPv4, IPv6, gateway, DNS, estado, velocidade, interface ativa e IP ativo. As métricas principais são `network_connection_type`, `network_vpn_connected`, `network_lan_connected`, `network_active_interface`, `network_active_ip` e `network_gateway`.
+
+Os dados ausentes não são enviados como zero. Um sensor ou recurso não suportado pelo hardware, firmware, edição do Windows ou permissões da conta fica indicado como indisponível na interface.
+
+O heartbeat continua limitado a um snapshot atual. O histórico de CPU, RAM, tráfego, temperatura e diagnósticos ainda requer uma estrutura de retenção separada.
 
 ## 5. Validar em uma estação piloto
 

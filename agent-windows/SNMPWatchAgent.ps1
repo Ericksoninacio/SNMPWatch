@@ -29,6 +29,37 @@ function Add-TextMetric($list, $category, $key, $label, $text) {
   }
 }
 
+function Test-IPv4InCidr($ipAddress, $cidr) {
+  try {
+    $parts = $cidr.Split('/')
+    $network = [System.Net.IPAddress]::Parse($parts[0]).GetAddressBytes()
+    $address = [System.Net.IPAddress]::Parse($ipAddress).GetAddressBytes()
+    $prefix = [int]$parts[1]
+    $bytes = [int][Math]::Floor($prefix / 8)
+    $remainder = $prefix % 8
+    for ($index = 0; $index -lt $bytes; $index++) { if ($network[$index] -ne $address[$index]) { return $false } }
+    if ($remainder -gt 0) {
+      $mask = [byte](256 - [Math]::Pow(2, 8 - $remainder))
+      if (($network[$bytes] -band $mask) -ne ($address[$bytes] -band $mask)) { return $false }
+    }
+    return $true
+  } catch { return $false }
+}
+
+function Get-NetworkClassification($ipAddresses) {
+  $hasVpn = $false
+  $hasLan = $false
+  foreach ($ip in $ipAddresses) {
+    if (Test-IPv4InCidr $ip "192.168.1.0/24") { $hasVpn = $true }
+    if (Test-IPv4InCidr $ip "172.15.20.0/24") { $hasLan = $true }
+  }
+  if ($hasVpn -and $hasLan) { return "VPN + REDE_LOCAL" }
+  if ($hasVpn) { return "VPN" }
+  if ($hasLan) { return "REDE_LOCAL" }
+  if ($ipAddresses.Count -gt 0) { return "OUTRA_REDE" }
+  return "DESCONHECIDA"
+}
+
 $hostname = $env:COMPUTERNAME
 $os = Get-CimInstance Win32_OperatingSystem
 $computer = Get-CimInstance Win32_ComputerSystem
@@ -128,6 +159,106 @@ try {
     $enabled = @($firewall | Where-Object Enabled).Count
     Add-TextMetric $metrics "security" "firewall_status" "Firewall" ("{0}/{1} perfis ativos" -f $enabled, $firewall.Count)
   }
+} catch {}
+
+# Inventário avançado de CPU, memória, placa-mãe, BIOS, GPU e bateria.
+try {
+  Add-Metric $metrics "cpu" "cpu_current_mhz" "Frequência atual" ([double]$processors[0].CurrentClockSpeed) "MHz"
+  Add-Metric $metrics "cpu" "cpu_max_mhz" "Frequência máxima" ([double]$processors[0].MaxClockSpeed) "MHz"
+  Add-Metric $metrics "cpu" "cpu_l2_cache_kb" "Cache L2" ([double]$processors[0].L2CacheSize) "KB"
+  Add-Metric $metrics "cpu" "cpu_l3_cache_kb" "Cache L3" ([double]$processors[0].L3CacheSize) "KB"
+  Add-TextMetric $metrics "cpu" "cpu_virtualization" "Virtualização" ($(if ($processors[0].VirtualizationFirmwareEnabled) { "Habilitada" } else { "Desabilitada ou não informado" }))
+} catch {}
+try {
+  $memoryModules = @(Get-CimInstance Win32_PhysicalMemory)
+  Add-Metric $metrics "memory" "memory_module_count" "Módulos de memória" ([double]$memoryModules.Count) "módulos"
+  $moduleIndex = 1
+  foreach ($module in $memoryModules) {
+    $moduleName = "memory_module_{0}" -f $moduleIndex
+    Add-Metric $metrics "memory" ($moduleName + "_gb") ("Capacidade do módulo {0}" -f $moduleIndex) ([double]($module.Capacity / 1GB)) "GB"
+    Add-TextMetric $metrics "memory" ($moduleName + "_manufacturer") ("Fabricante do módulo {0}" -f $moduleIndex) ([string]$module.Manufacturer)
+    Add-TextMetric $metrics "memory" ($moduleName + "_part_number") ("Modelo do módulo {0}" -f $moduleIndex) ([string]$module.PartNumber)
+    Add-Metric $metrics "memory" ($moduleName + "_speed_mhz") ("Frequência do módulo {0}" -f $moduleIndex) ([double]$module.ConfiguredClockSpeed) "MHz"
+    $moduleIndex++
+  }
+} catch {}
+try {
+  $bios = Get-CimInstance Win32_BIOS
+  $baseboard = Get-CimInstance Win32_BaseBoard
+  Add-TextMetric $metrics "motherboard" "motherboard_manufacturer" "Fabricante da placa-mãe" ([string]$baseboard.Manufacturer)
+  Add-TextMetric $metrics "motherboard" "motherboard_model" "Modelo da placa-mãe" ([string]$baseboard.Product)
+  Add-TextMetric $metrics "motherboard" "motherboard_serial" "Série da placa-mãe" ([string]$baseboard.SerialNumber)
+  Add-TextMetric $metrics "bios" "bios_version" "Versão da BIOS" ([string]$bios.SMBIOSBIOSVersion)
+  Add-TextMetric $metrics "bios" "bios_date" "Data da BIOS" ([string]$bios.ReleaseDate)
+  Add-TextMetric $metrics "bios" "firmware_type" "Firmware" ($(if (Get-Command Confirm-SecureBootUEFI -ErrorAction SilentlyContinue) { "UEFI" } else { "Legacy ou não informado" }))
+} catch {}
+try {
+  $gpus = @(Get-CimInstance Win32_VideoController)
+  $gpuIndex = 1
+  foreach ($gpu in $gpus) {
+    $gpuName = "gpu_{0}" -f $gpuIndex
+    Add-TextMetric $metrics "gpu" ($gpuName + "_model") ("GPU {0}" -f $gpuIndex) ([string]$gpu.Name)
+    Add-TextMetric $metrics "gpu" ($gpuName + "_driver") ("Driver da GPU {0}" -f $gpuIndex) ([string]$gpu.DriverVersion)
+    Add-Metric $metrics "gpu" ($gpuName + "_memory_mb") ("Memória da GPU {0}" -f $gpuIndex) ([double]($gpu.AdapterRAM / 1MB)) "MB"
+    Add-TextMetric $metrics "gpu" ($gpuName + "_status") ("Estado da GPU {0}" -f $gpuIndex) ([string]$gpu.Status)
+    $gpuIndex++
+  }
+} catch {}
+try {
+  $batteries = @(Get-CimInstance Win32_Battery)
+  foreach ($battery in $batteries) {
+    Add-Metric $metrics "battery" "battery_design_capacity" "Capacidade original da bateria" ([double]$battery.DesignCapacity) "mWh"
+    Add-Metric $metrics "battery" "battery_full_charge_capacity" "Capacidade atual da bateria" ([double]$battery.FullChargeCapacity) "mWh"
+    Add-Metric $metrics "battery" "battery_charge_percent" "Carga da bateria" ([double]$battery.EstimatedChargeRemaining) "%"
+    Add-TextMetric $metrics "battery" "battery_status" "Estado da bateria" ([string]$battery.Status)
+  }
+} catch {}
+
+# Rede: cada adaptador é classificado pelos IPs e pelas faixas configuradas.
+try {
+  $networkIps = @()
+  $networkAdapters = @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -ne "Disabled" })
+  $adapterIndex = 1
+  foreach ($adapter in $networkAdapters) {
+    $adapterName = "network_interface_{0}" -f $adapterIndex
+    $ipConfig = Get-NetIPConfiguration -InterfaceIndex $adapter.ifIndex -ErrorAction SilentlyContinue
+    $ipv4 = @($ipConfig.IPv4Address | ForEach-Object { $_.IPAddress } | Where-Object { $_ -and $_ -notmatch '^169\.254\.' -and $_ -ne '127.0.0.1' })
+    $ipv6 = @($ipConfig.IPv6Address | ForEach-Object { $_.IPAddress } | Where-Object { $_ })
+    $networkIps += $ipv4
+    Add-TextMetric $metrics "network" ($adapterName + "_name") ("Interface {0}" -f $adapterIndex) ([string]$adapter.Name)
+    Add-TextMetric $metrics "network" ($adapterName + "_mac") ("MAC {0}" -f $adapterIndex) ([string]$adapter.MacAddress)
+    Add-TextMetric $metrics "network" ($adapterName + "_status") ("Estado da interface {0}" -f $adapterIndex) ([string]$adapter.Status)
+    Add-TextMetric $metrics "network" ($adapterName + "_ipv4") ("IPv4 {0}" -f $adapterIndex) (($ipv4 -join ", "))
+    Add-TextMetric $metrics "network" ($adapterName + "_ipv6") ("IPv6 {0}" -f $adapterIndex) (($ipv6 -join ", "))
+    Add-TextMetric $metrics "network" ($adapterName + "_gateway") ("Gateway {0}" -f $adapterIndex) ([string]$ipConfig.IPv4DefaultGateway.NextHop)
+    Add-TextMetric $metrics "network" ($adapterName + "_dns") ("DNS {0}" -f $adapterIndex) ((@($ipConfig.DnsServer.ServerAddresses) -join ", "))
+    Add-Metric $metrics "network" ($adapterName + "_speed_mbps") ("Velocidade {0}" -f $adapterIndex) ([double]($adapter.LinkSpeed -replace '[^0-9.]', '')) "Mbps"
+    $adapterIndex++
+  }
+  $classification = Get-NetworkClassification $networkIps
+  Add-TextMetric $metrics "network" "network_connection_type" "Tipo de conexão" $classification
+  Add-TextMetric $metrics "network" "network_vpn_connected" "VPN conectada" ($(if ($classification -match "VPN") { "Sim" } else { "Não" }))
+  Add-TextMetric $metrics "network" "network_lan_connected" "Rede local conectada" ($(if ($classification -match "REDE_LOCAL") { "Sim" } else { "Não" }))
+  if ($networkIps.Count -gt 0) { Add-TextMetric $metrics "network" "network_active_ip" "IP ativo" ([string]$networkIps[0]) }
+  $activeConfig = Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -and $_.NetProfile.Name } | Select-Object -First 1
+  if ($activeConfig) {
+    Add-TextMetric $metrics "network" "network_active_interface" "Interface ativa" ([string]$activeConfig.InterfaceAlias)
+    Add-TextMetric $metrics "network" "network_gateway" "Gateway ativo" ([string]$activeConfig.IPv4DefaultGateway.NextHop)
+  }
+} catch {}
+
+# Diagnóstico resumido, sem gerar alertas duplicados nem modificar o sistema.
+try {
+  $problemDevices = @(Get-CimInstance Win32_PnPEntity -Filter "ConfigManagerErrorCode <> 0" -ErrorAction Stop)
+  Add-Metric $metrics "diagnostics" "problem_device_count" "Dispositivos com erro" ([double]$problemDevices.Count) "dispositivos"
+} catch {}
+try {
+  $criticalEvents = @(Get-WinEvent -FilterHashtable @{ LogName="System"; Level=1,2; StartTime=(Get-Date).AddHours(-24) } -MaxEvents 200 -ErrorAction Stop)
+  Add-Metric $metrics "diagnostics" "critical_event_count_24h" "Eventos críticos em 24h" ([double]$criticalEvents.Count) "eventos"
+} catch {}
+try {
+  $unexpectedShutdowns = @(Get-WinEvent -FilterHashtable @{ LogName="System"; Id=41,6008; StartTime=(Get-Date).AddDays(-7) } -MaxEvents 100 -ErrorAction Stop)
+  Add-Metric $metrics "diagnostics" "unexpected_shutdown_count_7d" "Reinicializações inesperadas em 7 dias" ([double]$unexpectedShutdowns.Count) "eventos"
 } catch {}
 
 $payload = @{
