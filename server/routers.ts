@@ -38,6 +38,10 @@ import {
   deleteNetworkRange,
   getWeatherSettings,
   saveWeatherSettings,
+  getGlpiSettings,
+  saveGlpiSettings,
+  markGlpiSync,
+  upsertGlpiComputer,
   exportApplicationBackup,
   restoreApplicationBackup,
   listUsers,
@@ -64,6 +68,13 @@ import {
 import { hashPassword } from "./passwords";
 import { runDiagnostic } from "./diagnostics";
 import { collectNetworkLocator } from "./snmpLocator";
+import {
+  decryptGlpiSecret,
+  encryptGlpiSecret,
+  listGlpiComputers,
+  mapGlpiComputer,
+  testGlpiConnection,
+} from "./glpi";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -299,6 +310,76 @@ export const appRouter = router({
         enabled: settings ? settings.enabled === 1 : true,
         displayName: settings?.displayName ?? "",
       });
+    }),
+  }),
+
+  glpi: router({
+    config: localAdminProcedure.query(async () => {
+      const settings = await getGlpiSettings();
+      return settings
+        ? {
+            baseUrl: settings.baseUrl,
+            enabled: settings.enabled === 1,
+            syncIntervalMinutes: settings.syncIntervalMinutes,
+            hasAppToken: Boolean(settings.appTokenEncrypted),
+            hasUserToken: Boolean(settings.userTokenEncrypted),
+            lastSyncAt: settings.lastSyncAt,
+            lastError: settings.lastError,
+          }
+        : {
+            baseUrl: "",
+            enabled: false,
+            syncIntervalMinutes: 30,
+            hasAppToken: false,
+            hasUserToken: false,
+            lastSyncAt: null,
+            lastError: null,
+          };
+    }),
+    save: localAdminProcedure
+      .input(z.object({
+        baseUrl: z.string().trim().url().max(300),
+        appToken: z.string().trim().max(500).optional(),
+        userToken: z.string().trim().max(500).optional(),
+        enabled: z.boolean(),
+        syncIntervalMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
+      }))
+      .mutation(async ({ input }) => {
+        await saveGlpiSettings({
+          baseUrl: input.baseUrl,
+          appTokenEncrypted: input.appToken ? encryptGlpiSecret(input.appToken) : undefined,
+          userTokenEncrypted: input.userToken ? encryptGlpiSecret(input.userToken) : undefined,
+          enabled: input.enabled,
+          syncIntervalMinutes: input.syncIntervalMinutes,
+        });
+        return { success: true as const };
+      }),
+    test: localAdminProcedure.mutation(async () => {
+      const settings = await getGlpiSettings();
+      if (!settings) throw new Error("Configure o GLPI antes de testar");
+      return testGlpiConnection({
+        baseUrl: settings.baseUrl,
+        appToken: decryptGlpiSecret(settings.appTokenEncrypted),
+        userToken: decryptGlpiSecret(settings.userTokenEncrypted),
+      });
+    }),
+    sync: localAdminProcedure.mutation(async () => {
+      const settings = await getGlpiSettings();
+      if (!settings) throw new Error("Configure o GLPI antes de sincronizar");
+      try {
+        const rows = await listGlpiComputers({
+          baseUrl: settings.baseUrl,
+          appToken: decryptGlpiSecret(settings.appTokenEncrypted),
+          userToken: decryptGlpiSecret(settings.userTokenEncrypted),
+        });
+        for (const row of rows) await upsertGlpiComputer(mapGlpiComputer(row));
+        await markGlpiSync({ success: true });
+        return { success: true as const, imported: rows.length };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Falha ao sincronizar o GLPI";
+        await markGlpiSync({ success: false, error: message });
+        throw new Error(message);
+      }
     }),
   }),
 

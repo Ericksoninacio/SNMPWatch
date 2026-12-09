@@ -11,6 +11,7 @@ import Settings from "@/pages/Settings";
 import Users from "@/pages/Users";
 import Topology from "@/pages/Topology";
 import Alertas from "@/pages/Alertas";
+import WindowsComputers from "@/pages/WindowsComputers";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -37,6 +38,14 @@ function Router() {
       </Route>
       <Route path="/servidores">
         <Devices deviceTypeFilter="server" />
+      </Route>
+      <Route path="/computadores" component={WindowsComputers} />
+      <Route path="/active-directory">
+        <ModulePage
+          eyebrow="Diretório corporativo"
+          title="Active Directory"
+          description="A organização por domínio, grupos e unidades organizacionais será vinculada aos computadores importados do GLPI na próxima etapa."
+        />
       </Route>
       <Route path="/facial">
         <Devices deviceTypeFilter="facial" />

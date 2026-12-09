@@ -34,6 +34,14 @@ export const devices = sqliteTable("devices", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   ipAddress: text("ipAddress").notNull(),
+  source: text("source").default("manual").notNull(),
+  glpiId: integer("glpiId"),
+  serialNumber: text("serialNumber"),
+  osName: text("osName"),
+  osVersion: text("osVersion"),
+  domainName: text("domainName"),
+  agentTokenHash: text("agentTokenHash"),
+  agentLastSeenAt: timestamp("agentLastSeenAt"),
   port: integer("port").default(161).notNull(),
   deviceType: text("deviceType", {
     enum: [
@@ -249,6 +257,22 @@ export const networkRanges = sqliteTable("networkRanges", {
     .$onUpdate(() => new Date()),
 });
 
+export const glpiSettings = sqliteTable("glpiSettings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  baseUrl: text("baseUrl").notNull(),
+  appTokenEncrypted: text("appTokenEncrypted").notNull(),
+  userTokenEncrypted: text("userTokenEncrypted").notNull(),
+  enabled: integer("enabled").default(0).notNull(),
+  syncIntervalMinutes: integer("syncIntervalMinutes").default(30).notNull(),
+  lastSyncAt: timestamp("lastSyncAt"),
+  lastError: text("lastError"),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
 export const stpSnapshots = sqliteTable("stpSnapshots", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   deviceId: integer("deviceId").notNull().unique(),
@@ -319,6 +343,7 @@ export type EmailNotificationRecipient =
 export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;
 export type WeatherSetting = typeof weatherSettings.$inferSelect;
+export type GlpiSetting = typeof glpiSettings.$inferSelect;
 export type StpSnapshot = typeof stpSnapshots.$inferSelect;
 export type StpPort = typeof stpPorts.$inferSelect;
 export type TopologyLink = typeof topologyLinks.$inferSelect;

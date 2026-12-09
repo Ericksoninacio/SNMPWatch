@@ -10,6 +10,7 @@ import {
   deviceMetrics,
   emailNotificationRecipients,
   emailNotificationSettings,
+  glpiSettings,
   InsertDevice,
   InsertDeviceMetric,
   InsertNetworkRange,
@@ -23,6 +24,7 @@ import {
   weatherSettings,
   users,
 } from "../drizzle/schema";
+import type { ImportedGlpiComputer } from "./glpi";
 import { ENV } from "./_core/env";
 import { hashPassword } from "./passwords";
 
@@ -253,6 +255,13 @@ export async function listDevices() {
       id: devices.id,
       name: devices.name,
       ipAddress: devices.ipAddress,
+      source: devices.source,
+      glpiId: devices.glpiId,
+      serialNumber: devices.serialNumber,
+      osName: devices.osName,
+      osVersion: devices.osVersion,
+      domainName: devices.domainName,
+      agentLastSeenAt: devices.agentLastSeenAt,
       port: devices.port,
       deviceType: devices.deviceType,
       manufacturer: devices.manufacturer,
@@ -327,6 +336,83 @@ export async function getDeviceById(id: number) {
     .where(eq(devices.id, id))
     .limit(1);
   return result[0];
+}
+
+export async function getGlpiSettings() {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(glpiSettings).limit(1);
+  return rows[0];
+}
+
+export async function saveGlpiSettings(input: {
+  baseUrl: string;
+  appTokenEncrypted?: string;
+  userTokenEncrypted?: string;
+  enabled: boolean;
+  syncIntervalMinutes: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const current = await db.select().from(glpiSettings).limit(1);
+  const values = {
+    baseUrl: input.baseUrl,
+    enabled: input.enabled ? 1 : 0,
+    syncIntervalMinutes: input.syncIntervalMinutes,
+  } as const;
+  if (current[0]) {
+    await db.update(glpiSettings).set({
+      ...values,
+      ...(input.appTokenEncrypted ? { appTokenEncrypted: input.appTokenEncrypted } : {}),
+      ...(input.userTokenEncrypted ? { userTokenEncrypted: input.userTokenEncrypted } : {}),
+    }).where(eq(glpiSettings.id, current[0].id));
+    return { id: current[0].id };
+  }
+  if (!input.appTokenEncrypted || !input.userTokenEncrypted)
+    throw new Error("Os tokens do GLPI são obrigatórios na primeira configuração");
+  const result = await db.insert(glpiSettings).values({
+    ...values,
+    appTokenEncrypted: input.appTokenEncrypted,
+    userTokenEncrypted: input.userTokenEncrypted,
+  });
+  return { id: Number(result.lastInsertRowid) };
+}
+
+export async function markGlpiSync(input: { success: boolean; error?: string | null }) {
+  const db = await getDb();
+  if (!db) return;
+  const current = await db.select({ id: glpiSettings.id }).from(glpiSettings).limit(1);
+  if (!current[0]) return;
+  await db.update(glpiSettings).set({
+    lastSyncAt: new Date(),
+    lastError: input.success ? null : input.error ?? "Falha desconhecida",
+  }).where(eq(glpiSettings.id, current[0].id));
+}
+
+export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const current = await db.select({ id: devices.id }).from(devices).where(eq(devices.glpiId, input.glpiId)).limit(1);
+  const values = {
+    name: input.name,
+    ipAddress: input.ipAddress,
+    source: "glpi",
+    glpiId: input.glpiId,
+    serialNumber: input.serialNumber,
+    manufacturer: input.manufacturer,
+    model: input.model,
+    osName: input.osName,
+    osVersion: input.osVersion,
+    domainName: input.domainName,
+    location: input.location,
+    deviceType: "server" as const,
+  };
+  if (current[0]) {
+    await db.update(devices).set(values).where(eq(devices.id, current[0].id));
+    return current[0].id;
+  }
+  const result = await db.insert(devices).values(values);
+  return Number(result.lastInsertRowid);
 }
 
 export async function createDevice(input: InsertDevice) {

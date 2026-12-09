@@ -11,6 +11,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { ensureLocalAdmin, getDb } from "../db";
 import { startPollingWorker } from "../polling";
+import { startGlpiSyncWorker } from "../glpiSync";
 import { serveStatic, setupVite } from "./vite";
 
 async function runDatabaseMigrations() {
@@ -77,6 +78,7 @@ async function startServer() {
   server.listen(port, "0.0.0.0", () => {
     console.log(`Server listening on port ${port}`);
     startPollingWorker();
+    startGlpiSyncWorker();
   });
 }
 

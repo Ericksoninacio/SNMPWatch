@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
 import {
   ArchiveRestore,
+  Database,
   Download,
   LocateFixed,
   Mail,
@@ -25,6 +26,7 @@ import { toast } from "sonner";
 export default function Settings() {
   const query = trpc.emailNotifications.config.useQuery();
   const weatherQuery = trpc.weather.config.useQuery();
+  const glpiQuery = trpc.glpi.config.useQuery();
   const backupQuery = trpc.backup.export.useQuery(undefined, {
     enabled: false,
   });
@@ -44,6 +46,11 @@ export default function Settings() {
   const [longitude, setLongitude] = useState("-54.683864");
   const [timezone, setTimezone] = useState("America/Cuiaba");
   const [refreshMinutes, setRefreshMinutes] = useState<15 | 30 | 60>(30);
+  const [glpiBaseUrl, setGlpiBaseUrl] = useState("");
+  const [glpiAppToken, setGlpiAppToken] = useState("");
+  const [glpiUserToken, setGlpiUserToken] = useState("");
+  const [glpiEnabled, setGlpiEnabled] = useState(false);
+  const [glpiRefreshMinutes, setGlpiRefreshMinutes] = useState<15 | 30 | 60>(30);
 
   useEffect(() => {
     if (!query.data) return;
@@ -63,6 +70,13 @@ export default function Settings() {
     setTimezone(weatherQuery.data.timezone);
     setRefreshMinutes(weatherQuery.data.refreshIntervalMinutes as 15 | 30 | 60);
   }, [weatherQuery.data]);
+
+  useEffect(() => {
+    if (!glpiQuery.data) return;
+    setGlpiBaseUrl(glpiQuery.data.baseUrl);
+    setGlpiEnabled(glpiQuery.data.enabled);
+    setGlpiRefreshMinutes(glpiQuery.data.syncIntervalMinutes as 15 | 30 | 60);
+  }, [glpiQuery.data]);
 
   const save = trpc.emailNotifications.save.useMutation({
     onSuccess: async () => {
@@ -99,6 +113,26 @@ export default function Settings() {
       toast.success("Configuração climática salva");
     },
     onError: error => toast.error(error.message),
+  });
+  const glpiSave = trpc.glpi.save.useMutation({
+    onSuccess: async () => {
+      setGlpiAppToken("");
+      setGlpiUserToken("");
+      await glpiQuery.refetch();
+      toast.success("Configuração do GLPI salva");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const glpiTest = trpc.glpi.test.useMutation({
+    onSuccess: result => toast.success(`Conexão com GLPI aprovada · ${result.profiles} perfil(is)`),
+    onError: error => toast.error(`Falha na conexão com GLPI: ${error.message}`),
+  });
+  const glpiSync = trpc.glpi.sync.useMutation({
+    onSuccess: async result => {
+      await glpiQuery.refetch();
+      toast.success(`${result.imported} computador(es) sincronizado(s) do GLPI`);
+    },
+    onError: error => toast.error(`Falha na sincronização: ${error.message}`),
   });
   const restore = trpc.backup.restore.useMutation({
     onSuccess: () => {
@@ -203,6 +237,9 @@ export default function Settings() {
             </TabsTrigger>
             <TabsTrigger value="weather" className="rounded-lg">
               Clima Local
+            </TabsTrigger>
+            <TabsTrigger value="glpi" className="rounded-lg">
+              GLPI e computadores
             </TabsTrigger>
           </TabsList>
           <TabsContent value="general">
@@ -605,6 +642,66 @@ export default function Settings() {
                       ? "Salvando…"
                       : "Salvar configurações"}
                   </Button>
+                </form>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="glpi">
+            <Card className="rounded-2xl border-border bg-card">
+              <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Database className="h-5 w-5 text-primary" /> GLPI e computadores Windows
+                  </CardTitle>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Importe o inventário do GLPI para o SNMPWatch. O GLPI permanece responsável pelo patrimônio; as métricas e alertas ficam no SNMPWatch.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Badge variant="outline">{glpiEnabled ? "Ativo" : "Desativado"}</Badge>
+                  <Switch checked={glpiEnabled} onCheckedChange={setGlpiEnabled} aria-label="Ativar sincronização com GLPI" />
+                </div>
+              </CardHeader>
+              <CardContent className="p-6">
+                <form className="grid gap-5 md:grid-cols-2" onSubmit={event => {
+                  event.preventDefault();
+                  glpiSave.mutate({
+                    baseUrl: glpiBaseUrl,
+                    appToken: glpiAppToken || undefined,
+                    userToken: glpiUserToken || undefined,
+                    enabled: glpiEnabled,
+                    syncIntervalMinutes: glpiRefreshMinutes,
+                  });
+                }}>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label>URL base da API do GLPI</Label>
+                    <Input value={glpiBaseUrl} onChange={event => setGlpiBaseUrl(event.target.value)} placeholder="http://192.168.100.7/glpi/apirest.php" required />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>App-Token</Label>
+                    <Input type="password" value={glpiAppToken} onChange={event => setGlpiAppToken(event.target.value)} placeholder={glpiQuery.data?.hasAppToken ? "Deixe em branco para manter" : "Token da aplicação"} autoComplete="new-password" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>User-Token</Label>
+                    <Input type="password" value={glpiUserToken} onChange={event => setGlpiUserToken(event.target.value)} placeholder={glpiQuery.data?.hasUserToken ? "Deixe em branco para manter" : "Token do usuário"} autoComplete="new-password" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Intervalo de sincronização</Label>
+                    <select value={glpiRefreshMinutes} onChange={event => setGlpiRefreshMinutes(Number(event.target.value) as 15 | 30 | 60)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                      <option value={15}>A cada 15 minutos</option>
+                      <option value={30}>A cada 30 minutos</option>
+                      <option value={60}>A cada 1 hora</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
+                    <Button type="submit" disabled={glpiSave.isPending} className="rounded-xl">{glpiSave.isPending ? "Salvando…" : "Salvar configuração"}</Button>
+                    <Button type="button" variant="outline" disabled={glpiTest.isPending || !glpiQuery.data?.hasAppToken || !glpiQuery.data?.hasUserToken} onClick={() => glpiTest.mutate()} className="rounded-xl">{glpiTest.isPending ? "Testando…" : "Testar conexão"}</Button>
+                    <Button type="button" variant="outline" disabled={glpiSync.isPending || !glpiQuery.data?.hasAppToken || !glpiQuery.data?.hasUserToken} onClick={() => glpiSync.mutate()} className="rounded-xl">{glpiSync.isPending ? "Sincronizando…" : "Sincronizar computadores"}</Button>
+                  </div>
+                  <div className="text-xs text-muted-foreground md:col-span-2">
+                    {glpiQuery.data?.lastSyncAt ? `Última sincronização: ${new Date(glpiQuery.data.lastSyncAt).toLocaleString("pt-BR")}` : "Nenhuma sincronização realizada ainda."}
+                    {glpiQuery.data?.lastError ? ` · Erro: ${glpiQuery.data.lastError}` : ""}
+                  </div>
                 </form>
               </CardContent>
             </Card>
