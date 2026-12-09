@@ -34,6 +34,9 @@ export async function recordAgentHeartbeat(input: {
   domainName?: string;
   osName?: string;
   osVersion?: string;
+  manufacturer?: string;
+  model?: string;
+  serialNumber?: string;
   metrics: Omit<InsertDeviceMetric, "deviceId">[];
 }) {
   const db = await getDb();
@@ -45,6 +48,9 @@ export async function recordAgentHeartbeat(input: {
     ...(input.domainName ? { domainName: input.domainName } : {}),
     ...(input.osName ? { osName: input.osName } : {}),
     ...(input.osVersion ? { osVersion: input.osVersion } : {}),
+    ...(input.manufacturer ? { manufacturer: input.manufacturer } : {}),
+    ...(input.model ? { model: input.model } : {}),
+    ...(input.serialNumber ? { serialNumber: input.serialNumber } : {}),
     agentLastSeenAt: observedAt,
     lastSeenAt: observedAt,
     lastCheckedAt: observedAt,

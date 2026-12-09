@@ -56,7 +56,7 @@ Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
 
 # Uptime e processos
 try {
-  $lastBoot = [Management.ManagementDateTimeConverter]::ToDateTime($os.LastBootUpTime)
+  $lastBoot = [System.Management.ManagementDateTimeConverter]::ToDateTime($os.LastBootUpTime)
   $uptimeSeconds = ((Get-Date) - $lastBoot).TotalSeconds
   Add-Metric $metrics "system" "uptime_seconds" "Tempo ligado" ([double]$uptimeSeconds) "segundos"
   Add-Metric $metrics "system" "uptime_days" "Tempo ligado" ([double]($uptimeSeconds / 86400)) "dias"
@@ -137,6 +137,9 @@ $payload = @{
   domainName = [string]$computer.Domain
   osName = [string]$os.Caption
   osVersion = [string]$os.Version
+  manufacturer = [string]$computer.Manufacturer
+  model = [string]$computer.Model
+  serialNumber = [string](Get-CimInstance Win32_BIOS | Select-Object -ExpandProperty SerialNumber -ErrorAction SilentlyContinue)
   metrics = @($metrics | Select-Object -First 100)
 } | ConvertTo-Json -Depth 6
 

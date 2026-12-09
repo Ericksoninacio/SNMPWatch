@@ -21,6 +21,9 @@ const heartbeatSchema = z.object({
   domainName: z.string().trim().max(160).optional(),
   osName: z.string().trim().max(120).optional(),
   osVersion: z.string().trim().max(240).optional(),
+  manufacturer: z.string().trim().max(120).optional(),
+  model: z.string().trim().max(160).optional(),
+  serialNumber: z.string().trim().max(160).optional(),
   metrics: z.array(metricSchema).max(100).default([]),
 });
 
