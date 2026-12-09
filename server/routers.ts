@@ -39,7 +39,7 @@ import {
   getWeatherSettings,
   saveWeatherSettings,
   getGlpiSettings,
-  getWindowsComputerSummary,
+  getWindowsComputerOverview,
   saveGlpiSettings,
   markGlpiSync,
   upsertGlpiComputer,
@@ -413,7 +413,7 @@ export const appRouter = router({
       const result = await listDevices();
       return result ?? [];
     }),
-    windowsSummary: localProcedure.query(() => getWindowsComputerSummary()),
+    windowsOverview: localProcedure.query(() => getWindowsComputerOverview()),
     metrics: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),

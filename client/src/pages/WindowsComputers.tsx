@@ -7,12 +7,24 @@ import { Globe2, Monitor, Search, Server, ShieldCheck, Wifi } from "lucide-react
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 
+function resourceTone(value: number | null) {
+  if (value === null) return { bar: "bg-slate-300", text: "text-muted-foreground" };
+  if (value >= 90) return { bar: "bg-red-500", text: "text-red-600" };
+  if (value >= 75) return { bar: "bg-amber-500", text: "text-amber-600" };
+  return { bar: "bg-emerald-500", text: "text-emerald-600" };
+}
+
+function MiniResourceBar({ label, value }: { label: string; value: number | null }) {
+  const safeValue = value === null ? 0 : Math.max(0, Math.min(100, value));
+  const tone = resourceTone(value);
+  return <div className="min-w-[76px] flex-1"><div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-[0.08em]"><span className="text-muted-foreground">{label}</span><span className={`font-mono text-[11px] normal-case tracking-normal ${tone.text}`}>{value === null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full transition-all ${tone.bar}`} style={{ width: `${safeValue}%` }} /></div></div>;
+}
+
 export default function WindowsComputers() {
   const [search, setSearch] = useState("");
   const [, setLocation] = useLocation();
-  const query = trpc.devices.list.useQuery();
-  const summaryQuery = trpc.devices.windowsSummary.useQuery(undefined, { refetchInterval: 30_000 });
-  const allComputers = useMemo(() => (query.data ?? []).filter(device => device.source === "glpi"), [query.data]);
+  const overviewQuery = trpc.devices.windowsOverview.useQuery(undefined, { refetchInterval: 30_000 });
+  const allComputers = overviewQuery.data?.computers ?? [];
   const computers = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
     return allComputers.filter(device => {
@@ -31,7 +43,7 @@ export default function WindowsComputers() {
       ].some(value => value?.toLocaleLowerCase().includes(needle));
     });
   }, [allComputers, search]);
-  const summary = summaryQuery.data ?? { imported: allComputers.length, online: 0, offlineOrPending: allComputers.length, localNetwork: 0, vpn: 0 };
+  const summary = overviewQuery.data?.summary ?? { imported: allComputers.length, online: 0, offlineOrPending: allComputers.length, localNetwork: 0, vpn: 0 };
 
   return (
     <DashboardLayout>
@@ -68,13 +80,14 @@ export default function WindowsComputers() {
             <p className="mt-1 text-sm text-muted-foreground">A origem patrimonial é o GLPI. CPU, RAM, discos, SMART, temperatura e alertas serão preenchidos pelo agente Windows.</p>
           </CardHeader>
           <CardContent className="p-0">
-            {query.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando computadores…</p> : computers.length === 0 ? <p className="p-6 text-sm text-muted-foreground">Nenhum computador importado do GLPI encontrado.</p> : (
+            {overviewQuery.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando computadores…</p> : computers.length === 0 ? <p className="p-6 text-sm text-muted-foreground">Nenhum computador importado do GLPI encontrado.</p> : (
               <div className="divide-y divide-border">
                 {computers.map(device => (
-                  <div key={device.id} role="button" tabIndex={0} onClick={() => setLocation(`/computadores/${device.id}`)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setLocation(`/computadores/${device.id}`); }} className="grid cursor-pointer gap-4 px-6 py-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid-cols-[1.4fr_1fr_1fr_auto] lg:items-center" title="Abrir detalhes do computador">
+                  <div key={device.id} role="button" tabIndex={0} onClick={() => setLocation(`/computadores/${device.id}`)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setLocation(`/computadores/${device.id}`); }} className="grid cursor-pointer gap-4 px-6 py-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid-cols-[1.3fr_1fr_1fr_1.35fr_auto] lg:items-center" title="Abrir detalhes do computador">
                     <div className="min-w-0"><p className="truncate font-semibold text-foreground">{device.name}</p><p className="mt-1 text-xs text-muted-foreground">{device.manufacturer || "Fabricante não informado"}{device.model ? ` · ${device.model}` : ""}</p></div>
                     <div><p className="text-xs text-muted-foreground">IP / serial</p><p className="mt-1 text-sm text-foreground">{device.ipAddress || "IP não informado"}</p><p className="text-xs text-muted-foreground">{device.serialNumber || "Serial não informado"}</p></div>
                     <div><p className="text-xs text-muted-foreground">Sistema / domínio</p><p className="mt-1 text-sm text-foreground">{device.osName || "Windows não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p><p className="text-xs text-muted-foreground">{device.domainName || "Domínio não informado"}</p></div>
+                    <div className="min-w-0"><p className="mb-2 text-xs text-muted-foreground">Saúde do Hardware</p><div className="flex flex-wrap items-center gap-x-3 gap-y-2"><MiniResourceBar label="CPU" value={device.resourceMetrics.cpu} /><MiniResourceBar label="RAM" value={device.resourceMetrics.memory} /><MiniResourceBar label="Disco" value={device.resourceMetrics.disk} /></div></div>
                     <Badge variant="outline" className={device.status === "online" ? "border-emerald-300 text-emerald-700" : device.status === "offline" && device.agentLastSeenAt ? "border-red-300 text-red-700" : "text-muted-foreground"}>{device.status === "online" && device.agentLastSeenAt ? "Online" : device.status === "offline" && device.agentLastSeenAt ? "Offline" : "Aguardando agente"}</Badge>
                   </div>
                 ))}
