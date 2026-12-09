@@ -83,7 +83,7 @@ O instalador:
 3. Recebe um token exclusivo para aquela estação.
 4. Salva o `deviceId` e o token em `agent.json`.
 5. Cria a tarefa agendada `SNMPWatch Agent` executada como `SYSTEM`.
-6. Envia heartbeat a cada cinco minutos.
+6. Envia heartbeat a cada cinco minutos e também imediatamente a cada logon do Windows.
 
 O agente coleta CPU, RAM, discos lógicos, sistema operacional, domínio, IP, hostname, fabricante, modelo e número de série. Quando o Windows disponibiliza os dados, também envia uptime, processos, SMART, temperatura de disco, desgaste, BIOS, placa-mãe, módulos de memória, GPU, bateria, TPM, Secure Boot, BitLocker, Defender, Firewall e diagnósticos resumidos.
 
@@ -95,7 +95,7 @@ Também são enviados, quando disponíveis, nome da interface, MAC, IPv4, IPv6, 
 
 Os dados ausentes não são enviados como zero. Um sensor ou recurso não suportado pelo hardware, firmware, edição do Windows ou permissões da conta fica indicado como indisponível na interface.
 
-O heartbeat continua limitado a um snapshot atual. O histórico de CPU, RAM, tráfego, temperatura e diagnósticos ainda requer uma estrutura de retenção separada.
+O agente envia `current_interactive_user` com o usuário atualmente conectado e `last_interactive_user` com o último usuário interativo encontrado no log de segurança do Windows. O heartbeat continua limitado a um snapshot atual. O histórico de CPU, RAM, tráfego, temperatura e diagnósticos ainda requer uma estrutura de retenção separada.
 
 ## 5. Validar em uma estação piloto
 

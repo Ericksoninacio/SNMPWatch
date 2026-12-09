@@ -29,6 +29,41 @@ function Add-TextMetric($list, $category, $key, $label, $text) {
   }
 }
 
+function Get-LastInteractiveUser {
+  $ignoredUsers = @(
+    "SYSTEM",
+    "LOCAL SERVICE",
+    "NETWORK SERVICE",
+    "ANONYMOUS LOGON",
+    "DWM-1",
+    "UMFD-0"
+  )
+  try {
+    $events = Get-WinEvent -FilterHashtable @{ LogName="Security"; Id=4624 } -MaxEvents 100 -ErrorAction Stop
+    foreach ($event in $events) {
+      $data = @(([xml]$event.ToXml()).Event.EventData.Data)
+      $userNode = $data | Where-Object { $_.Name -eq "TargetUserName" } | Select-Object -First 1
+      $domainNode = $data | Where-Object { $_.Name -eq "TargetDomainName" } | Select-Object -First 1
+      $logonTypeNode = $data | Where-Object { $_.Name -eq "LogonType" } | Select-Object -First 1
+      $user = [string]$userNode.'#text'
+      $domain = [string]$domainNode.'#text'
+      $logonType = [string]$logonTypeNode.'#text'
+      if ([string]::IsNullOrWhiteSpace($user)) { continue }
+      if (@("2", "7", "10", "11", "12", "13") -notcontains $logonType) { continue }
+      if ($ignoredUsers -contains $user -or $user -match "^(DWM|UMFD)-") { continue }
+      if ([string]::IsNullOrWhiteSpace($domain)) { return $user }
+      return "$domain\$user"
+    }
+  } catch {}
+  try {
+    $fallbackUser = [string](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).UserName
+    if (-not [string]::IsNullOrWhiteSpace($fallbackUser) -and $ignoredUsers -notcontains $fallbackUser -and $fallbackUser -notmatch "^(DWM|UMFD)-") {
+      return $fallbackUser
+    }
+  } catch {}
+  return ""
+}
+
 function Test-IPv4InCidr($ipAddress, $cidr) {
   try {
     $parts = $cidr.Split('/')
@@ -103,6 +138,8 @@ Add-TextMetric $metrics "system" "os_version" "Versão do Windows" ([string]$os.
 Add-TextMetric $metrics "system" "computer_manufacturer" "Fabricante" ([string]$computer.Manufacturer)
 Add-TextMetric $metrics "system" "computer_model" "Modelo" ([string]$computer.Model)
 Add-TextMetric $metrics "system" "computer_serial" "Número de série" ([string](Get-CimInstance Win32_BIOS | Select-Object -ExpandProperty SerialNumber -ErrorAction SilentlyContinue))
+Add-TextMetric $metrics "system" "current_interactive_user" "Usuário atualmente conectado" ([string]$computer.UserName)
+Add-TextMetric $metrics "system" "last_interactive_user" "Último usuário a acessar" (Get-LastInteractiveUser)
 
 # SMART, saúde e temperatura dos discos, quando o módulo Storage expõe esses dados.
 try {
