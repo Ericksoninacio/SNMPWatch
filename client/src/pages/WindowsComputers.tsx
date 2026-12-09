@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
-import { Monitor, Search, Server, ShieldCheck } from "lucide-react";
+import { Globe2, Monitor, Search, Server, ShieldCheck, Wifi } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -11,9 +11,11 @@ export default function WindowsComputers() {
   const [search, setSearch] = useState("");
   const [, setLocation] = useLocation();
   const query = trpc.devices.list.useQuery();
+  const summaryQuery = trpc.devices.windowsSummary.useQuery(undefined, { refetchInterval: 30_000 });
+  const allComputers = useMemo(() => (query.data ?? []).filter(device => device.source === "glpi"), [query.data]);
   const computers = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
-    return (query.data ?? []).filter(device => {
+    return allComputers.filter(device => {
       if (device.source !== "glpi") return false;
       if (!needle) return true;
       return [
@@ -28,9 +30,8 @@ export default function WindowsComputers() {
         device.model,
       ].some(value => value?.toLocaleLowerCase().includes(needle));
     });
-  }, [query.data, search]);
-  const online = computers.filter(device => device.status === "online").length;
-  const offline = computers.filter(device => device.status === "offline").length;
+  }, [allComputers, search]);
+  const summary = summaryQuery.data ?? { imported: allComputers.length, online: 0, offlineOrPending: allComputers.length, localNetwork: 0, vpn: 0 };
 
   return (
     <DashboardLayout>
@@ -53,10 +54,12 @@ export default function WindowsComputers() {
           </div>
         </header>
 
-        <div className="mb-6 grid gap-4 md:grid-cols-3">
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Monitor className="h-8 w-8 text-primary" /><div><p className="text-xs text-muted-foreground">Computadores importados</p><p className="text-2xl font-semibold">{computers.length}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><ShieldCheck className="h-8 w-8 text-emerald-600" /><div><p className="text-xs text-muted-foreground">Online</p><p className="text-2xl font-semibold text-emerald-700">{online}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Server className="h-8 w-8 text-amber-600" /><div><p className="text-xs text-muted-foreground">Offline ou aguardando agente</p><p className="text-2xl font-semibold text-amber-700">{offline + computers.filter(device => device.status === "unknown").length}</p></div></CardContent></Card>
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Monitor className="h-8 w-8 text-primary" /><div><p className="text-xs text-muted-foreground">Computadores importados</p><p className="text-2xl font-semibold">{summary.imported}</p></div></CardContent></Card>
+          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><ShieldCheck className="h-8 w-8 text-emerald-600" /><div><p className="text-xs text-muted-foreground">Online</p><p className="text-2xl font-semibold text-emerald-700">{summary.online}</p></div></CardContent></Card>
+          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Server className="h-8 w-8 text-amber-600" /><div><p className="text-xs text-muted-foreground">Offline ou aguardando agente</p><p className="text-2xl font-semibold text-amber-700">{summary.offlineOrPending}</p></div></CardContent></Card>
+          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Wifi className="h-8 w-8 text-sky-600" /><div><p className="text-xs text-muted-foreground">Rede local</p><p className="text-2xl font-semibold text-sky-700">{summary.localNetwork}</p></div></CardContent></Card>
+          <Card className="rounded-2xl"><CardContent className="flex items-center gap-4 p-5"><Globe2 className="h-8 w-8 text-violet-600" /><div><p className="text-xs text-muted-foreground">VPN</p><p className="text-2xl font-semibold text-violet-700">{summary.vpn}</p></div></CardContent></Card>
         </div>
 
         <Card className="rounded-2xl border-border bg-card">

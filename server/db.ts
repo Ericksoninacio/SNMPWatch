@@ -285,6 +285,43 @@ export async function listDevices() {
     .orderBy(desc(devices.updatedAt));
 }
 
+export async function getWindowsComputerSummary() {
+  const db = await getDb();
+  if (!db) return { imported: 0, online: 0, offlineOrPending: 0, localNetwork: 0, vpn: 0 };
+  const computers = (await listDevices() ?? []).filter(device => device.source === "glpi");
+  const ids = computers.map(device => device.id);
+  if (ids.length === 0) return { imported: 0, online: 0, offlineOrPending: 0, localNetwork: 0, vpn: 0 };
+  const networkMetrics = await db
+    .select({ deviceId: deviceMetrics.deviceId, metricKey: deviceMetrics.metricKey, valueText: deviceMetrics.valueText })
+    .from(deviceMetrics)
+    .where(and(
+      inArray(deviceMetrics.deviceId, ids),
+      inArray(deviceMetrics.metricKey, ["network_connection_type", "network_vpn_connected", "network_lan_connected"]),
+    ));
+  const byDevice = new Map<number, typeof networkMetrics>();
+  for (const metric of networkMetrics) {
+    const current = byDevice.get(metric.deviceId) ?? [];
+    current.push(metric);
+    byDevice.set(metric.deviceId, current);
+  }
+  let localNetwork = 0;
+  let vpn = 0;
+  for (const device of computers) {
+    const values = byDevice.get(device.id) ?? [];
+    const connection = values.find(metric => metric.metricKey === "network_connection_type")?.valueText ?? "";
+    if (connection.includes("REDE_LOCAL")) localNetwork += 1;
+    if (connection.includes("VPN")) vpn += 1;
+  }
+  const online = computers.filter(device => device.status === "online" && Boolean(device.agentLastSeenAt)).length;
+  return {
+    imported: computers.length,
+    online,
+    offlineOrPending: computers.length - online,
+    localNetwork,
+    vpn,
+  };
+}
+
 export async function listDevicesForPolling() {
   const db = await getDb();
   if (!db) return [];

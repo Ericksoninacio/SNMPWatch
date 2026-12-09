@@ -15,6 +15,7 @@ import {
   Monitor,
   ShieldCheck,
   Thermometer,
+  Wifi,
 } from "lucide-react";
 import { useMemo } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -101,6 +102,8 @@ export default function WindowsComputerDetail() {
   const diskFree = metricByKey.get("disk_C_free_gb");
   const diskTotal = metricByKey.get("disk_C_total_gb");
   const temperature = metricValue(metricByKey, "cpu_temperature", "temperature");
+  const networkType = metricByKey.get("network_connection_type");
+  const networkIp = metricByKey.get("network_active_ip");
   const smart = metrics.find(metric => metric.category === "storage" && metric.metricKey.endsWith("_health"));
   const uptime = metricByKey.get("uptime_days");
   const tpm = metricByKey.get("tpm_status");
@@ -129,12 +132,13 @@ export default function WindowsComputerDetail() {
         <Badge variant="outline" className={statusLabel === "Online" ? "w-fit border-emerald-300 px-3 py-1.5 text-emerald-700" : statusLabel === "Offline" ? "w-fit border-red-300 px-3 py-1.5 text-red-700" : "w-fit px-3 py-1.5"}>{statusLabel === "Online" ? <CheckCircle2 className="mr-1.5 h-4 w-4" /> : <CircleAlert className="mr-1.5 h-4 w-4" />}{statusLabel}</Badge>
       </header>
 
-      <div className="mb-6 grid gap-4 xl:grid-cols-3">
+      <div className="mb-6 grid gap-4 xl:grid-cols-5">
         <ResourceUsageBar icon={Cpu} title="CPU" metric={cpu} detail={device.model || "Utilização do processador"} />
         <ResourceUsageBar icon={MemoryStick} title="RAM" metric={memory} detail={memory ? `${metricText(metricByKey.get("memory_available_gb"))} GB disponíveis` : "Utilização da memória"} tone="text-violet-600" />
         <ResourceUsageBar icon={HardDrive} title="Disco C:" metric={disk} detail={diskTotal ? `${metricText(diskTotal)} ${diskTotal.unit || "GB"} de capacidade` : "Utilização do armazenamento"} tone="text-amber-600" />
+        <Card className="rounded-2xl border-border/70 shadow-sm"><CardContent className="flex min-h-[190px] flex-col justify-between p-5"><div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600"><Wifi className="h-5 w-5" /></div><span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">agente Windows</span></div><div><p className="text-sm font-semibold">Rede</p><p className="mt-2 text-lg font-semibold text-sky-700">{networkType?.valueText || "Sem leitura"}</p><p className="mt-1 truncate text-xs text-muted-foreground">{networkIp?.valueText || "IP não informado"}</p></div></CardContent></Card>
+        <Card className="rounded-2xl border-border/70 shadow-sm"><CardContent className="flex min-h-[190px] flex-col justify-between p-5"><div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600"><Thermometer className="h-5 w-5" /></div><span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">sensores</span></div><div><p className="text-sm font-semibold">Temperatura</p><p className="mt-2 text-lg font-semibold">{temperature ? `${metricText(temperature)} °C` : "Indisponível"}</p><p className="mt-1 text-xs text-muted-foreground">CPU, GPU e placa-mãe</p></div></CardContent></Card>
       </div>
-      <div className="mb-6 grid gap-4 sm:grid-cols-2"><Card className="rounded-2xl border-border/70 shadow-sm"><CardContent className="flex items-center justify-between gap-4 p-5"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600"><Thermometer className="h-5 w-5" /></div><div><p className="text-sm font-semibold">Temperatura</p><p className="text-xs text-muted-foreground">CPU, GPU e placa-mãe conforme sensores</p></div></div><span className="font-mono text-lg font-semibold">{temperature ? `${metricText(temperature)} °C` : "Indisponível"}</span></CardContent></Card></div>
 
       <div className="grid gap-6 xl:grid-cols-[1.25fr_.75fr]">
         <div className="space-y-6">
