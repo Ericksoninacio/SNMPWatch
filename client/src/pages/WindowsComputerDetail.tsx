@@ -3,18 +3,92 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
-import { Activity, ArrowLeft, CheckCircle2, CircleAlert, Clock3, Cpu, HardDrive, MemoryStick, Monitor, ShieldCheck, Thermometer } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  Cpu,
+  HardDrive,
+  MemoryStick,
+  Monitor,
+  ShieldCheck,
+  Thermometer,
+} from "lucide-react";
 import { useMemo } from "react";
 import { useLocation, useRoute } from "wouter";
 
-function metricText(metric: { valueNumeric: number | null; valueText: string | null }) {
+type Metric = {
+  category: string;
+  metricKey: string;
+  label: string;
+  valueNumeric: number | null;
+  valueText: string | null;
+  unit: string | null;
+};
+
+function metricText(metric?: Metric) {
+  if (!metric) return "—";
   if (metric.valueText) return metric.valueText;
-  if (metric.valueNumeric !== null) return String(metric.valueNumeric);
-  return "—";
+  if (metric.valueNumeric === null) return "—";
+  return metric.valueNumeric.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 }
 
-function MetricTile({ icon: Icon, title, value, detail, tone = "text-primary" }: { icon: typeof Cpu; title: string; value: string; detail: string; tone?: string }) {
-  return <Card className="rounded-2xl"><CardContent className="p-5"><div className="mb-5 flex items-center justify-between"><div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 ${tone}`}><Icon className="h-5 w-5" /></div><span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">agente Windows</span></div><p className="text-xs text-muted-foreground">{title}</p><p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{value}</p><p className="mt-2 text-xs text-muted-foreground">{detail}</p></CardContent></Card>;
+function percentValue(metric?: Metric) {
+  if (!metric || metric.valueNumeric === null) return null;
+  return Math.max(0, Math.min(100, metric.valueNumeric));
+}
+
+function metricValue(metrics: Map<string, Metric>, ...keys: string[]) {
+  return keys.map(key => metrics.get(key)).find(Boolean);
+}
+
+function toneFor(value: number | null) {
+  if (value === null) return { color: "#94a3b8", text: "text-muted-foreground", label: "Sem leitura" };
+  if (value >= 90) return { color: "#dc2626", text: "text-red-600", label: "Crítico" };
+  if (value >= 75) return { color: "#d97706", text: "text-amber-600", label: "Atenção" };
+  return { color: "#0e9f8a", text: "text-emerald-600", label: "Normal" };
+}
+
+function RadialMetric({ icon: Icon, title, metric, detail, tone = "text-primary" }: { icon: typeof Cpu; title: string; metric?: Metric; detail: string; tone?: string }) {
+  const value = percentValue(metric);
+  const state = toneFor(value);
+  const display = value === null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+
+  return (
+    <Card className="rounded-2xl border-border/70 shadow-sm">
+      <CardContent className="flex min-h-[190px] flex-col items-center justify-center p-5 text-center">
+        <div className="mb-3 flex w-full items-center justify-between">
+          <div className={`flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 ${tone}`}><Icon className="h-4 w-4" /></div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">agente Windows</span>
+        </div>
+        <div className="relative flex h-24 w-24 items-center justify-center rounded-full" style={{ background: `conic-gradient(${state.color} ${value ?? 0}%, hsl(var(--muted)) 0)` }}>
+          <div className="flex h-[76px] w-[76px] flex-col items-center justify-center rounded-full bg-card">
+            <span className={`text-xl font-semibold tracking-tight ${state.text}`}>{display}</span>
+            <span className="text-[9px] uppercase tracking-wider text-muted-foreground">{state.label}</span>
+          </div>
+        </div>
+        <p className="mt-3 text-sm font-semibold text-foreground">{title}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function StorageBar({ drive, used, free, total }: { drive: string; used?: Metric; free?: Metric; total?: Metric }) {
+  const value = percentValue(used);
+  const state = toneFor(value);
+  return (
+    <div className="rounded-xl border border-border/70 p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div><p className="font-medium">Disco {drive}</p><p className="text-xs text-muted-foreground">{value === null ? "Sem leitura" : `${metricText(used)}% ocupado`}</p></div>
+        <span className={`font-mono text-sm font-semibold ${state.text}`}>{value === null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</span>
+      </div>
+      <div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full transition-all" style={{ width: `${value ?? 0}%`, backgroundColor: state.color }} /></div>
+      <div className="mt-3 grid grid-cols-2 gap-3 text-xs"><div><p className="text-muted-foreground">Livre</p><p className="mt-1 font-medium">{free ? `${metricText(free)} ${free.unit || "GB"}` : "—"}</p></div><div><p className="text-muted-foreground">Capacidade</p><p className="mt-1 font-medium">{total ? `${metricText(total)} ${total.unit || "GB"}` : "—"}</p></div></div>
+    </div>
+  );
 }
 
 export default function WindowsComputerDetail() {
@@ -24,12 +98,14 @@ export default function WindowsComputerDetail() {
   const devicesQuery = trpc.devices.list.useQuery();
   const device = devicesQuery.data?.find(item => item.id === deviceId);
   const metricsQuery = trpc.devices.metrics.useQuery({ deviceId }, { enabled: Number.isInteger(deviceId) && deviceId > 0 });
-  const metrics = metricsQuery.data ?? [];
+  const metrics = (metricsQuery.data ?? []) as Metric[];
   const metricByKey = useMemo(() => new Map(metrics.map(metric => [metric.metricKey, metric])), [metrics]);
-  const cpu = metricByKey.get("cpu_usage") ?? metricByKey.get("cpu_utilization");
-  const memory = metricByKey.get("memory_usage") ?? metricByKey.get("memory_utilization");
-  const disk = metricByKey.get("disk_usage") ?? metricByKey.get("storage_utilization");
-  const temperature = metricByKey.get("cpu_temperature") ?? metricByKey.get("temperature");
+  const cpu = metricValue(metricByKey, "cpu_usage_percent", "cpu_usage", "cpu_utilization");
+  const memory = metricValue(metricByKey, "memory_used_percent", "memory_usage", "memory_utilization");
+  const disk = metricValue(metricByKey, "disk_C_used_percent", "disk_usage", "storage_utilization");
+  const diskFree = metricByKey.get("disk_C_free_gb");
+  const diskTotal = metricByKey.get("disk_C_total_gb");
+  const temperature = metricValue(metricByKey, "cpu_temperature", "temperature");
   const hasAgentData = metrics.length > 0;
   const hasAgentContact = Boolean(device?.agentLastSeenAt);
   const statusLabel = hasAgentContact && device?.status === "online" ? "Online" : hasAgentContact && device?.status === "offline" ? "Offline" : "Aguardando agente";
@@ -45,22 +121,22 @@ export default function WindowsComputerDetail() {
         <Badge variant="outline" className={statusLabel === "Online" ? "w-fit border-emerald-300 px-3 py-1.5 text-emerald-700" : statusLabel === "Offline" ? "w-fit border-red-300 px-3 py-1.5 text-red-700" : "w-fit px-3 py-1.5"}>{statusLabel === "Online" ? <CheckCircle2 className="mr-1.5 h-4 w-4" /> : <CircleAlert className="mr-1.5 h-4 w-4" />}{statusLabel}</Badge>
       </header>
 
-      <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricTile icon={Cpu} title="Uso do processador" value={cpu ? `${metricText(cpu)}${cpu.valueNumeric !== null ? "%" : ""}` : "Sem leitura"} detail={device.model || "Modelo do processador aguardando agente"} />
-        <MetricTile icon={MemoryStick} title="Memória RAM" value={memory ? `${metricText(memory)}${memory.valueNumeric !== null ? "%" : ""}` : "Sem leitura"} detail="Total, usada e disponível serão coletados pelo agente" tone="text-violet-600" />
-        <MetricTile icon={HardDrive} title="Armazenamento" value={disk ? `${metricText(disk)}${disk.valueNumeric !== null ? "%" : ""}` : "Sem leitura"} detail="Capacidade, espaço livre e saúde SMART" tone="text-amber-600" />
-        <MetricTile icon={Thermometer} title="Temperatura" value={temperature ? `${metricText(temperature)}${temperature.valueNumeric !== null ? " °C" : ""}` : "Indisponível"} detail="CPU, GPU e placa-mãe conforme sensores" tone="text-rose-600" />
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <RadialMetric icon={Cpu} title="CPU" metric={cpu} detail={device.model || "Processador"} />
+        <RadialMetric icon={MemoryStick} title="Memória" metric={memory} detail={memory ? `${metricText(metricByKey.get("memory_available_gb"))} GB disponíveis` : "Aguardando agente"} tone="text-violet-600" />
+        <RadialMetric icon={HardDrive} title="Disco C:" metric={disk} detail={diskTotal ? `${metricText(diskTotal)} ${diskTotal.unit || "GB"} totais` : "Armazenamento"} tone="text-amber-600" />
+        <RadialMetric icon={Thermometer} title="Temperatura" metric={temperature} detail="CPU, GPU e placa-mãe conforme sensores" tone="text-rose-600" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.25fr_.75fr]">
         <div className="space-y-6">
-          <Card className="rounded-2xl"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Monitor className="h-5 w-5 text-primary" />Inventário e sistema</CardTitle></CardHeader><CardContent className="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3"><div><p className="text-xs text-muted-foreground">Hostname</p><p className="mt-1 font-medium">{device.name}</p></div><div><p className="text-xs text-muted-foreground">Sistema operacional</p><p className="mt-1 font-medium">{device.osName || "Não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Número de série</p><p className="mt-1 font-medium">{device.serialNumber || "Não informado"}</p></div><div><p className="text-xs text-muted-foreground">Fabricante / modelo</p><p className="mt-1 font-medium">{device.manufacturer || "Não informado"}{device.model ? ` · ${device.model}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Domínio / grupo</p><p className="mt-1 font-medium">{device.domainName || "Não informado"}{device.groupName ? ` · ${device.groupName}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Localização</p><p className="mt-1 font-medium">{device.location || "Não informada"}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-primary" />Identidade e gestão</CardTitle></CardHeader><CardContent className="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3"><div><p className="text-xs text-muted-foreground">ID no GLPI</p><p className="mt-1 font-medium">{device.glpiId ?? "Não informado"}</p></div><div><p className="text-xs text-muted-foreground">Origem do cadastro</p><p className="mt-1 font-medium">{device.source === "glpi" ? "GLPI" : device.source}</p></div><div><p className="text-xs text-muted-foreground">Departamento</p><p className="mt-1 font-medium">{device.department || "Não informado"}</p></div><div><p className="text-xs text-muted-foreground">Intervalo de monitoramento</p><p className="mt-1 font-medium">{device.monitoringIntervalSec ? `${device.monitoringIntervalSec} segundos` : "Padrão não informado"}</p></div><div><p className="text-xs text-muted-foreground">Cadastrado em</p><p className="mt-1 font-medium">{device.createdAt ? new Date(device.createdAt).toLocaleString("pt-BR") : "Não informado"}</p></div><div><p className="text-xs text-muted-foreground">Última atualização do inventário</p><p className="mt-1 font-medium">{device.updatedAt ? new Date(device.updatedAt).toLocaleString("pt-BR") : "Não informado"}</p></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Métricas coletadas</CardTitle></CardHeader><CardContent className="p-6">{!hasAgentData ? <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">O agente Windows ainda não enviou métricas para esta máquina. CPU, memória, discos, SMART e temperaturas aparecerão aqui quando a coleta começar.</div> : <div className="grid gap-3 sm:grid-cols-2">{metrics.map(metric => <div key={`${metric.category}-${metric.metricKey}-${metric.label}`} className="flex items-center justify-between rounded-xl border border-border px-4 py-3"><div><p className="text-sm font-medium">{metric.label || metric.metricKey}</p><p className="text-xs text-muted-foreground">{metric.category}</p></div><p className="font-mono text-sm">{metricText(metric)}{metric.unit ? ` ${metric.unit}` : ""}</p></div>)}</div>}</CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Saúde e armazenamento</CardTitle></CardHeader><CardContent className="space-y-4 p-6"><StorageBar drive="C:" used={disk} free={diskFree} total={diskTotal} /><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Memória utilizada</p><p className="mt-1 text-xl font-semibold">{memory ? `${metricText(memory)}%` : "—"}</p><p className="mt-1 text-xs text-muted-foreground">{metricByKey.get("memory_total_gb") ? `${metricText(metricByKey.get("memory_total_gb"))} GB total` : "Total não informado"}</p></div><div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Espaço livre</p><p className="mt-1 text-xl font-semibold">{diskFree ? `${metricText(diskFree)} GB` : "—"}</p><p className="mt-1 text-xs text-muted-foreground">Atualizado pelo agente Windows</p></div></div></CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Monitor className="h-5 w-5 text-primary" />Inventário e sistema</CardTitle></CardHeader><CardContent className="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3"><div><p className="text-xs text-muted-foreground">Hostname</p><p className="mt-1 font-medium">{device.name}</p></div><div><p className="text-xs text-muted-foreground">Sistema operacional</p><p className="mt-1 font-medium">{device.osName || "Não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Número de série</p><p className="mt-1 font-medium">{device.serialNumber || "Não informado"}</p></div><div><p className="text-xs text-muted-foreground">Fabricante / modelo</p><p className="mt-1 font-medium">{device.manufacturer || "Não informado"}{device.model ? ` · ${device.model}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Domínio / grupo</p><p className="mt-1 font-medium">{device.domainName || "Não informado"}{device.groupName ? ` · ${device.groupName}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Localização</p><p className="mt-1 font-medium">{device.location || "Não informada"}</p></div></CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Métricas técnicas</CardTitle></CardHeader><CardContent className="p-6">{!hasAgentData ? <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">O agente Windows ainda não enviou métricas para esta máquina.</div> : <div className="grid gap-3 sm:grid-cols-2">{metrics.filter(metric => !metric.metricKey.includes("_free_gb") && !metric.metricKey.includes("_total_gb") && metric.metricKey !== "memory_used_percent").map(metric => <div key={`${metric.category}-${metric.metricKey}-${metric.label}`} className="flex items-center justify-between rounded-xl border border-border/70 px-4 py-3"><div><p className="text-sm font-medium">{metric.label || metric.metricKey}</p><p className="text-xs text-muted-foreground">{metric.category}</p></div><p className="font-mono text-sm">{metricText(metric)}{metric.unit ? ` ${metric.unit}` : ""}</p></div>)}</div>}</CardContent></Card>
         </div>
         <div className="space-y-6">
-          <Card className="rounded-2xl"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-primary" />Saúde e segurança</CardTitle></CardHeader><CardContent className="space-y-4 p-6"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">SMART dos discos</span><Badge variant="outline">Aguardando agente</Badge></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Último contato</span><span className="text-sm font-medium">{device.agentLastSeenAt ? new Date(device.agentLastSeenAt).toLocaleString("pt-BR") : "Nenhum contato"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tempo ligado</span><span className="text-sm font-medium">Não informado</span></div></CardContent></Card>
-          <Card className="rounded-2xl"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Disponibilidade</CardTitle></CardHeader><CardContent className="p-6"><div className="mb-4 flex items-center gap-3"><div className={`h-3 w-3 rounded-full ${statusLabel === "Online" ? "bg-emerald-500" : statusLabel === "Offline" ? "bg-red-500" : "bg-amber-500"}`} /><div><p className="font-medium">{statusLabel}</p><p className="text-xs text-muted-foreground">Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "Não realizada"}</p></div></div><p className="text-sm text-muted-foreground">Alertas de equipamento offline, memória alta, temperatura elevada e disco crítico serão habilitados com o agente Windows.</p></CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-primary" />Saúde e segurança</CardTitle></CardHeader><CardContent className="space-y-4 p-6"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">SMART dos discos</span><Badge variant="outline">Aguardando agente</Badge></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Último contato</span><span className="text-sm font-medium">{device.agentLastSeenAt ? new Date(device.agentLastSeenAt).toLocaleString("pt-BR") : "Nenhum contato"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tempo ligado</span><span className="text-sm font-medium">Não informado</span></div></CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Disponibilidade</CardTitle></CardHeader><CardContent className="p-6"><div className="mb-4 flex items-center gap-3"><div className={`h-3 w-3 rounded-full ${statusLabel === "Online" ? "bg-emerald-500" : statusLabel === "Offline" ? "bg-red-500" : "bg-amber-500"}`} /><div><p className="font-medium">{statusLabel}</p><p className="text-xs text-muted-foreground">Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "Não realizada"}</p></div></div><p className="text-sm text-muted-foreground">O agente atualiza CPU, memória e armazenamento a cada cinco minutos.</p></CardContent></Card>
         </div>
       </div>
     </div>
