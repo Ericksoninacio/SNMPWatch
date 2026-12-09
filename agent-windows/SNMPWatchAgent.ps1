@@ -52,4 +52,4 @@ $payload = @{
   metrics = @($metrics)
 } | ConvertTo-Json -Depth 6
 
-Invoke-RestMethod -Method Post -Uri ($config.serverUrl.TrimEnd('/') + "/api/agent/heartbeat") -Headers @{ Authorization = "Bearer $config.token" } -ContentType "application/json" -Body $payload -TimeoutSec 20 | Out-Null
+Invoke-RestMethod -Method Post -Uri ($config.serverUrl.TrimEnd('/') + "/api/agent/heartbeat") -Headers @{ Authorization = "Bearer $($config.token)" } -ContentType "application/json" -Body $payload -TimeoutSec 20 | Out-Null
