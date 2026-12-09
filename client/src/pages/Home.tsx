@@ -116,6 +116,11 @@ export default function Home() {
   });
   const summary = summaryQuery.data;
   const devices = devicesQuery.data ?? [];
+  const operationalDevices = devices.filter(device => device.source !== "glpi");
+  const computers = devices.filter(device => device.source === "glpi");
+  const computersOnline = computers.filter(
+    device => device.status === "online" && Boolean(device.agentLastSeenAt)
+  ).length;
   const upsDevices = devices.filter(device => device.deviceType === "ups");
   const upsMetricQueries = trpc.useQueries(t =>
     upsDevices.map(device =>
@@ -156,8 +161,8 @@ export default function Home() {
         (left.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY) -
         (right.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY)
     );
-  const criticalDevices = devices.filter(device => device.status === "offline");
-  const unknownDevices = devices.filter(device => device.status === "unknown");
+  const criticalDevices = operationalDevices.filter(device => device.status === "offline");
+  const unknownDevices = operationalDevices.filter(device => device.status === "unknown");
   const batteryAttentionItems: OperationalPriorityItem[] = batteryUps
     .filter(item => item.device.status === "online")
     .map(item => ({
@@ -199,7 +204,7 @@ export default function Home() {
     })),
     ...batteryAttentionItems,
   ];
-  const recentDevices = [...devices]
+  const recentDevices = [...operationalDevices]
     .sort((left, right) => {
       const priority = (status: string) =>
         status === "offline" ? 0 : status === "unknown" ? 1 : 2;
@@ -209,17 +214,17 @@ export default function Home() {
   const statusSummary = [
     {
       label: "Normal",
-      value: devices.filter(device => device.status === "online").length,
+      value: operationalDevices.filter(device => device.status === "online").length,
       color: "#1fa98f",
     },
     {
       label: "Aviso",
-      value: devices.filter(device => device.status === "unknown").length,
+      value: operationalDevices.filter(device => device.status === "unknown").length,
       color: "#e6b52f",
     },
     {
       label: "Offline",
-      value: devices.filter(device => device.status === "offline").length,
+      value: operationalDevices.filter(device => device.status === "offline").length,
       color: "#d9474f",
     },
   ];
@@ -353,7 +358,7 @@ export default function Home() {
           </div>
         )}
 
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <MetricCard
             label="Dispositivos cadastrados"
             value={summaryQuery.isLoading ? "—" : (summary?.total ?? 0)}
@@ -375,6 +380,17 @@ export default function Home() {
             }
             icon={CheckCircle2}
             tone="green"
+          />
+          <MetricCard
+            label="Computadores ativos"
+            value={summaryQuery.isLoading ? "—" : (summary?.computersOnline ?? computersOnline)}
+            detail={
+              summary?.computersTotal
+                ? `${summary.computersOnline}/${summary.computersTotal} online · proporção instantânea`
+                : "nenhum computador no inventário"
+            }
+            icon={MonitorCheck}
+            tone="purple"
           />
           <MetricCard
             label="Offline"
@@ -577,7 +593,7 @@ export default function Home() {
                   </div>
                 ))}
                 <div className="border-t border-border pt-2 text-xs text-muted-foreground">
-                  {devices.length} dispositivos monitorados
+                  {operationalDevices.length} dispositivos monitorados · {computers.length} computadores no inventário
                 </div>
               </div>
             </CardContent>

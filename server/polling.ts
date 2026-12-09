@@ -446,6 +446,9 @@ async function checkDevice(
   device: Awaited<ReturnType<typeof listDevicesForPolling>>[number]
 ) {
   if (running.has(device.id)) return;
+  // Computadores importados do GLPI são monitorados pelo heartbeat do agente
+  // Windows, não por consultas SNMP nem pela lógica de offline do coletor.
+  if (device.source === "glpi") return;
   if (device.snmpVersion === "v3") {
     await recordDeviceCheck(device.id, {
       online: false,

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -613,6 +613,7 @@ export async function listAlerts() {
     })
     .from(alerts)
     .leftJoin(devices, eq(devices.id, alerts.deviceId))
+    .where(ne(devices.source, "glpi"))
     .orderBy(desc(alerts.lastSeenAt), desc(alerts.id));
 }
 
@@ -636,6 +637,14 @@ export async function openOperationalAlert(input: {
 }) {
   const db = await getDb();
   if (!db) return undefined;
+  const device = await db
+    .select({ source: devices.source })
+    .from(devices)
+    .where(eq(devices.id, input.deviceId))
+    .limit(1);
+  // Computadores do inventário GLPI são acompanhados pelo heartbeat do agente,
+  // não pelo estado operacional SNMP. Nunca criam alertas nesta camada.
+  if (device[0]?.source === "glpi") return undefined;
   const now = new Date();
   const detailsJson = input.details ? JSON.stringify(input.details) : null;
   const existing = await db
@@ -1263,28 +1272,38 @@ export async function getOverview() {
   const db = await getDb();
   if (!db) return { connected: false as const };
 
-  const deviceRows = await db.select({ status: devices.status }).from(devices);
+  const deviceRows = await db
+    .select({ status: devices.status, source: devices.source, agentLastSeenAt: devices.agentLastSeenAt })
+    .from(devices);
   const openAlertRows = await db
     .select({ id: alerts.id })
     .from(alerts)
-    .where(eq(alerts.status, "open"));
+    .leftJoin(devices, eq(devices.id, alerts.deviceId))
+    .where(and(eq(alerts.status, "open"), ne(devices.source, "glpi")));
 
   const total = deviceRows.length;
-  const online = deviceRows.filter(row => row.status === "online").length;
-  const offline = deviceRows.filter(row => row.status === "offline").length;
-  const printers = deviceRows.filter(row => row.status !== "unknown").length;
+  const operationalRows = deviceRows.filter(row => row.source !== "glpi");
+  const computerRows = deviceRows.filter(row => row.source === "glpi");
+  const online = operationalRows.filter(row => row.status === "online").length;
+  const computersOnline = computerRows.filter(
+    row => row.status === "online" && Boolean(row.agentLastSeenAt)
+  ).length;
+  const offline = operationalRows.filter(row => row.status === "offline").length;
+  const printers = operationalRows.filter(row => row.status !== "unknown").length;
 
   return {
     connected: true as const,
     total,
     online,
+    computersTotal: computerRows.length,
+    computersOnline,
     offline,
-    unknown: total - online - offline,
+    unknown: operationalRows.length - online - offline,
     printersWithAlerts: 0,
     lowSupplies: 0,
     equipmentFailures: offline,
     openAlerts: openAlertRows.length,
-    availability: total > 0 ? Math.round((online / total) * 100) : null,
+    availability: total > 0 ? Math.round(((online + computersOnline) / total) * 100) : null,
     knownStatuses: printers,
   };
 }

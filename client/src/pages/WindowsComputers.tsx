@@ -53,7 +53,7 @@ export default function WindowsComputers() {
   const summaryCards = [
     { key: "all" as const, label: "Computadores importados", value: summary.imported, icon: Monitor, color: "text-primary", valueColor: "text-foreground" },
     { key: "online" as const, label: "Online", value: summary.online, icon: ShieldCheck, color: "text-emerald-600", valueColor: "text-emerald-700" },
-    { key: "pending" as const, label: "Offline ou aguardando agente", value: summary.offlineOrPending, icon: Server, color: "text-amber-600", valueColor: "text-amber-700" },
+    { key: "pending" as const, label: "Aguardando agente", value: summary.offlineOrPending, icon: Server, color: "text-amber-600", valueColor: "text-amber-700" },
     { key: "local" as const, label: "Rede local", value: summary.localNetwork, icon: Wifi, color: "text-sky-600", valueColor: "text-sky-700" },
     { key: "vpn" as const, label: "VPN", value: summary.vpn, icon: Globe2, color: "text-violet-600", valueColor: "text-violet-700" },
   ];
@@ -102,7 +102,7 @@ export default function WindowsComputers() {
                     <div><p className="text-xs text-muted-foreground">IP / serial</p><p className="mt-1 text-sm text-foreground">{device.ipAddress || "IP não informado"}</p><p className="text-xs text-muted-foreground">{device.serialNumber || "Serial não informado"}</p></div>
                     <div><p className="text-xs text-muted-foreground">Sistema / domínio</p><p className="mt-1 text-sm text-foreground">{device.osName || "Windows não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p><p className="text-xs text-muted-foreground">{device.domainName || "Domínio não informado"}</p></div>
                     <div className="min-w-0"><p className="mb-2 text-xs text-muted-foreground">Saúde do Hardware</p><div className="flex flex-wrap items-center gap-x-3 gap-y-2"><MiniResourceBar label="CPU" value={device.resourceMetrics.cpu} /><MiniResourceBar label="RAM" value={device.resourceMetrics.memory} /><MiniResourceBar label="Disco" value={device.resourceMetrics.disk} /></div></div>
-                    <Badge variant="outline" className={device.status === "online" ? "border-emerald-300 text-emerald-700" : device.status === "offline" && device.agentLastSeenAt ? "border-red-300 text-red-700" : "text-muted-foreground"}>{device.status === "online" && device.agentLastSeenAt ? "Online" : device.status === "offline" && device.agentLastSeenAt ? "Offline" : "Aguardando agente"}</Badge>
+                    <Badge variant="outline" className={device.status === "online" && device.agentLastSeenAt ? "border-emerald-300 text-emerald-700" : "text-muted-foreground"}>{device.status === "online" && device.agentLastSeenAt ? "Online" : "Aguardando agente"}</Badge>
                   </div>
                 ))}
               </div>
