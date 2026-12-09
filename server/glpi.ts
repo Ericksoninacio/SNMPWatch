@@ -101,7 +101,7 @@ export async function listGlpiComputers(input: { baseUrl: string; appToken: stri
   });
   if (!session.session_token) throw new Error("O GLPI não retornou um token de sessão");
   try {
-    const rows = await glpiRequest<GlpiComputer[] | { data?: GlpiComputer[] }>(input.baseUrl, input.appToken, session.session_token, "/Computer?range=0-9999");
+    const rows = await glpiRequest<GlpiComputer[] | { data?: GlpiComputer[] }>(input.baseUrl, input.appToken, session.session_token, "/Computer?range=0-9999&expand_dropdowns=true");
     return Array.isArray(rows) ? rows : rows.data ?? [];
   } finally {
     await glpiRequest(input.baseUrl, input.appToken, session.session_token, "/killSession", { method: "POST" }).catch(() => undefined);
@@ -128,7 +128,7 @@ function textField(value: unknown) {
 export function mapGlpiComputer(row: GlpiComputer): ImportedGlpiComputer {
   const name = textField(row.name) ?? `Computador GLPI ${row.id}`;
   const serialNumber = textField(row.serial) ?? textField(row.otherserial);
-  const ipAddress = textField(row.contact_num) ?? "0.0.0.0";
+  const ipAddress = textField(row.ipaddress) ?? textField(row.ip_address) ?? "";
   return {
     glpiId: row.id,
     name,
