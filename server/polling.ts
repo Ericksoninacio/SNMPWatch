@@ -1,5 +1,6 @@
 import {
   countRecentAlerts,
+  expireStaleAgentDevices,
   getStpSnapshot,
   listDevicesForPolling,
   openOperationalAlert,
@@ -600,6 +601,7 @@ async function checkDevice(
 }
 
 export async function runPollingCycle() {
+  await expireStaleAgentDevices();
   const devices = await listDevicesForPolling();
   const now = Date.now();
   await Promise.all(

@@ -1273,6 +1273,24 @@ export async function recordDeviceCheck(
     .where(eq(devices.id, id));
 }
 
+export async function expireStaleAgentDevices(maxAgeMs = 15 * 60 * 1000) {
+  const db = await getDb();
+  if (!db) return 0;
+  const cutoff = new Date(Date.now() - maxAgeMs);
+  const candidates = await db
+    .select({ id: devices.id, agentLastSeenAt: devices.agentLastSeenAt })
+    .from(devices)
+    .where(and(eq(devices.source, "glpi"), eq(devices.status, "online")));
+  const stale = candidates.filter(device => !device.agentLastSeenAt || device.agentLastSeenAt < cutoff);
+  for (const device of stale) {
+    await db
+      .update(devices)
+      .set({ status: "offline", lastError: "Sem heartbeat do agente Windows" })
+      .where(and(eq(devices.id, device.id), eq(devices.status, "online")));
+  }
+  return stale.length;
+}
+
 export async function getOverview() {
   const db = await getDb();
   if (!db) return { connected: false as const };
