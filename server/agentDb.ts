@@ -1,6 +1,12 @@
 import crypto from "node:crypto";
-import { eq } from "drizzle-orm";
-import { deviceMetrics, devices, InsertDeviceMetric } from "../drizzle/schema";
+import { desc, eq, lt } from "drizzle-orm";
+import {
+  deviceAuditSnapshots,
+  deviceMetricSnapshots,
+  deviceMetrics,
+  devices,
+  InsertDeviceMetric,
+} from "../drizzle/schema";
 import { getDb } from "./db";
 
 export function hashAgentToken(token: string) {
@@ -42,6 +48,40 @@ export async function recordAgentHeartbeat(input: {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const observedAt = new Date();
+  const textMetric = (metricKey: string) => {
+    const metric = input.metrics.find(item => item.metricKey === metricKey);
+    return metric?.valueText?.trim() || null;
+  };
+  const currentUser = textMetric("current_interactive_user");
+  const lastUser = textMetric("last_interactive_user");
+  const previousSnapshot = await db
+    .select({ id: deviceMetricSnapshots.id, currentUser: deviceMetricSnapshots.currentUser })
+    .from(deviceMetricSnapshots)
+    .where(eq(deviceMetricSnapshots.deviceId, input.deviceId))
+    .orderBy(desc(deviceMetricSnapshots.observedAt))
+    .limit(1);
+  const snapshotJson = JSON.stringify(input.metrics);
+  const insertedSnapshot = await db
+    .insert(deviceMetricSnapshots)
+    .values({
+      deviceId: input.deviceId,
+      currentUser,
+      lastUser,
+      snapshotJson,
+      observedAt,
+    })
+    .returning({ id: deviceMetricSnapshots.id });
+  const previousUser = previousSnapshot[0]?.currentUser ?? null;
+  if (previousSnapshot[0] && currentUser && previousUser !== currentUser) {
+    await db.insert(deviceAuditSnapshots).values({
+      deviceId: input.deviceId,
+      snapshotId: insertedSnapshot[0]?.id ?? null,
+      previousUser,
+      newUser: currentUser,
+      snapshotJson,
+      observedAt,
+    });
+  }
   await db.update(devices).set({
     name: input.hostname,
     ...(input.ipAddress ? { ipAddress: input.ipAddress } : {}),
@@ -62,5 +102,45 @@ export async function recordAgentHeartbeat(input: {
     const uniqueMetrics = [...new Map(input.metrics.map(metric => [metric.metricKey, metric])).values()];
     await db.insert(deviceMetrics).values(uniqueMetrics.map(metric => ({ ...metric, deviceId: input.deviceId, observedAt })));
   }
+  const retentionDays = Math.max(30, Number(process.env.AGENT_HISTORY_RETENTION_DAYS || 3650));
+  const cutoff = new Date(Date.now() - retentionDays * 86400000);
+  await db
+    .delete(deviceMetricSnapshots)
+    .where(lt(deviceMetricSnapshots.observedAt, cutoff));
+  await db
+    .delete(deviceAuditSnapshots)
+    .where(lt(deviceAuditSnapshots.observedAt, cutoff));
   return observedAt;
+}
+
+function parseSnapshot(snapshotJson: string) {
+  try {
+    return JSON.parse(snapshotJson) as unknown[];
+  } catch {
+    return [];
+  }
+}
+
+export async function listDeviceMetricSnapshots(deviceId: number, limit = 200) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select()
+    .from(deviceMetricSnapshots)
+    .where(eq(deviceMetricSnapshots.deviceId, deviceId))
+    .orderBy(desc(deviceMetricSnapshots.observedAt))
+    .limit(limit);
+  return rows.map(row => ({ ...row, metrics: parseSnapshot(row.snapshotJson) }));
+}
+
+export async function listDeviceAuditSnapshots(deviceId: number, limit = 100) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select()
+    .from(deviceAuditSnapshots)
+    .where(eq(deviceAuditSnapshots.deviceId, deviceId))
+    .orderBy(desc(deviceAuditSnapshots.observedAt))
+    .limit(limit);
+  return rows.map(row => ({ ...row, metrics: parseSnapshot(row.snapshotJson) }));
 }

@@ -10,12 +10,14 @@ import {
   CircleAlert,
   Clock3,
   Cpu,
+  Download,
   HardDrive,
   MemoryStick,
   Monitor,
   ShieldCheck,
   Thermometer,
   Wifi,
+  RefreshCw,
 } from "lucide-react";
 import { useMemo } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -27,6 +29,22 @@ type Metric = {
   valueNumeric: number | null;
   valueText: string | null;
   unit: string | null;
+};
+
+type MetricSnapshot = {
+  id: number;
+  observedAt: Date | string;
+  currentUser: string | null;
+  lastUser: string | null;
+  metrics: Metric[];
+};
+
+type AuditSnapshot = {
+  id: number;
+  observedAt: Date | string;
+  previousUser: string | null;
+  newUser: string | null;
+  metrics: Metric[];
 };
 
 function metricText(metric?: Metric) {
@@ -53,6 +71,24 @@ function percentValue(metric?: Metric) {
 
 function metricValue(metrics: Map<string, Metric>, ...keys: string[]) {
   return keys.map(key => metrics.get(key)).find(Boolean);
+}
+
+function snapshotMetric(snapshot: MetricSnapshot, key: string) {
+  return snapshot.metrics.find(metric => metric.metricKey === key);
+}
+
+function formatSnapshotDate(value: Date | string) {
+  return new Date(value).toLocaleString("pt-BR");
+}
+
+function downloadCsv(filename: string, rows: string[][]) {
+  const csv = rows.map(row => row.map(value => `"${value.replace(/"/g, '""')}"`).join(";")).join("\n");
+  const url = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 const metricCategoryLabels: Record<string, string> = {
@@ -133,10 +169,18 @@ export default function WindowsComputerDetail() {
   const [, params] = useRoute("/computadores/:id");
   const [, setLocation] = useLocation();
   const deviceId = Number(params?.id);
-  const devicesQuery = trpc.devices.list.useQuery();
+  const devicesQuery = trpc.devices.list.useQuery(undefined, { refetchInterval: 30_000 });
   const device = devicesQuery.data?.find(item => item.id === deviceId);
-  const metricsQuery = trpc.devices.metrics.useQuery({ deviceId }, { enabled: Number.isInteger(deviceId) && deviceId > 0 });
+  const queryEnabled = Number.isInteger(deviceId) && deviceId > 0;
+  const metricsQuery = trpc.devices.metrics.useQuery({ deviceId }, { enabled: queryEnabled, refetchInterval: 30_000 });
+  const historyQuery = trpc.devices.history.useQuery({ deviceId, limit: 288 }, { enabled: queryEnabled, refetchInterval: 30_000 });
+  const auditQuery = trpc.devices.audit.useQuery({ deviceId, limit: 100 }, { enabled: queryEnabled, refetchInterval: 30_000 });
   const metrics = (metricsQuery.data ?? []) as Metric[];
+  const snapshots = (historyQuery.data ?? []) as MetricSnapshot[];
+  const audits = (auditQuery.data ?? []) as AuditSnapshot[];
+  const refreshAll = () => {
+    void Promise.all([devicesQuery.refetch(), metricsQuery.refetch(), historyQuery.refetch(), auditQuery.refetch()]);
+  };
   const metricByKey = useMemo(() => new Map(metrics.map(metric => [metric.metricKey, metric])), [metrics]);
   const cpu = metricValue(metricByKey, "cpu_usage_percent", "cpu_usage", "cpu_utilization");
   const memory = metricValue(metricByKey, "memory_used_percent", "memory_usage", "memory_utilization");
@@ -206,6 +250,7 @@ export default function WindowsComputerDetail() {
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Saúde e armazenamento</CardTitle></CardHeader><CardContent className="p-6"><StorageBar drive="C:" used={disk} free={diskFree} total={diskTotal} /></CardContent></Card>
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Monitor className="h-5 w-5 text-primary" />Inventário e sistema</CardTitle></CardHeader><CardContent className="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3"><div><p className="text-xs text-muted-foreground">Hostname</p><p className="mt-1 font-medium">{device.name}</p></div><div><p className="text-xs text-muted-foreground">Sistema operacional</p><p className="mt-1 font-medium">{device.osName || "Não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Número de série</p><p className="mt-1 font-medium">{device.serialNumber || "Não informado"}</p></div><div><p className="text-xs text-muted-foreground">Fabricante / modelo</p><p className="mt-1 font-medium">{device.manufacturer || "Não informado"}{device.model ? ` · ${device.model}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Domínio / grupo</p><p className="mt-1 font-medium">{device.domainName || "Não informado"}{device.groupName ? ` · ${device.groupName}` : ""}</p></div><div><p className="text-xs text-muted-foreground">Localização</p><p className="mt-1 font-medium">{device.location || "Não informada"}</p></div><div><p className="text-xs text-muted-foreground">Último usuário a acessar</p><p className="mt-1 font-medium">{metricText(lastInteractiveUser)}</p></div><div><p className="text-xs text-muted-foreground">Usuário atualmente conectado</p><p className="mt-1 font-medium">{metricText(currentInteractiveUser)}</p></div></CardContent></Card>
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-5 w-5 text-primary" />Dados adicionais</CardTitle><p className="mt-1 text-sm text-muted-foreground">Métricas organizadas por componente e subsistema.</p></CardHeader><CardContent className="space-y-6 p-6">{!hasAgentData ? <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">O agente Windows ainda não enviou métricas para esta máquina.</div> : additionalMetricGroups.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum dado adicional disponível.</p> : additionalMetricGroups.map(([category, categoryMetrics]) => <section key={category} className="space-y-3"><div className="flex items-center gap-2 border-b border-muted pb-2"><span className="h-2 w-2 rounded-full bg-primary" /><h3 className="text-sm font-semibold text-foreground">{metricCategoryLabels[category] || category}</h3><span className="text-xs text-muted-foreground">{categoryMetrics.length} {categoryMetrics.length === 1 ? "item" : "itens"}</span></div><div className="grid gap-3 sm:grid-cols-2">{categoryMetrics.map(metric => <div key={`${metric.category}-${metric.metricKey}-${metric.label}`} className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{metric.label || metric.metricKey}</p></div><p className="shrink-0 text-right font-mono text-sm">{metricText(metric)}{metric.unit ? ` ${metric.unit}` : ""}</p></div>)}</div></section>)}</CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5"><div><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Histórico temporal e auditoria</CardTitle><p className="mt-1 text-sm text-muted-foreground">Snapshots completos a cada heartbeat e trocas de usuário detectadas.</p></div><div className="flex shrink-0 gap-2"><Button variant="outline" size="sm" className="gap-2" onClick={refreshAll}><RefreshCw className="h-3.5 w-3.5" />Atualizar</Button><Button variant="outline" size="sm" className="gap-2" onClick={() => downloadCsv(`snmpwatch-${device.name}-historico.csv`, [["Data", "Usuário", "CPU %", "RAM %", "Disco %"], ...snapshots.map(snapshot => [formatSnapshotDate(snapshot.observedAt), snapshot.currentUser || "", metricText(snapshotMetric(snapshot, "cpu_usage_percent")), metricText(snapshotMetric(snapshot, "memory_used_percent")), metricText(snapshotMetric(snapshot, "disk_C_used_percent"))])])}><Download className="h-3.5 w-3.5" />Relatório</Button></div></CardHeader><CardContent className="space-y-6 p-6">{historyQuery.isLoading ? <p className="text-sm text-muted-foreground">Carregando histórico…</p> : snapshots.length === 0 ? <p className="text-sm text-muted-foreground">O histórico começa no próximo heartbeat do agente.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-muted text-xs text-muted-foreground"><th className="pb-3 pr-4 font-medium">Data</th><th className="pb-3 pr-4 font-medium">Usuário</th><th className="pb-3 pr-4 font-medium">CPU</th><th className="pb-3 pr-4 font-medium">RAM</th><th className="pb-3 font-medium">Disco</th></tr></thead><tbody>{snapshots.slice(0, 12).map(snapshot => <tr key={snapshot.id} className="border-b border-muted/60"><td className="py-3 pr-4 whitespace-nowrap text-xs text-muted-foreground">{formatSnapshotDate(snapshot.observedAt)}</td><td className="py-3 pr-4 font-medium">{snapshot.currentUser || "Sem usuário"}</td><td className="py-3 pr-4 font-mono">{metricText(snapshotMetric(snapshot, "cpu_usage_percent"))}%</td><td className="py-3 pr-4 font-mono">{metricText(snapshotMetric(snapshot, "memory_used_percent"))}%</td><td className="py-3 font-mono">{metricText(snapshotMetric(snapshot, "disk_C_used_percent"))}%</td></tr>)}</tbody></table></div>}<section className="border-t border-muted pt-5"><div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-semibold">Trocas de usuário</h3><p className="text-xs text-muted-foreground">Cada evento contém o snapshot completo da coleta.</p></div><Button variant="ghost" size="sm" className="gap-2" onClick={() => downloadCsv(`snmpwatch-${device.name}-auditoria.csv`, [["Data", "Usuário anterior", "Novo usuário"], ...audits.map(audit => [formatSnapshotDate(audit.observedAt), audit.previousUser || "", audit.newUser || ""])] )}><Download className="h-3.5 w-3.5" />Auditoria CSV</Button></div>{auditQuery.isLoading ? <p className="text-sm text-muted-foreground">Carregando auditoria…</p> : audits.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma troca de usuário foi registrada desde a ativação da auditoria.</p> : <div className="space-y-2">{audits.slice(0, 10).map(audit => <div key={audit.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3"><div><p className="text-sm font-medium">{audit.previousUser || "Sem usuário"} <span className="px-1 text-muted-foreground">→</span> {audit.newUser || "Sem usuário"}</p><p className="text-xs text-muted-foreground">{formatSnapshotDate(audit.observedAt)}</p></div><Badge variant="outline">snapshot completo</Badge></div>)}</div>}</section></CardContent></Card>
         </div>
         <div className="space-y-6">
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-primary" />Saúde e segurança</CardTitle></CardHeader><CardContent className="space-y-3 p-6"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">SMART dos discos</span><Badge variant="outline">{smart?.valueText || "Não suportado"}</Badge></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">TPM</span><span className="text-sm font-medium">{tpm?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Secure Boot</span><span className="text-sm font-medium">{secureBoot?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">BitLocker</span><span className="text-sm font-medium">{bitlocker?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Defender</span><span className="text-right text-sm font-medium">{defender?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Firewall</span><span className="text-sm font-medium">{firewall?.valueText || "Não informado"}</span></div></CardContent></Card>

@@ -127,6 +127,33 @@ export const deviceMetrics = sqliteTable(
   })
 );
 
+export const deviceMetricSnapshots = sqliteTable(
+  "deviceMetricSnapshots",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    deviceId: integer("deviceId").notNull(),
+    currentUser: text("currentUser"),
+    lastUser: text("lastUser"),
+    snapshotJson: text("snapshotJson").notNull(),
+    observedAt: timestamp("observedAt").default(now).notNull(),
+  },
+  table => ({
+    deviceSnapshotObserved: uniqueIndex("deviceMetricSnapshots_device_observed").on(table.deviceId, table.observedAt),
+  })
+);
+
+export const deviceAuditSnapshots = sqliteTable("deviceAuditSnapshots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deviceId: integer("deviceId").notNull(),
+  snapshotId: integer("snapshotId"),
+  eventType: text("eventType").notNull().default("user_change"),
+  previousUser: text("previousUser"),
+  newUser: text("newUser"),
+  snapshotJson: text("snapshotJson").notNull(),
+  observedAt: timestamp("observedAt").default(now).notNull(),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+});
+
 export const printerCollectionStates = sqliteTable("printerCollectionStates", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   deviceId: integer("deviceId").notNull().unique(),
@@ -331,6 +358,8 @@ export type SnmpProfile = typeof snmpProfiles.$inferSelect;
 export type InsertSnmpProfile = typeof snmpProfiles.$inferInsert;
 export type DeviceMetric = typeof deviceMetrics.$inferSelect;
 export type InsertDeviceMetric = typeof deviceMetrics.$inferInsert;
+export type DeviceMetricSnapshot = typeof deviceMetricSnapshots.$inferSelect;
+export type DeviceAuditSnapshot = typeof deviceAuditSnapshots.$inferSelect;
 export type PrinterCollectionState =
   typeof printerCollectionStates.$inferSelect;
 export type InsertPrinterCollectionState =
