@@ -340,6 +340,52 @@ function isNetworkDevice(device: {
   );
 }
 
+type DevicePriorityMetric = {
+  category: string;
+  metricKey: string;
+  valueNumeric: number | null;
+  valueText: string | null;
+};
+
+function getDevicePriority(
+  device: { deviceType: string; status: string },
+  metrics: DevicePriorityMetric[],
+  trafficSummary: TrafficSummary | undefined,
+  trafficThresholdMbps: number
+) {
+  if (device.status === "offline") return 0;
+
+  if (
+    trafficSummary?.hasRate &&
+    isTrafficAlert(trafficSummary, trafficThresholdMbps)
+  )
+    return 0;
+
+  if (device.deviceType === "printer") {
+    const supplies = metrics.filter(
+      metric => metric.category === "supplies" && metric.valueNumeric !== null
+    );
+    if (supplies.some(metric => (metric.valueNumeric ?? 0) <= 10)) return 0;
+    if (supplies.some(metric => (metric.valueNumeric ?? 0) <= 25)) return 1;
+  }
+
+  if (device.deviceType === "ups") {
+    const battery = metrics.find(metric => metric.metricKey === "ups_charge")?.valueNumeric;
+    const source = metrics.find(metric => metric.metricKey === "ups_output_source")?.valueText;
+    if (battery !== null && battery !== undefined && battery <= 20) return 0;
+    if (source === "Bateria" || source === "Em bateria") return 1;
+  }
+
+  if (["network", "router", "access_point"].includes(device.deviceType)) {
+    const health = getNetworkHealthState(metrics, device.status);
+    if (health.hasCritical) return 0;
+    if (health.hasAttention) return 1;
+  }
+
+  if (device.status === "unknown") return 1;
+  return 2;
+}
+
 export default function Devices({
   deviceTypeFilter = "all",
 }: {
@@ -387,6 +433,24 @@ export default function Devices({
         });
   const isNetworkModule = deviceTypeFilter === "network";
   const networkDevices = moduleDevices.filter(isNetworkDevice);
+  const priorityMetricQueries = trpc.useQueries(t =>
+    moduleDevices.map(device =>
+      t.devices.metrics(
+        { deviceId: device.id },
+        { refetchInterval: false, refetchOnWindowFocus: true }
+      )
+    )
+  );
+  const priorityMetricsByDevice = useMemo(
+    () =>
+      new Map(
+        moduleDevices.map((device, index) => [
+          device.id,
+          priorityMetricQueries[index]?.data ?? [],
+        ])
+      ),
+    [moduleDevices, priorityMetricQueries]
+  );
   const trafficQuery = trpc.devices.networkTraffic.useQuery(
     { deviceIds: networkDevices.map(device => device.id) },
     {
@@ -453,13 +517,28 @@ export default function Devices({
       );
     })
     .sort((left, right) => {
+      const priorityDifference =
+        getDevicePriority(
+          left,
+          priorityMetricsByDevice.get(left.id) ?? [],
+          trafficByDevice.get(left.id),
+          trafficThresholdMbps
+        ) -
+        getDevicePriority(
+          right,
+          priorityMetricsByDevice.get(right.id) ?? [],
+          trafficByDevice.get(right.id),
+          trafficThresholdMbps
+        );
+      if (priorityDifference !== 0) return priorityDifference;
       if (isNetworkModule && trafficSort === "traffic") {
         const leftTraffic = trafficByDevice.get(left.id)?.maxMbps ?? -1;
         const rightTraffic = trafficByDevice.get(right.id)?.maxMbps ?? -1;
         return rightTraffic - leftTraffic;
       }
       const comparison = compareIpv4(left.ipAddress, right.ipAddress);
-      return sortDirection === "asc" ? comparison : -comparison;
+      if (comparison !== 0) return sortDirection === "asc" ? comparison : -comparison;
+      return left.name.localeCompare(right.name, "pt-BR");
     });
   useEffect(() => {
     const rawDeviceId = new URLSearchParams(window.location.search).get("deviceId");
