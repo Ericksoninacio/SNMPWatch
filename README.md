@@ -1,6 +1,6 @@
 # SNMPWatch — Monitoramento de Infraestrutura
 
-Central web para descobrir e acompanhar impressoras, switches, roteadores, access points, nobreaks, servidores e outros equipamentos compatíveis com SNMP (v1/v2c). Dados que o equipamento não informa aparecem como "Não informado" ou "Não suportado"; nada é simulado.
+Central web para descobrir e acompanhar impressoras, switches, roteadores, access points, nobreaks, servidores e outros equipamentos compatíveis com SNMP (v1/v2c). Também acompanha computadores Windows importados do GLPI por meio de um agente PowerShell. Dados que o equipamento não informa aparecem como "Não informado" ou "Não suportado"; nada é simulado.
 
 > Estado das funcionalidades (o que está pronto, parcial ou aberto): veja o [`TODO.md`](TODO.md). Decisões de arquitetura: [`plan.md`](plan.md).
 
@@ -37,6 +37,7 @@ Primeiro acesso: usuário `admin`, senha `admin`. **Troque a senha logo após en
 | `AUTH_MODE` | `local` | `local` (usuários do próprio sistema) ou `manus` (OAuth Manus legado) |
 | `SNMPWATCH_AUTH_SECRET` | *(vazio)* | Segredo que assina as sessões. **Defina uma chave aleatória longa.** Sem ela o sistema usa um valor padrão público, o que não é seguro fora de desenvolvimento |
 | `SNMPWATCH_SMTP_ENCRYPTION_KEY` | *(vazio)* | Chave que criptografa (AES-256-GCM) a senha SMTP salva. Defina uma chave aleatória longa e estável |
+| `AGENT_HISTORY_RETENTION_DAYS` | `183` | Retenção do histórico e da auditoria do agente Windows, limitada a no máximo 183 dias |
 | `IDFACE_API_*` | `admin` / `admin` / `http` / `80` / `5000` | Credenciais e conexão da API Control iD usadas pelo comando "Abrir Porta". Altere o usuário e a senha padrão |
 | `MANUS_*`, `OWNER_OPEN_ID` | vazio | Só são usados com `AUTH_MODE=manus` e com o canal de notificação Manus |
 
@@ -57,6 +58,14 @@ Em **Configurações**, administradores podem baixar e restaurar um backup da ap
 ## Exportação seletiva da topologia
 
 Em **Topologia**, marque os switches desejados e use **Exportar em partes**. São gerados seis JSON menores (manifesto, dispositivos, Spanning Tree, portas STP, enlaces LLDP e layout) ligados pelo mesmo `exportId`. Credenciais SNMP não são incluídas.
+
+## Computadores Windows, histórico e auditoria
+
+O instalador em `agent-windows/` cria a tarefa agendada `SNMPWatch Agent`, executada como `SYSTEM`, com heartbeat periódico e envio imediato no logon do Windows. O agente coleta inventário, recursos, rede, segurança, uptime e o usuário atualmente conectado.
+
+Na tela de detalhes de cada computador, o SNMPWatch atualiza os dados automaticamente, guarda um snapshot completo a cada heartbeat e registra uma auditoria quando o usuário conectado muda. Os snapshots incluem a identidade da estação e todas as métricas coletadas. A tela permite exportar relatórios CSV com cada dado em sua própria coluna.
+
+O histórico e a auditoria são mantidos por no máximo 183 dias. Registros mais antigos são removidos durante os heartbeats seguintes. Como computadores Windows não são consultados por SNMP, a ausência de heartbeat os marca como offline sem gerar alertas operacionais.
 
 ## Healthchecks
 
@@ -79,6 +88,7 @@ Em **Topologia**, marque os switches desejados e use **Exportar em partes**. Sã
 ```text
 client/src/         # interface React (pages, components, hooks)
 server/             # API tRPC, coleta SNMP (snmp.ts), polling, alertas, e-mail
+agent-windows/      # agente PowerShell e instalador da tarefa agendada Windows
 server/_core/       # Express, autenticação, tRPC, configuração
 shared/             # constantes e tipos compartilhados
 drizzle/schema.ts   # schema do banco (SQLite)

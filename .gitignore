@@ -108,3 +108,5 @@ temp/
 
 # Dados locais do SNMPWatch (SQLite e backups)
 data/
+snmp-dump-*.txt
+snmpwatch-backup-*.json
