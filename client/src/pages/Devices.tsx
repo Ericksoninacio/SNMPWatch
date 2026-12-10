@@ -1608,36 +1608,35 @@ function NetworkSummaryRow({
         className={
           trafficSummary?.hasRate &&
           isTrafficAlert(trafficSummary, trafficThresholdMbps)
-            ? "rounded-lg border border-[#f0c4c0] bg-destructive/10 px-2 py-1.5"
-            : ""
+            ? "min-w-0 rounded-lg border border-[#f0c4c0] bg-destructive/10 px-2 py-1.5"
+            : "min-w-0"
         }
       >
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        <p className="mb-1 text-[9px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
           Tráfego atual
         </p>
         {trafficSummary?.hasRate ? (
           <>
             <p
-              className={`text-sm font-semibold ${isTrafficAlert(trafficSummary, trafficThresholdMbps) ? "text-[#b94b42]" : "text-foreground"}`}
+              className={`flex flex-wrap items-center gap-x-1 text-xs font-medium leading-5 ${isTrafficAlert(trafficSummary, trafficThresholdMbps) ? "text-[#b94b42]" : "text-foreground"}`}
             >
-              <span className="text-primary">
+              <span className="whitespace-nowrap text-primary">
                 ↓ {formatRate(trafficSummary.rxBps)}
               </span>
-              <span className="mx-1 text-muted-foreground">|</span>
-              <span className="text-[#a76c16]">
+              <span className="text-muted-foreground">|</span>
+              <span className="whitespace-nowrap text-[#a76c16]">
                 ↑ {formatRate(trafficSummary.txBps)}
               </span>
             </p>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
-              Maior:{" "}
-              {trafficSummary.interfaceName || "interface não identificada"} ·
-              pico {formatRate(trafficSummary.peakBps)}
+            <p className="mt-1 break-words text-[10px] leading-4 text-muted-foreground">
+              <span className="font-medium">Maior:</span>{" "}
+              {trafficSummary.interfaceName || "interface não identificada"} · pico {formatRate(trafficSummary.peakBps)}
               {trafficSummary.peakUtilization !== null &&
               trafficSummary.peakUtilization !== undefined
                 ? ` · mais cheia: ${trafficSummary.peakUtilizationInterface ?? "porta"} ${trafficSummary.peakUtilization.toFixed(0)}%`
                 : ""}
               {isTrafficAlert(trafficSummary, trafficThresholdMbps)
-                ? " · Acima do limite"
+                ? " · acima do limite"
                 : ""}
             </p>
           </>
