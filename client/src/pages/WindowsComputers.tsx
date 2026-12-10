@@ -29,15 +29,38 @@ function isLocalNetworkIp(ipAddress: string | null | undefined) {
   return /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(ipAddress ?? "");
 }
 
+type ComputerSort = "name" | "cpu" | "memory" | "disk";
+type HardwareHealthFilter = "all" | "healthy" | "alert";
+
+function compareComputerNames(left: string, right: string) {
+  return left.localeCompare(right, "pt-BR", {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
+function hardwareHealth(device: {
+  resourceMetrics: { cpu: number | null; memory: number | null; disk: number | null };
+}) {
+  const values = Object.values(device.resourceMetrics).filter(
+    (value): value is number => value !== null && Number.isFinite(value)
+  );
+  if (values.some(value => value >= 90)) return "critical" as const;
+  if (values.some(value => value >= 75)) return "attention" as const;
+  return "healthy" as const;
+}
+
 export default function WindowsComputers() {
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"all" | "online" | "pending" | "local" | "vpn">("all");
+  const [sortBy, setSortBy] = useState<ComputerSort>("name");
+  const [healthFilter, setHealthFilter] = useState<HardwareHealthFilter>("all");
   const [, setLocation] = useLocation();
   const overviewQuery = trpc.devices.windowsOverview.useQuery(undefined, { refetchInterval: 30_000 });
   const allComputers = overviewQuery.data?.computers ?? [];
   const computers = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
-    return allComputers.filter(device => {
+    const filtered = allComputers.filter(device => {
       if (device.source !== "glpi") return false;
       const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
       if (activeFilter === "online" && !isOnline) return false;
@@ -46,6 +69,13 @@ export default function WindowsComputers() {
       const vpn = !isLocalNetworkIp(device.ipAddress) && (device.networkConnectionType?.includes("VPN") || (!device.networkConnectionType && isOnline && Boolean(device.ipAddress)));
       if (activeFilter === "local" && !localNetwork) return false;
       if (activeFilter === "vpn" && !vpn) return false;
+      if (
+        healthFilter !== "all" &&
+        (healthFilter === "healthy"
+          ? hardwareHealth(device) !== "healthy"
+          : hardwareHealth(device) === "healthy")
+      )
+        return false;
       if (!needle) return true;
       return [
         device.name,
@@ -59,7 +89,17 @@ export default function WindowsComputers() {
         device.model,
       ].some(value => value?.toLocaleLowerCase().includes(needle));
     });
-  }, [activeFilter, allComputers, search]);
+    return [...filtered].sort((left, right) => {
+      if (sortBy === "name") return compareComputerNames(left.name, right.name);
+      const leftValue = left.resourceMetrics[sortBy];
+      const rightValue = right.resourceMetrics[sortBy];
+      if (leftValue === null && rightValue === null)
+        return compareComputerNames(left.name, right.name);
+      if (leftValue === null) return 1;
+      if (rightValue === null) return -1;
+      return rightValue - leftValue || compareComputerNames(left.name, right.name);
+    });
+  }, [activeFilter, allComputers, healthFilter, search, sortBy]);
   const summary = overviewQuery.data?.summary ?? { imported: allComputers.length, online: 0, offlineOrPending: allComputers.length, localNetwork: 0, vpn: 0 };
   const summaryCards = [
     { key: "all" as const, label: "Computadores importados", value: summary.imported, icon: Monitor, color: "text-primary", valueColor: "text-foreground" },
@@ -89,6 +129,41 @@ export default function WindowsComputers() {
             </div>
           </div>
         </header>
+
+        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[220px]">
+            <span className="whitespace-nowrap">Ordenar por</span>
+            <select
+              value={sortBy}
+              onChange={event => setSortBy(event.target.value as ComputerSort)}
+              className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+              aria-label="Ordenar computadores por"
+            >
+              <option value="name">Nome (A-Z)</option>
+              <option value="cpu">Uso de CPU (maior primeiro)</option>
+              <option value="memory">Uso de RAM (maior primeiro)</option>
+              <option value="disk">Uso de Disco (maior primeiro)</option>
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[180px]">
+            <span className="whitespace-nowrap">Saúde</span>
+            <select
+              value={healthFilter}
+              onChange={event =>
+                setHealthFilter(event.target.value as HardwareHealthFilter)
+              }
+              className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+              aria-label="Filtrar saúde do hardware"
+            >
+              <option value="all">Todos</option>
+              <option value="healthy">Saudável</option>
+              <option value="alert">Alerta / crítico</option>
+            </select>
+          </label>
+          <p className="text-xs text-muted-foreground">
+            CPU, RAM e disco: alerta a partir de 75% e crítico a partir de 90%.
+          </p>
+        </div>
 
         <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {summaryCards.map(({ key, label, value, icon: Icon, color, valueColor }) => (
