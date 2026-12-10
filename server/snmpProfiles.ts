@@ -6,6 +6,13 @@ export type SnmpProfileDeviceType =
   | "access_point"
   | "ups"
   | "server"
+  | "hyper_v"
+  | "vmware"
+  | "desktop"
+  | "notebook"
+  | "qemu"
+  | "docking_station"
+  | "rack_mount_chassis"
   | "facial"
   | "thermostat"
   | "other";

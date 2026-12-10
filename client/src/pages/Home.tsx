@@ -38,6 +38,13 @@ const deviceTypeLabel: Record<string, string> = {
   access_point: "Access point",
   ups: "Nobreak",
   server: "Servidor",
+  hyper_v: "Hyper-V",
+  vmware: "VMware",
+  desktop: "Desktop",
+  notebook: "Notebook",
+  qemu: "QEMU",
+  docking_station: "Docking Station",
+  rack_mount_chassis: "Rack Mount Chassis",
   facial: "iDFace Facial",
   thermostat: "Termostato",
   other: "Outro dispositivo",
@@ -1071,7 +1078,7 @@ function devicePath(deviceType: string, deviceId?: number) {
         : ["network", "router", "access_point"].includes(deviceType)
           ? "/rede"
           : deviceType === "server"
-            ? "/servidores"
+            ? "/dispositivos"
             : deviceType === "facial"
               ? "/facial"
               : deviceType === "thermostat"

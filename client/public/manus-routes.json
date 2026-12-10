@@ -7,7 +7,6 @@
     { "path": "/rede", "title": "Equipamentos de rede" },
     { "path": "/topologia", "title": "Topologia STP" },
     { "path": "/nobreaks", "title": "Nobreaks" },
-    { "path": "/servidores", "title": "Servidores" },
     { "path": "/outros", "title": "Outros dispositivos" },
     { "path": "/descoberta", "title": "Descoberta" },
     { "path": "/alertas", "title": "Alertas" },

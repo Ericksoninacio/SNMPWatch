@@ -37,9 +37,6 @@ function Router() {
       <Route path="/nobreaks">
         <Devices deviceTypeFilter="ups" />
       </Route>
-      <Route path="/servidores">
-        <Devices deviceTypeFilter="server" />
-      </Route>
       <Route path="/computadores/:id" component={WindowsComputerDetail} />
       <Route path="/computadores" component={WindowsComputers} />
       <Route path="/active-directory">

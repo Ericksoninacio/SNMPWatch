@@ -64,7 +64,6 @@ const menuItems = [
   { icon: Network, label: "Equipamentos de rede", path: "/rede" },
   { icon: Cable, label: "Topologia STP", path: "/topologia" },
   { icon: Battery, label: "Nobreaks", path: "/nobreaks" },
-  { icon: Server, label: "Servidores", path: "/servidores" },
   { icon: MonitorSmartphone, label: "Computadores Onno", path: "/computadores" },
   { icon: GitBranch, label: "Active Directory", path: "/active-directory" },
   { icon: ScanFace, label: "Facial", path: "/facial" },

@@ -15,9 +15,15 @@ const labels: Record<string, string> = {
   router: "Roteador",
   access_point: "Access point",
   ups: "Nobreak",
-  server: "Servidor",
   facial: "iDFace Facial",
   thermostat: "Termostato",
+  hyper_v: "Hyper-V",
+  vmware: "VMware",
+  desktop: "Desktop",
+  notebook: "Notebook",
+  qemu: "QEMU",
+  docking_station: "Docking Station",
+  rack_mount_chassis: "Rack Mount Chassis",
   other: "Outro dispositivo",
 };
 
@@ -315,7 +321,7 @@ export default function Discovery() {
         <p className="mt-5 text-xs leading-5 text-muted-foreground">
           Impressoras vão para /impressoras; switches, roteadores e access
           points para /rede; nobreaks para /nobreaks; servidores para
-          /servidores; demais equipamentos para /outros.
+          /dispositivos; demais equipamentos para /outros.
         </p>
       </div>
     </DashboardLayout>

@@ -49,6 +49,13 @@ const typeOptions = [
   ["access_point", "Access point"],
   ["ups", "Nobreak"],
   ["server", "Servidor"],
+  ["hyper_v", "Hyper-V"],
+  ["vmware", "VMware"],
+  ["desktop", "Desktop"],
+  ["notebook", "Notebook"],
+  ["qemu", "QEMU"],
+  ["docking_station", "Docking Station"],
+  ["rack_mount_chassis", "Rack Mount Chassis"],
   ["facial", "iDFace Facial"],
   ["thermostat", "Termostato"],
   ["other", "Outro dispositivo"],
@@ -94,6 +101,13 @@ type DeviceTypeFilter =
   | "network"
   | "ups"
   | "server"
+  | "hyper_v"
+  | "vmware"
+  | "desktop"
+  | "notebook"
+  | "qemu"
+  | "docking_station"
+  | "rack_mount_chassis"
   | "facial"
   | "thermostat"
   | "other";

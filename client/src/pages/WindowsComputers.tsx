@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
-import { Globe2, Monitor, Search, Server, ShieldCheck, Wifi } from "lucide-react";
+import { Globe2, Monitor, Search, ShieldCheck, Wifi } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -19,6 +19,11 @@ function MiniResourceBar({ label, value }: { label: string; value: number | null
   const tone = resourceTone(value);
   return <div className="min-w-[76px] flex-1"><div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-[0.08em]"><span className="text-muted-foreground">{label}</span><span className={`font-mono text-[11px] normal-case tracking-normal ${tone.text}`}>{value === null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full transition-all ${tone.bar}`} style={{ width: `${safeValue}%` }} /></div></div>;
 }
+
+const computerTypeLabels: Record<string, string> = {
+  hyper_v: "Hyper-V", vmware: "VMware", desktop: "Desktop", notebook: "Notebook",
+  qemu: "QEMU", docking_station: "Docking Station", rack_mount_chassis: "Rack Mount Chassis", other: "Outro",
+};
 
 function isLocalNetworkIp(ipAddress: string | null | undefined) {
   return /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(ipAddress ?? "");
@@ -59,7 +64,7 @@ export default function WindowsComputers() {
   const summaryCards = [
     { key: "all" as const, label: "Computadores importados", value: summary.imported, icon: Monitor, color: "text-primary", valueColor: "text-foreground" },
     { key: "online" as const, label: "Online", value: summary.online, icon: ShieldCheck, color: "text-emerald-600", valueColor: "text-emerald-700" },
-    { key: "pending" as const, label: "Aguardando agente", value: summary.offlineOrPending, icon: Server, color: "text-amber-600", valueColor: "text-amber-700" },
+    { key: "pending" as const, label: "Aguardando agente", value: summary.offlineOrPending, icon: Monitor, color: "text-amber-600", valueColor: "text-amber-700" },
     { key: "local" as const, label: "Rede local", value: summary.localNetwork, icon: Wifi, color: "text-sky-600", valueColor: "text-sky-700" },
     { key: "vpn" as const, label: "VPN", value: summary.vpn, icon: Globe2, color: "text-violet-600", valueColor: "text-violet-700" },
   ];
@@ -103,8 +108,9 @@ export default function WindowsComputers() {
             {overviewQuery.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando computadores…</p> : computers.length === 0 ? <p className="p-6 text-sm text-muted-foreground">Nenhum computador importado do GLPI encontrado.</p> : (
               <div className="divide-y divide-border">
                 {computers.map(device => (
-                  <div key={device.id} role="button" tabIndex={0} onClick={() => setLocation(`/computadores/${device.id}`)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setLocation(`/computadores/${device.id}`); }} className="grid cursor-pointer gap-4 px-6 py-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid-cols-[1.3fr_1fr_1fr_1.35fr_auto] lg:items-center" title="Abrir detalhes do computador">
+                  <div key={device.id} role="button" tabIndex={0} onClick={() => setLocation(`/computadores/${device.id}`)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setLocation(`/computadores/${device.id}`); }} className="grid cursor-pointer gap-4 px-6 py-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid-cols-[1.3fr_.8fr_1fr_1fr_1.35fr_auto] lg:items-center" title="Abrir detalhes do computador">
                     <div className="min-w-0"><p className="truncate font-semibold text-foreground">{device.name}</p><p className="mt-1 text-xs text-muted-foreground">{device.manufacturer || "Fabricante não informado"}{device.model ? ` · ${device.model}` : ""}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Tipo</p><p className="mt-1 text-sm text-foreground">{computerTypeLabels[device.deviceType] || "Outro"}</p></div>
                     <div><p className="text-xs text-muted-foreground">IP / serial</p><p className="mt-1 text-sm text-foreground">{device.ipAddress || "IP não informado"}</p><p className="text-xs text-muted-foreground">{device.serialNumber || "Serial não informado"}</p></div>
                     <div><p className="text-xs text-muted-foreground">Sistema / domínio</p><p className="mt-1 text-sm text-foreground">{device.osName || "Windows não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p><p className="text-xs text-muted-foreground">{device.domainName || "Domínio não informado"}</p></div>
                     <div className="min-w-0"><p className="mb-2 text-xs text-muted-foreground">Saúde do Hardware</p><div className="flex flex-wrap items-center gap-x-3 gap-y-2"><MiniResourceBar label="CPU" value={device.resourceMetrics.cpu} /><MiniResourceBar label="RAM" value={device.resourceMetrics.memory} /><MiniResourceBar label="Disco" value={device.resourceMetrics.disk} /></div></div>

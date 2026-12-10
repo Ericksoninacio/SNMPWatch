@@ -173,7 +173,7 @@ function devicePath(deviceType: string, deviceId?: number) {
         : ["network", "router", "access_point"].includes(deviceType)
           ? "/rede"
           : deviceType === "server"
-            ? "/servidores"
+            ? "/dispositivos"
             : deviceType === "facial"
               ? "/facial"
               : deviceType === "thermostat"

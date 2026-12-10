@@ -15,6 +15,9 @@ type GlpiComputer = {
   operatingsystemversions_id?: number | string;
   domains_id?: number | string;
   locations_id?: number | string;
+  computertypes_id?: number | string;
+  computer_type?: string;
+  type?: string;
   entities_id?: number | string;
   contact?: string;
   contact_num?: string;
@@ -119,10 +122,24 @@ export type ImportedGlpiComputer = {
   domainName: string | null;
   ipAddress: string;
   location: string | null;
+  deviceType: "hyper_v" | "vmware" | "desktop" | "notebook" | "qemu" | "docking_station" | "rack_mount_chassis" | "other";
 };
 
 function textField(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function normalizeGlpiComputerType(value: unknown) {
+  const normalized = textField(value)?.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (!normalized) return "other" as const;
+  if (["hyper-v", "hyper v", "hyperv"].includes(normalized)) return "hyper_v" as const;
+  if (normalized === "vmware") return "vmware" as const;
+  if (normalized === "desktop") return "desktop" as const;
+  if (["notebook", "laptop"].includes(normalized)) return "notebook" as const;
+  if (normalized === "qemu") return "qemu" as const;
+  if (["docking station", "docking_station"].includes(normalized)) return "docking_station" as const;
+  if (["rack mount chassis", "rack_mount_chassis"].includes(normalized)) return "rack_mount_chassis" as const;
+  return "other" as const;
 }
 
 export function mapGlpiComputer(row: GlpiComputer): ImportedGlpiComputer {
@@ -140,5 +157,6 @@ export function mapGlpiComputer(row: GlpiComputer): ImportedGlpiComputer {
     domainName: textField(row.domains_id),
     ipAddress,
     location: textField(row.locations_id),
+    deviceType: normalizeGlpiComputerType(row.computertypes_id ?? row.computer_type ?? row.type),
   };
 }

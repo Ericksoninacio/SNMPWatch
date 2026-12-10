@@ -459,7 +459,7 @@ export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
     osVersion: input.osVersion,
     domainName: input.domainName,
     location: input.location,
-    deviceType: "server" as const,
+    deviceType: input.deviceType,
   };
   if (current[0]) {
     await db.update(devices).set(values).where(eq(devices.id, current[0].id));
