@@ -37,8 +37,8 @@ export default function WindowsComputers() {
       const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
       if (activeFilter === "online" && !isOnline) return false;
       if (activeFilter === "pending" && isOnline) return false;
-      const localNetwork = device.networkConnectionType?.includes("REDE_LOCAL") || (!device.networkConnectionType && isLocalNetworkIp(device.ipAddress));
-      const vpn = device.networkConnectionType?.includes("VPN") || (!device.networkConnectionType && isOnline && Boolean(device.ipAddress) && !isLocalNetworkIp(device.ipAddress));
+      const localNetwork = isLocalNetworkIp(device.ipAddress) || (!device.ipAddress && device.networkConnectionType?.includes("REDE_LOCAL"));
+      const vpn = !isLocalNetworkIp(device.ipAddress) && (device.networkConnectionType?.includes("VPN") || (!device.networkConnectionType && isOnline && Boolean(device.ipAddress)));
       if (activeFilter === "local" && !localNetwork) return false;
       if (activeFilter === "vpn" && !vpn) return false;
       if (!needle) return true;

@@ -312,8 +312,10 @@ export async function getWindowsComputerOverview() {
     const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
     const ip = device.ipAddress ?? "";
     const localIp = /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(ip);
-    if (connection.includes("REDE_LOCAL") || (!connection && localIp)) localNetwork += 1;
-    if (connection.includes("VPN") || (!connection && isOnline && Boolean(ip) && !localIp)) vpn += 1;
+    const isLocal = localIp || (!ip && connection.includes("REDE_LOCAL"));
+    const isVpn = !localIp && (connection.includes("VPN") || (!connection && isOnline && Boolean(ip)));
+    if (isLocal) localNetwork += 1;
+    else if (isVpn) vpn += 1;
   }
   const online = computers.filter(device => device.status === "online" && Boolean(device.agentLastSeenAt)).length;
   const rows = computers.map(device => {
