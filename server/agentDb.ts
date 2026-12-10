@@ -60,7 +60,20 @@ export async function recordAgentHeartbeat(input: {
     .where(eq(deviceMetricSnapshots.deviceId, input.deviceId))
     .orderBy(desc(deviceMetricSnapshots.observedAt))
     .limit(1);
-  const snapshotJson = JSON.stringify(input.metrics);
+  const snapshotJson = JSON.stringify({
+    computer: {
+      deviceId: input.deviceId,
+      hostname: input.hostname,
+      ipAddress: input.ipAddress ?? null,
+      domainName: input.domainName ?? null,
+      osName: input.osName ?? null,
+      osVersion: input.osVersion ?? null,
+      manufacturer: input.manufacturer ?? null,
+      model: input.model ?? null,
+      serialNumber: input.serialNumber ?? null,
+    },
+    metrics: input.metrics,
+  });
   const insertedSnapshot = await db
     .insert(deviceMetricSnapshots)
     .values({
@@ -102,7 +115,7 @@ export async function recordAgentHeartbeat(input: {
     const uniqueMetrics = [...new Map(input.metrics.map(metric => [metric.metricKey, metric])).values()];
     await db.insert(deviceMetrics).values(uniqueMetrics.map(metric => ({ ...metric, deviceId: input.deviceId, observedAt })));
   }
-  const retentionDays = Math.max(30, Number(process.env.AGENT_HISTORY_RETENTION_DAYS || 3650));
+  const retentionDays = Math.min(183, Math.max(30, Number(process.env.AGENT_HISTORY_RETENTION_DAYS || 183)));
   const cutoff = new Date(Date.now() - retentionDays * 86400000);
   await db
     .delete(deviceMetricSnapshots)
@@ -115,9 +128,12 @@ export async function recordAgentHeartbeat(input: {
 
 function parseSnapshot(snapshotJson: string) {
   try {
-    return JSON.parse(snapshotJson) as unknown[];
+    const parsed = JSON.parse(snapshotJson) as unknown;
+    if (Array.isArray(parsed)) return { computer: null, metrics: parsed };
+    if (parsed && typeof parsed === "object") return parsed as { computer: unknown; metrics: unknown[] };
+    return { computer: null, metrics: [] };
   } catch {
-    return [];
+    return { computer: null, metrics: [] };
   }
 }
 
@@ -130,7 +146,7 @@ export async function listDeviceMetricSnapshots(deviceId: number, limit = 200) {
     .where(eq(deviceMetricSnapshots.deviceId, deviceId))
     .orderBy(desc(deviceMetricSnapshots.observedAt))
     .limit(limit);
-  return rows.map(row => ({ ...row, metrics: parseSnapshot(row.snapshotJson) }));
+  return rows.map(row => ({ ...row, snapshot: parseSnapshot(row.snapshotJson) }));
 }
 
 export async function listDeviceAuditSnapshots(deviceId: number, limit = 100) {
@@ -142,5 +158,5 @@ export async function listDeviceAuditSnapshots(deviceId: number, limit = 100) {
     .where(eq(deviceAuditSnapshots.deviceId, deviceId))
     .orderBy(desc(deviceAuditSnapshots.observedAt))
     .limit(limit);
-  return rows.map(row => ({ ...row, metrics: parseSnapshot(row.snapshotJson) }));
+  return rows.map(row => ({ ...row, snapshot: parseSnapshot(row.snapshotJson) }));
 }
