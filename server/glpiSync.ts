@@ -1,28 +1,60 @@
-import { getGlpiSettings, markGlpiSync, upsertGlpiComputer } from "./db";
-import { decryptGlpiSecret, listGlpiComputers, mapGlpiComputer } from "./glpi";
+import {
+  getGlpiSettings,
+  markGlpiSync,
+  upsertGlpiComputer,
+  upsertGlpiComputerType,
+} from "./db";
+import {
+  decryptGlpiSecret,
+  listGlpiComputerTypes,
+  listGlpiComputers,
+  mapGlpiComputer,
+} from "./glpi";
 
 let running = false;
 
-export async function syncConfiguredGlpi() {
-  if (running) return { imported: 0, skipped: true as const };
+export async function syncConfiguredGlpi(options: { force?: boolean } = {}) {
+  if (running) return { imported: 0, classified: 0, typesCreated: 0, skipped: true as const };
   const settings = await getGlpiSettings();
-  if (!settings || settings.enabled !== 1) return { imported: 0, skipped: true as const };
+  if (!settings || (settings.enabled !== 1 && !options.force))
+    return { imported: 0, classified: 0, typesCreated: 0, skipped: true as const };
   running = true;
   try {
-    const rows = await listGlpiComputers({
+    const credentials = {
       baseUrl: settings.baseUrl,
       appToken: decryptGlpiSecret(settings.appTokenEncrypted),
       userToken: decryptGlpiSecret(settings.userTokenEncrypted),
-    });
-    for (const row of rows) await upsertGlpiComputer(mapGlpiComputer(row));
+    };
+    const [rows, catalogRows] = await Promise.all([
+      listGlpiComputers(credentials),
+      listGlpiComputerTypes(credentials),
+    ]);
+    const catalog = new Map(catalogRows.map(type => [type.id, type]));
+    let classified = 0;
+    let typesCreated = 0;
+    for (const row of rows) {
+      const computer = mapGlpiComputer(row, catalog);
+      if (computer.glpiTypeName) {
+        const type = await upsertGlpiComputerType({
+          glpiId: computer.glpiTypeId,
+          name: computer.glpiTypeName,
+          deviceType: computer.deviceType,
+        });
+        if (type.created) typesCreated += 1;
+        classified += 1;
+      }
+      await upsertGlpiComputer(computer);
+    }
     await markGlpiSync({ success: true });
-    console.log(`[GLPI] ${rows.length} computador(es) sincronizado(s)`);
-    return { imported: rows.length, skipped: false as const };
+    console.log(
+      `[GLPI] ${rows.length} computador(es) sincronizado(s), ${classified} classificado(s), ${typesCreated} tipo(s) criado(s)`
+    );
+    return { imported: rows.length, classified, typesCreated, skipped: false as const };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Falha na sincronização GLPI";
     await markGlpiSync({ success: false, error: message });
     console.warn(`[GLPI] ${message}`);
-    return { imported: 0, skipped: false as const, error: message };
+    return { imported: 0, classified: 0, typesCreated: 0, skipped: false as const, error: message };
   } finally {
     running = false;
   }

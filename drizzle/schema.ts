@@ -36,6 +36,8 @@ export const devices = sqliteTable("devices", {
   ipAddress: text("ipAddress").notNull(),
   source: text("source").default("manual").notNull(),
   glpiId: integer("glpiId"),
+  glpiTypeId: integer("glpiTypeId"),
+  glpiTypeName: text("glpiTypeName"),
   serialNumber: text("serialNumber"),
   osName: text("osName"),
   osVersion: text("osVersion"),
@@ -307,6 +309,44 @@ export const glpiSettings = sqliteTable("glpiSettings", {
     .$onUpdate(() => new Date()),
 });
 
+export const glpiComputerTypes = sqliteTable(
+  "glpiComputerTypes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    glpiId: integer("glpiId"),
+    name: text("name").notNull(),
+    normalizedName: text("normalizedName").notNull(),
+    deviceType: text("deviceType", {
+      enum: [
+        "server",
+        "hyper_v",
+        "vmware",
+        "desktop",
+        "notebook",
+        "qemu",
+        "docking_station",
+        "rack_mount_chassis",
+        "other",
+      ],
+    })
+      .default("other")
+      .notNull(),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt")
+      .default(now)
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  table => ({
+    glpiComputerTypeGlpiIdUnique: uniqueIndex(
+      "glpiComputerTypes_glpi_id_unique"
+    ).on(table.glpiId),
+    glpiComputerTypeNameUnique: uniqueIndex(
+      "glpiComputerTypes_normalized_name_unique"
+    ).on(table.normalizedName),
+  })
+);
+
 export const stpSnapshots = sqliteTable("stpSnapshots", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   deviceId: integer("deviceId").notNull().unique(),
@@ -380,6 +420,8 @@ export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;
 export type WeatherSetting = typeof weatherSettings.$inferSelect;
 export type GlpiSetting = typeof glpiSettings.$inferSelect;
+export type GlpiComputerType = typeof glpiComputerTypes.$inferSelect;
+export type InsertGlpiComputerType = typeof glpiComputerTypes.$inferInsert;
 export type StpSnapshot = typeof stpSnapshots.$inferSelect;
 export type StpPort = typeof stpPorts.$inferSelect;
 export type TopologyLink = typeof topologyLinks.$inferSelect;

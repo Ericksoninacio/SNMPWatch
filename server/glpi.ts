@@ -15,9 +15,10 @@ type GlpiComputer = {
   operatingsystemversions_id?: number | string;
   domains_id?: number | string;
   locations_id?: number | string;
-  computertypes_id?: number | string;
-  computer_type?: string;
-  type?: string;
+  computertypes_id?: unknown;
+  computer_type?: unknown;
+  computertype?: unknown;
+  type?: unknown;
   entities_id?: number | string;
   contact?: string;
   contact_num?: string;
@@ -25,7 +26,34 @@ type GlpiComputer = {
   [key: string]: unknown;
 };
 
+type GlpiComputerTypeRow = {
+  id: number | string;
+  name?: unknown;
+  completename?: unknown;
+  comment?: unknown;
+  [key: string]: unknown;
+};
+
 type GlpiSession = { session_token?: string };
+
+export const GLPI_COMPUTER_DEVICE_TYPES = [
+  "server",
+  "hyper_v",
+  "vmware",
+  "desktop",
+  "notebook",
+  "qemu",
+  "docking_station",
+  "rack_mount_chassis",
+  "other",
+] as const;
+
+export type GlpiMappedDeviceType = (typeof GLPI_COMPUTER_DEVICE_TYPES)[number];
+
+export type GlpiComputerType = {
+  id: number;
+  name: string;
+};
 
 function key() {
   return crypto
@@ -38,7 +66,12 @@ export function encryptGlpiSecret(value: string) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
   const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return [PREFIX, iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(":");
+  return [
+    PREFIX,
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    encrypted.toString("base64url"),
+  ].join(":");
 }
 
 export function decryptGlpiSecret(value: string) {
@@ -49,9 +82,18 @@ export function decryptGlpiSecret(value: string) {
   const ivText = parts[offset];
   const tagText = parts[offset + 1];
   const encryptedText = parts[offset + 2];
-  if ((prefix !== PREFIX && prefix !== LEGACY_PREFIX) || !ivText || !tagText || !encryptedText)
+  if (
+    (prefix !== PREFIX && prefix !== LEGACY_PREFIX) ||
+    !ivText ||
+    !tagText ||
+    !encryptedText
+  )
     throw new Error("Credencial GLPI armazenada em formato inválido");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(ivText, "base64url"));
+  const decipher = crypto.createDecipheriv(
+    "aes-256-gcm",
+    key(),
+    Buffer.from(ivText, "base64url")
+  );
   decipher.setAuthTag(Buffer.from(tagText, "base64url"));
   return Buffer.concat([
     decipher.update(Buffer.from(encryptedText, "base64url")),
@@ -63,11 +105,18 @@ function normalizeBaseUrl(value: string) {
   return value.trim().replace(/\/+$/, "");
 }
 
-async function glpiRequest<T>(baseUrl: string, appToken: string, sessionToken: string | null, path: string, init: RequestInit = {}) {
+async function glpiRequest<T>(
+  baseUrl: string,
+  appToken: string,
+  sessionToken: string | null,
+  path: string,
+  init: RequestInit = {}
+) {
   const headers = new Headers(init.headers);
   headers.set("App-Token", appToken);
   if (sessionToken) headers.set("Session-Token", sessionToken);
-  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (init.body && !headers.has("Content-Type"))
+    headers.set("Content-Type", "application/json");
   const response = await fetch(`${normalizeBaseUrl(baseUrl)}${path}`, {
     ...init,
     headers,
@@ -76,43 +125,116 @@ async function glpiRequest<T>(baseUrl: string, appToken: string, sessionToken: s
   const text = await response.text();
   let body: unknown = null;
   if (text) {
-    try { body = JSON.parse(text); } catch { body = text; }
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
   }
   if (!response.ok)
-    throw new Error(`GLPI respondeu HTTP ${response.status}${typeof body === "string" ? `: ${body.slice(0, 180)}` : ""}`);
+    throw new Error(
+      `GLPI respondeu HTTP ${response.status}${
+        typeof body === "string" ? `: ${body.slice(0, 180)}` : ""
+      }`
+    );
   return body as T;
 }
 
-export async function testGlpiConnection(input: { baseUrl: string; appToken: string; userToken: string }) {
-  const session = await glpiRequest<GlpiSession>(input.baseUrl, input.appToken, null, "/initSession", {
-    method: "POST",
-    headers: { Authorization: `user_token ${input.userToken}` },
-  });
+async function withGlpiSession<T>(
+  input: { baseUrl: string; appToken: string; userToken: string },
+  callback: (sessionToken: string) => Promise<T>
+) {
+  const session = await glpiRequest<GlpiSession>(
+    input.baseUrl,
+    input.appToken,
+    null,
+    "/initSession",
+    {
+      method: "POST",
+      headers: { Authorization: `user_token ${input.userToken}` },
+    }
+  );
   if (!session.session_token) throw new Error("O GLPI não retornou um token de sessão");
   try {
-    const config = await glpiRequest<Record<string, unknown>>(input.baseUrl, input.appToken, session.session_token, "/getMyProfiles");
-    return { success: true as const, profiles: Array.isArray(config) ? config.length : 0 };
+    return await callback(session.session_token);
   } finally {
-    await glpiRequest(input.baseUrl, input.appToken, session.session_token, "/killSession", { method: "POST" }).catch(() => undefined);
+    await glpiRequest(
+      input.baseUrl,
+      input.appToken,
+      session.session_token,
+      "/killSession",
+      { method: "POST" }
+    ).catch(() => undefined);
   }
 }
 
-export async function listGlpiComputers(input: { baseUrl: string; appToken: string; userToken: string }) {
-  const session = await glpiRequest<GlpiSession>(input.baseUrl, input.appToken, null, "/initSession", {
-    method: "POST",
-    headers: { Authorization: `user_token ${input.userToken}` },
+function collectionRows<T>(value: T[] | { data?: T[] }) {
+  return Array.isArray(value) ? value : value.data ?? [];
+}
+
+export async function testGlpiConnection(input: {
+  baseUrl: string;
+  appToken: string;
+  userToken: string;
+}) {
+  return withGlpiSession(input, async sessionToken => {
+    const config = await glpiRequest<Record<string, unknown>>(
+      input.baseUrl,
+      input.appToken,
+      sessionToken,
+      "/getMyProfiles"
+    );
+    return {
+      success: true as const,
+      profiles: Array.isArray(config) ? config.length : 0,
+    };
   });
-  if (!session.session_token) throw new Error("O GLPI não retornou um token de sessão");
-  try {
-    const rows = await glpiRequest<GlpiComputer[] | { data?: GlpiComputer[] }>(input.baseUrl, input.appToken, session.session_token, "/Computer?range=0-9999&expand_dropdowns=true");
-    return Array.isArray(rows) ? rows : rows.data ?? [];
-  } finally {
-    await glpiRequest(input.baseUrl, input.appToken, session.session_token, "/killSession", { method: "POST" }).catch(() => undefined);
-  }
+}
+
+export async function listGlpiComputers(input: {
+  baseUrl: string;
+  appToken: string;
+  userToken: string;
+}) {
+  return withGlpiSession(input, async sessionToken => {
+    const rows = await glpiRequest<GlpiComputer[] | { data?: GlpiComputer[] }>(
+      input.baseUrl,
+      input.appToken,
+      sessionToken,
+      "/Computer?range=0-9999&expand_dropdowns=true"
+    );
+    return collectionRows(rows);
+  });
+}
+
+export async function listGlpiComputerTypes(input: {
+  baseUrl: string;
+  appToken: string;
+  userToken: string;
+}) {
+  return withGlpiSession(input, async sessionToken => {
+    const rows = await glpiRequest<
+      GlpiComputerTypeRow[] | { data?: GlpiComputerTypeRow[] }
+    >(
+      input.baseUrl,
+      input.appToken,
+      sessionToken,
+      "/ComputerType?range=0-9999&expand_dropdowns=true"
+    );
+    return collectionRows(rows)
+      .map(row => {
+        const id = typeof row.id === "string" ? Number(row.id) : row.id;
+        const name = textField(row.name) ?? textField(row.completename);
+        return Number.isInteger(id) && id > 0 && name ? { id, name } : null;
+      })
+      .filter((row): row is GlpiComputerType => row !== null);
+  });
 }
 
 export type ImportedGlpiComputer = {
   glpiId: number;
+  glpiTypeId: number | null;
+  glpiTypeName: string | null;
   name: string;
   serialNumber: string | null;
   manufacturer: string | null;
@@ -122,32 +244,105 @@ export type ImportedGlpiComputer = {
   domainName: string | null;
   ipAddress: string;
   location: string | null;
-  deviceType: "hyper_v" | "vmware" | "desktop" | "notebook" | "qemu" | "docking_station" | "rack_mount_chassis" | "other";
+  deviceType: GlpiMappedDeviceType;
 };
 
 function textField(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-export function normalizeGlpiComputerType(value: unknown) {
-  const normalized = textField(value)?.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (!normalized) return "other" as const;
-  if (["hyper-v", "hyper v", "hyperv"].includes(normalized)) return "hyper_v" as const;
-  if (normalized === "vmware") return "vmware" as const;
-  if (normalized === "desktop") return "desktop" as const;
-  if (["notebook", "laptop"].includes(normalized)) return "notebook" as const;
-  if (normalized === "qemu") return "qemu" as const;
-  if (["docking station", "docking_station"].includes(normalized)) return "docking_station" as const;
-  if (["rack mount chassis", "rack_mount_chassis"].includes(normalized)) return "rack_mount_chassis" as const;
-  return "other" as const;
+function reference(value: unknown): { id: number | null; name: string | null } {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0)
+    return { id: value, name: null };
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text) return { id: null, name: null };
+    if (/^\d+$/.test(text)) return { id: Number(text), name: null };
+    return { id: null, name: text };
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const idValue = record.id ?? record.value ?? record.computertypes_id;
+    const parsedId = reference(idValue).id;
+    const name =
+      textField(record.name) ??
+      textField(record.completename) ??
+      textField(record.computer_type) ??
+      textField(record.type);
+    return { id: parsedId, name };
+  }
+  return { id: null, name: null };
 }
 
-export function mapGlpiComputer(row: GlpiComputer): ImportedGlpiComputer {
+function computerTypeReference(row: GlpiComputer) {
+  const primary = reference(row.computertypes_id);
+  const fallback = reference(row.computer_type ?? row.computertype ?? row.type);
+  return {
+    id: primary.id ?? fallback.id,
+    name: primary.name ?? fallback.name,
+  };
+}
+
+export function normalizeGlpiComputerType(value: unknown): GlpiMappedDeviceType {
+  const raw =
+    typeof value === "object" && value !== null
+      ? reference(value).name
+      : textField(value);
+  const normalized = normalizeGlpiComputerTypeName(raw);
+  if (!normalized) return "other";
+
+  if (/\b(vmware|esxi)\b/.test(normalized)) return "vmware";
+  if (/\b(qemu|kvm)\b/.test(normalized)) return "qemu";
+  if (/\b(hyper v|hyperv|hypervisor|proxmox|xen)\b/.test(normalized))
+    return "hyper_v";
+  if (/\b(docking station|dock station|dock)\b/.test(normalized))
+    return "docking_station";
+  if (/\b(rack mount|rackmount|rack server|blade)\b/.test(normalized))
+    return "rack_mount_chassis";
+  if (/\b(server|servidor)\b/.test(normalized)) return "server";
+  if (/\b(notebook|laptop|ultrabook|portatil|mobile workstation)\b/.test(normalized))
+    return "notebook";
+  if (
+    /\b(desktop|workstation|all in one|aio|microcomputador|micro computer|pc)\b/.test(
+      normalized
+    )
+  )
+    return "desktop";
+  if (/^(computer|computador|estacao|estacao de trabalho)$/.test(normalized))
+    return "desktop";
+  return "other";
+}
+
+export function normalizeGlpiComputerTypeName(value: unknown) {
+  const raw = textField(value);
+  return raw
+    ?.toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[_/-]+/g, " ")
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function mapGlpiComputer(
+  row: GlpiComputer,
+  typeCatalog: ReadonlyMap<number, GlpiComputerType> = new Map()
+): ImportedGlpiComputer {
   const name = textField(row.name) ?? `Computador GLPI ${row.id}`;
   const serialNumber = textField(row.serial) ?? textField(row.otherserial);
   const ipAddress = textField(row.ipaddress) ?? textField(row.ip_address) ?? "";
+  const typeReference = computerTypeReference(row);
+  const catalogType = typeReference.id
+    ? typeCatalog.get(typeReference.id)
+    : undefined;
+  const glpiTypeName =
+    typeReference.name ?? catalogType?.name ?? (typeReference.id ? `GLPI #${typeReference.id}` : null);
+  const glpiTypeId = typeReference.id ?? catalogType?.id ?? null;
   return {
     glpiId: row.id,
+    glpiTypeId,
+    glpiTypeName,
     name,
     serialNumber,
     manufacturer: textField(row.manufacturer),
@@ -157,6 +352,6 @@ export function mapGlpiComputer(row: GlpiComputer): ImportedGlpiComputer {
     domainName: textField(row.domains_id),
     ipAddress,
     location: textField(row.locations_id),
-    deviceType: normalizeGlpiComputerType(row.computertypes_id ?? row.computer_type ?? row.type),
+    deviceType: normalizeGlpiComputerType(glpiTypeName),
   };
 }

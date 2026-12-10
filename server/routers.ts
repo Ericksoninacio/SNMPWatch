@@ -41,8 +41,6 @@ import {
   getGlpiSettings,
   getWindowsComputerOverview,
   saveGlpiSettings,
-  markGlpiSync,
-  upsertGlpiComputer,
   exportApplicationBackup,
   restoreApplicationBackup,
   listUsers,
@@ -73,10 +71,9 @@ import { collectNetworkLocator } from "./snmpLocator";
 import {
   decryptGlpiSecret,
   encryptGlpiSecret,
-  listGlpiComputers,
-  mapGlpiComputer,
   testGlpiConnection,
 } from "./glpi";
+import { syncConfiguredGlpi } from "./glpiSync";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -375,20 +372,9 @@ export const appRouter = router({
     sync: localAdminProcedure.mutation(async () => {
       const settings = await getGlpiSettings();
       if (!settings) throw new Error("Configure o GLPI antes de sincronizar");
-      try {
-        const rows = await listGlpiComputers({
-          baseUrl: settings.baseUrl,
-          appToken: decryptGlpiSecret(settings.appTokenEncrypted),
-          userToken: decryptGlpiSecret(settings.userTokenEncrypted),
-        });
-        for (const row of rows) await upsertGlpiComputer(mapGlpiComputer(row));
-        await markGlpiSync({ success: true });
-        return { success: true as const, imported: rows.length };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Falha ao sincronizar o GLPI";
-        await markGlpiSync({ success: false, error: message });
-        throw new Error(message);
-      }
+      const result = await syncConfiguredGlpi({ force: true });
+      if (result.error) throw new Error(result.error);
+      return { success: true as const, ...result };
     }),
   }),
 
@@ -778,6 +764,10 @@ export const appRouter = router({
             networkRanges: z.array(z.record(z.string(), z.any())),
             weatherSettings: z.array(z.record(z.string(), z.any())),
             snmpProfiles: z
+              .array(z.record(z.string(), z.any()))
+              .optional()
+              .default([]),
+            glpiComputerTypes: z
               .array(z.record(z.string(), z.any()))
               .optional()
               .default([]),

@@ -130,7 +130,9 @@ export default function Settings() {
   const glpiSync = trpc.glpi.sync.useMutation({
     onSuccess: async result => {
       await glpiQuery.refetch();
-      toast.success(`${result.imported} computador(es) sincronizado(s) do GLPI`);
+      toast.success(
+        `${result.imported} computador(es) sincronizado(s) · ${result.classified} classificado(s) · ${result.typesCreated} tipo(s) cadastrado(s)`
+      );
     },
     onError: error => toast.error(`Falha na sincronização: ${error.message}`),
   });

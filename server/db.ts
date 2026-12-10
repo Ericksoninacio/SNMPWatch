@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -10,6 +10,7 @@ import {
   deviceMetrics,
   emailNotificationRecipients,
   emailNotificationSettings,
+  glpiComputerTypes,
   glpiSettings,
   InsertDevice,
   InsertDeviceMetric,
@@ -24,7 +25,11 @@ import {
   weatherSettings,
   users,
 } from "../drizzle/schema";
-import type { ImportedGlpiComputer } from "./glpi";
+import {
+  normalizeGlpiComputerType,
+  normalizeGlpiComputerTypeName,
+} from "./glpi";
+import type { GlpiMappedDeviceType, ImportedGlpiComputer } from "./glpi";
 import { ENV } from "./_core/env";
 import { hashPassword } from "./passwords";
 
@@ -257,6 +262,8 @@ export async function listDevices() {
       ipAddress: devices.ipAddress,
       source: devices.source,
       glpiId: devices.glpiId,
+      glpiTypeId: devices.glpiTypeId,
+      glpiTypeName: devices.glpiTypeName,
       serialNumber: devices.serialNumber,
       osName: devices.osName,
       osVersion: devices.osVersion,
@@ -443,6 +450,59 @@ export async function markGlpiSync(input: { success: boolean; error?: string | n
   }).where(eq(glpiSettings.id, current[0].id));
 }
 
+export async function listGlpiComputerTypes() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(glpiComputerTypes).orderBy(asc(glpiComputerTypes.name));
+}
+
+export async function upsertGlpiComputerType(input: {
+  glpiId: number | null;
+  name: string;
+  deviceType?: GlpiMappedDeviceType;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const name = input.name.trim();
+  if (!name) throw new Error("O tipo do computador GLPI não pode ser vazio");
+  const normalizedName = normalizeGlpiComputerTypeName(name) || `glpi-${input.glpiId ?? "unknown"}`;
+  const deviceType = input.deviceType ?? normalizeGlpiComputerType(name);
+  const byGlpiId = input.glpiId
+    ? await db
+        .select()
+        .from(glpiComputerTypes)
+        .where(eq(glpiComputerTypes.glpiId, input.glpiId))
+        .limit(1)
+    : [];
+  const byName = byGlpiId[0]
+    ? []
+    : await db
+        .select()
+        .from(glpiComputerTypes)
+        .where(eq(glpiComputerTypes.normalizedName, normalizedName))
+        .limit(1);
+  const current = byGlpiId[0] ?? byName[0];
+  if (current) {
+    await db
+      .update(glpiComputerTypes)
+      .set({
+        glpiId: input.glpiId ?? current.glpiId,
+        name,
+        normalizedName,
+        deviceType,
+      })
+      .where(eq(glpiComputerTypes.id, current.id));
+    return { id: current.id, created: false as const, deviceType };
+  }
+  const result = await db.insert(glpiComputerTypes).values({
+    glpiId: input.glpiId,
+    name,
+    normalizedName,
+    deviceType,
+  });
+  return { id: Number(result.lastInsertRowid), created: true as const, deviceType };
+}
+
 export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -452,6 +512,8 @@ export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
     ipAddress: input.ipAddress,
     source: "glpi",
     glpiId: input.glpiId,
+    glpiTypeId: input.glpiTypeId,
+    glpiTypeName: input.glpiTypeName,
     serialNumber: input.serialNumber,
     manufacturer: input.manufacturer,
     model: input.model,
@@ -887,6 +949,7 @@ export async function exportApplicationBackup() {
     networkRows,
     weatherRows,
     profileRows,
+    glpiComputerTypeRows,
   ] = await Promise.all([
     db.select().from(devices),
     db.select().from(deviceMetrics),
@@ -898,6 +961,7 @@ export async function exportApplicationBackup() {
     db.select().from(networkRanges),
     db.select().from(weatherSettings),
     db.select().from(snmpProfiles),
+    db.select().from(glpiComputerTypes),
   ]);
   return {
     version: 3 as const,
@@ -915,6 +979,7 @@ export async function exportApplicationBackup() {
       networkRanges: networkRows,
       weatherSettings: weatherRows,
       snmpProfiles: profileRows,
+      glpiComputerTypes: glpiComputerTypeRows,
     },
   };
 }
@@ -986,6 +1051,7 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     tx.delete(networkRanges).run();
     tx.delete(weatherSettings).run();
     tx.delete(snmpProfiles).run();
+    tx.delete(glpiComputerTypes).run();
     if (tables.devices?.length)
       tx.insert(devices)
         .values(normalizeDeviceRows(tables.devices) as never)
@@ -1031,6 +1097,10 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     if (tables.snmpProfiles?.length)
       tx.insert(snmpProfiles)
         .values(normalizeRows(tables.snmpProfiles) as never)
+        .run();
+    if (tables.glpiComputerTypes?.length)
+      tx.insert(glpiComputerTypes)
+        .values(normalizeRows(tables.glpiComputerTypes) as never)
         .run();
   });
   return { success: true as const };
