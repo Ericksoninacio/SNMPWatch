@@ -127,7 +127,12 @@ Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
 
 # Uptime e processos
 try {
-  $lastBoot = [System.Management.ManagementDateTimeConverter]::ToDateTime($os.LastBootUpTime)
+  $lastBootValue = $os.LastBootUpTime
+  if ($lastBootValue -is [datetime]) {
+    $lastBoot = [datetime]$lastBootValue
+  } else {
+    $lastBoot = [System.Management.ManagementDateTimeConverter]::ToDateTime([string]$lastBootValue)
+  }
   $uptimeSeconds = ((Get-Date) - $lastBoot).TotalSeconds
   Add-Metric $metrics "system" "uptime_seconds" "Tempo ligado" ([double]$uptimeSeconds) "segundos"
   Add-Metric $metrics "system" "uptime_days" "Tempo ligado" ([double]($uptimeSeconds / 86400)) "dias"
