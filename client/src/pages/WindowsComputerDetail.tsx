@@ -36,6 +36,16 @@ function metricText(metric?: Metric) {
   return metric.valueNumeric.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 }
 
+function formatUptime(secondsMetric?: Metric, daysMetric?: Metric) {
+  const seconds = secondsMetric?.valueNumeric ?? (daysMetric?.valueNumeric !== null && daysMetric?.valueNumeric !== undefined ? daysMetric.valueNumeric * 86400 : null);
+  if (seconds === null) return "Não informado";
+  const totalMinutes = Math.max(0, Math.floor(seconds / 60));
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  return `${days} ${days === 1 ? "dia" : "dias"}, ${hours} ${hours === 1 ? "hora" : "horas"} e ${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
+}
+
 function percentValue(metric?: Metric) {
   if (!metric || metric.valueNumeric === null) return null;
   return Math.max(0, Math.min(100, metric.valueNumeric));
@@ -137,7 +147,8 @@ export default function WindowsComputerDetail() {
   const networkType = metricByKey.get("network_connection_type");
   const networkIp = metricByKey.get("network_active_ip");
   const smart = metrics.find(metric => metric.category === "storage" && metric.metricKey.endsWith("_health"));
-  const uptime = metricByKey.get("uptime_days");
+  const uptimeSeconds = metricByKey.get("uptime_seconds");
+  const uptimeDays = metricByKey.get("uptime_days");
   const tpm = metricByKey.get("tpm_status");
   const secureBoot = metricByKey.get("secure_boot");
   const bitlocker = metricByKey.get("bitlocker_status");
@@ -147,7 +158,7 @@ export default function WindowsComputerDetail() {
   const lastInteractiveUser = metricByKey.get("last_interactive_user");
   const additionalMetrics = metrics.filter(metric => ![
     "cpu_usage_percent", "cpu_name", "memory_used_percent", "memory_total_gb", "memory_available_gb",
-    "disk_C_used_percent", "disk_C_free_gb", "disk_C_total_gb", "uptime_days", "process_count",
+    "disk_C_used_percent", "disk_C_free_gb", "disk_C_total_gb", "uptime_seconds", "uptime_days", "process_count",
     "os_caption", "os_version", "computer_manufacturer", "computer_model", "computer_serial",
     "current_interactive_user", "last_interactive_user",
     "tpm_status", "secure_boot", "bitlocker_status", "bitlocker_protection", "defender_status", "firewall_status",
@@ -198,7 +209,7 @@ export default function WindowsComputerDetail() {
         </div>
         <div className="space-y-6">
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-primary" />Saúde e segurança</CardTitle></CardHeader><CardContent className="space-y-3 p-6"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">SMART dos discos</span><Badge variant="outline">{smart?.valueText || "Não suportado"}</Badge></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">TPM</span><span className="text-sm font-medium">{tpm?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Secure Boot</span><span className="text-sm font-medium">{secureBoot?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">BitLocker</span><span className="text-sm font-medium">{bitlocker?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Defender</span><span className="text-right text-sm font-medium">{defender?.valueText || "Não informado"}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Firewall</span><span className="text-sm font-medium">{firewall?.valueText || "Não informado"}</span></div></CardContent></Card>
-          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Disponibilidade</CardTitle></CardHeader><CardContent className="p-6"><div className="mb-4 flex items-center gap-3"><div className={`h-3 w-3 rounded-full ${statusLabel === "Online" ? "bg-emerald-500" : "bg-amber-500"}`} /><div><p className="font-medium">{statusLabel}</p><p className="text-xs text-muted-foreground">Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "Não realizada"}</p></div></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Tempo ligado</p><p className="mt-1 font-semibold">{uptime ? `${metricText(uptime)} dias` : "Não informado"}</p></div><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Processos</p><p className="mt-1 font-semibold">{metricByKey.get("process_count") ? `${metricText(metricByKey.get("process_count"))} ativos` : "Não informado"}</p></div></div><p className="mt-4 text-sm text-muted-foreground">O agente atualiza CPU, memória, armazenamento e saúde do Windows a cada cinco minutos.</p></CardContent></Card>
+          <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Disponibilidade</CardTitle></CardHeader><CardContent className="p-6"><div className="mb-4 flex items-center gap-3"><div className={`h-3 w-3 rounded-full ${statusLabel === "Online" ? "bg-emerald-500" : "bg-amber-500"}`} /><div><p className="font-medium">{statusLabel}</p><p className="text-xs text-muted-foreground">Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "Não realizada"}</p></div></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Tempo ligado</p><p className="mt-1 font-semibold">{formatUptime(uptimeSeconds, uptimeDays)}</p></div><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Processos</p><p className="mt-1 font-semibold">{metricByKey.get("process_count") ? `${metricText(metricByKey.get("process_count"))} ativos` : "Não informado"}</p></div></div><p className="mt-4 text-sm text-muted-foreground">O agente atualiza CPU, memória, armazenamento e saúde do Windows a cada cinco minutos.</p></CardContent></Card>
         </div>
       </div>
     </div>
