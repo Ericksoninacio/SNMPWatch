@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `ignoreAlerts` integer DEFAULT false NOT NULL;

@@ -280,6 +280,7 @@ export async function listDevices() {
       snmpVersion: devices.snmpVersion,
       snmpProfileMode: devices.snmpProfileMode,
       manualSnmpProfileKey: devices.manualSnmpProfileKey,
+      ignoreAlerts: devices.ignoreAlerts,
       monitoringIntervalSec: devices.monitoringIntervalSec,
       status: devices.status,
       lastSeenAt: devices.lastSeenAt,
@@ -705,13 +706,16 @@ export async function openOperationalAlert(input: {
   const db = await getDb();
   if (!db) return undefined;
   const device = await db
-    .select({ source: devices.source })
+    .select({ source: devices.source, ignoreAlerts: devices.ignoreAlerts })
     .from(devices)
     .where(eq(devices.id, input.deviceId))
     .limit(1);
   // Computadores do inventário GLPI são acompanhados pelo heartbeat do agente,
   // não pelo estado operacional SNMP. Nunca criam alertas nesta camada.
   if (device[0]?.source === "glpi") return undefined;
+  // O equipamento continua sendo coletado e exibido, mas não gera incidentes,
+  // ocorrências ou notificações enquanto esta opção estiver ativa.
+  if (device[0]?.ignoreAlerts) return undefined;
   const now = new Date();
   const detailsJson = input.details ? JSON.stringify(input.details) : null;
   const existing = await db
@@ -1026,6 +1030,7 @@ function normalizeDeviceRows(rows: BackupRow[]) {
     // Backups v1 predate the profile columns. Keep restored devices automatic.
     snmpProfileMode: row.snmpProfileMode ?? "automatic",
     manualSnmpProfileKey: row.manualSnmpProfileKey ?? null,
+    ignoreAlerts: row.ignoreAlerts ?? false,
   }));
 }
 

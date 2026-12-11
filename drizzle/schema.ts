@@ -83,6 +83,9 @@ export const devices = sqliteTable("devices", {
     .default("automatic")
     .notNull(),
   manualSnmpProfileKey: text("manualSnmpProfileKey"),
+  ignoreAlerts: integer("ignoreAlerts", { mode: "boolean" })
+    .default(false)
+    .notNull(),
   monitoringIntervalSec: integer("monitoringIntervalSec")
     .default(300)
     .notNull(),

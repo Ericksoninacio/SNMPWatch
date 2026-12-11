@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0cbb1084-e10b-4960-b4ba-d2e0a0120ae1",
-  "prevId": "4131a01e-fcf9-43f9-8175-9e7c52320c4c",
+  "id": "10d8c30e-4f5f-4850-a42e-3dbb17c9dc1f",
+  "prevId": "0cbb1084-e10b-4960-b4ba-d2e0a0120ae1",
   "tables": {
     "alertOccurrences": {
       "name": "alertOccurrences",
@@ -599,6 +599,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "ignoreAlerts": {
+          "name": "ignoreAlerts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "monitoringIntervalSec": {
           "name": "monitoringIntervalSec",

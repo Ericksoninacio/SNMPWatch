@@ -53,6 +53,7 @@ function notifyStatusChange(
   status: "online" | "offline",
   error?: string
 ) {
+  if (device.ignoreAlerts) return;
   const location =
     device.location || device.department || "Local não informado";
   const title =

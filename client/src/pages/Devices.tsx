@@ -22,6 +22,7 @@ import {
   ArrowDownAZ,
   ArrowUpAZ,
   BatteryCharging,
+  BellOff,
   ExternalLink,
   Gauge,
   MapPin,
@@ -76,6 +77,7 @@ type FormState = {
   location: string;
   department: string;
   topologyRole: "automatic" | "core";
+  ignoreAlerts: boolean;
   monitoringIntervalSec: string;
 };
 const blankForm = (): FormState => ({
@@ -92,6 +94,7 @@ const blankForm = (): FormState => ({
   location: "",
   department: "",
   topologyRole: "automatic",
+  ignoreAlerts: false,
   monitoringIntervalSec: "300",
 });
 
@@ -180,6 +183,7 @@ type OfflineCopyDevice = {
   department?: string | null;
   lastCheckedAt?: Date | string | null;
   status: string;
+  ignoreAlerts?: boolean;
 };
 
 function formatOfflineDateTime(value?: Date | string | null) {
@@ -644,6 +648,7 @@ export default function Devices({
         location: device.location ?? "",
         department: device.department ?? "",
         topologyRole: device.topologyRole ?? "automatic",
+        ignoreAlerts: device.ignoreAlerts ?? false,
         monitoringIntervalSec: String(device.monitoringIntervalSec),
       },
     });
@@ -1111,6 +1116,7 @@ function DeviceRow({
     status: string;
     lastCheckedAt: Date | string | null;
     lastSeenAt: Date | string | null;
+    ignoreAlerts: boolean;
   };
   focused: boolean;
   trafficSummary?: TrafficSummary;
@@ -1185,6 +1191,16 @@ function DeviceRow({
           />
           <span>SNMP {Math.round(snmpLatency)} ms</span>
         </div>
+      )}
+      {device.ignoreAlerts && (
+        <Badge
+          variant="outline"
+          className="absolute right-6 top-2 z-20 gap-1 border-amber-300 bg-amber-50 text-[10px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+          title="Alertas ignorados para este dispositivo"
+        >
+          <BellOff className="h-3 w-3" />
+          Alertas ignorados
+        </Badge>
       )}
       {isUps ? (
         <UpsSummaryRow
@@ -2361,7 +2377,7 @@ function DeviceDialog({
       }));
     }
   }, [configQuery.data, state.id]);
-  const update = (key: keyof FormState, value: string) =>
+  const update = (key: keyof FormState, value: string | boolean) =>
     setForm(current => ({ ...current, [key]: value }));
   const test = trpc.devices.test.useMutation({
     onSuccess: data =>
@@ -2405,6 +2421,7 @@ function DeviceDialog({
     location: form.location || undefined,
     department: form.department || undefined,
     topologyRole: form.topologyRole,
+    ignoreAlerts: form.ignoreAlerts,
     monitoringIntervalSec: Number(form.monitoringIntervalSec),
   };
   const createPayload = {
@@ -2576,6 +2593,24 @@ function DeviceDialog({
               </Field>
             )}
           </div>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/30 p-4">
+            <input
+              type="checkbox"
+              checked={form.ignoreAlerts}
+              onChange={event => update("ignoreAlerts", event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-border text-primary accent-primary"
+            />
+            <span className="space-y-1">
+              <span className="block text-sm font-medium text-foreground">
+                Ignorar alertas deste dispositivo
+              </span>
+              <span className="block text-xs leading-5 text-muted-foreground">
+                Quando ativo, não gera notificações, alertas sonoros ou registros
+                de alerta para este equipamento. O status continua sendo
+                monitorado normalmente.
+              </span>
+            </span>
+          </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Fabricante">
               <Input

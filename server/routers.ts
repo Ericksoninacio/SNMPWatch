@@ -547,6 +547,7 @@ export const appRouter = router({
             .max(160)
             .nullable()
             .optional(),
+          ignoreAlerts: z.boolean().default(false),
           manufacturer: z.string().trim().max(120).optional(),
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),
@@ -598,6 +599,7 @@ export const appRouter = router({
             .max(160)
             .nullable()
             .optional(),
+          ignoreAlerts: z.boolean().default(false),
           manufacturer: z.string().trim().max(120).optional(),
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),
