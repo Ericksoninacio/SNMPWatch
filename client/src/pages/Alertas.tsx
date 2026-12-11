@@ -101,6 +101,11 @@ const typeLabels: Record<string, string> = {
   printer_no_paper: "Sem papel",
   printer_fault: "Falha na impressora",
   ups_on_battery: "Nobreak em bateria",
+  computer_reboot: "Reinicialização do computador",
+  computer_configuration_change: "Alteração de configuração",
+  computer_collection_gap: "Lacuna na coleta do computador",
+  computer_resource_peak: "Pico de CPU ou disco",
+  computer_security_attention: "Atenção de segurança e estabilidade",
 };
 const typeLabel = (type: string) => typeLabels[type] ?? type.replace(/_/g, " ");
 
@@ -114,6 +119,12 @@ const detailLabels: Record<string, string> = {
   faults: "Falhas",
   ports: "Portas",
   changes: "Mudanças",
+  reboots: "Reinicializações",
+  gaps: "Lacunas",
+  findings: "Pontos de atenção",
+  estimatedBootAt: "Inicialização estimada",
+  cpu: "CPU",
+  disk: "Disco",
 };
 
 type AlertItem = {

@@ -48,7 +48,7 @@ import {
   updateUserRole,
   createLocalUser,
 } from "./db";
-import { listDeviceAuditSnapshots, listDeviceMetricSnapshots } from "./agentDb";
+import { getComputerAnalytics, listDeviceAuditSnapshots, listDeviceMetricSnapshots } from "./agentDb";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
 import {
   discoverHost,
@@ -417,6 +417,9 @@ export const appRouter = router({
     audit: localProcedure
       .input(z.object({ deviceId: z.number().int().positive(), limit: z.number().int().min(1).max(500).default(100) }))
       .query(({ input }) => listDeviceAuditSnapshots(input.deviceId, input.limit)),
+    analysis: localProcedure
+      .input(z.object({ deviceId: z.number().int().positive(), limit: z.number().int().min(2).max(1000).default(1000) }))
+      .query(({ input }) => getComputerAnalytics(input.deviceId, input.limit)),
     diagnostic: localProcedure
       .input(z.object({
         deviceId: z.number().int().positive(),

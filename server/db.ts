@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -681,7 +681,6 @@ export async function listAlerts() {
     })
     .from(alerts)
     .leftJoin(devices, eq(devices.id, alerts.deviceId))
-    .where(ne(devices.source, "glpi"))
     .orderBy(desc(alerts.lastSeenAt), desc(alerts.id));
 }
 
@@ -710,9 +709,6 @@ export async function openOperationalAlert(input: {
     .from(devices)
     .where(eq(devices.id, input.deviceId))
     .limit(1);
-  // Computadores do inventário GLPI são acompanhados pelo heartbeat do agente,
-  // não pelo estado operacional SNMP. Nunca criam alertas nesta camada.
-  if (device[0]?.source === "glpi") return undefined;
   // O equipamento continua sendo coletado e exibido, mas não gera incidentes,
   // ocorrências ou notificações enquanto esta opção estiver ativa.
   if (device[0]?.ignoreAlerts) return undefined;
@@ -1377,7 +1373,7 @@ export async function getOverview() {
     .select({ id: alerts.id })
     .from(alerts)
     .leftJoin(devices, eq(devices.id, alerts.deviceId))
-    .where(and(eq(alerts.status, "open"), ne(devices.source, "glpi")));
+    .where(eq(alerts.status, "open"));
 
   const total = deviceRows.length;
   const operationalRows = deviceRows.filter(row => row.source !== "glpi");

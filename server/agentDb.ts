@@ -8,6 +8,8 @@ import {
   InsertDeviceMetric,
 } from "../drizzle/schema";
 import { getDb } from "./db";
+import { openOperationalAlert } from "./db";
+import { buildComputerAnalytics } from "./computerAnalytics";
 
 export function hashAgentToken(token: string) {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");
@@ -55,7 +57,7 @@ export async function recordAgentHeartbeat(input: {
   const currentUser = textMetric("current_interactive_user");
   const lastUser = textMetric("last_interactive_user");
   const previousSnapshot = await db
-    .select({ id: deviceMetricSnapshots.id, currentUser: deviceMetricSnapshots.currentUser })
+    .select({ id: deviceMetricSnapshots.id, currentUser: deviceMetricSnapshots.currentUser, lastUser: deviceMetricSnapshots.lastUser, snapshotJson: deviceMetricSnapshots.snapshotJson, observedAt: deviceMetricSnapshots.observedAt })
     .from(deviceMetricSnapshots)
     .where(eq(deviceMetricSnapshots.deviceId, input.deviceId))
     .orderBy(desc(deviceMetricSnapshots.observedAt))
@@ -115,6 +117,28 @@ export async function recordAgentHeartbeat(input: {
     const uniqueMetrics = [...new Map(input.metrics.map(metric => [metric.metricKey, metric])).values()];
     await db.insert(deviceMetrics).values(uniqueMetrics.map(metric => ({ ...metric, deviceId: input.deviceId, observedAt })));
   }
+  if (previousSnapshot[0]) {
+    const analysis = buildComputerAnalytics([
+      {
+        observedAt: previousSnapshot[0].observedAt,
+        currentUser: previousSnapshot[0].currentUser,
+        lastUser: previousSnapshot[0].lastUser,
+        snapshot: parseSnapshot(previousSnapshot[0].snapshotJson) as { computer: Record<string, unknown>; metrics: typeof input.metrics },
+      },
+      {
+        observedAt,
+        currentUser,
+        lastUser,
+        snapshot: { computer: { deviceId: input.deviceId, hostname: input.hostname, ipAddress: input.ipAddress ?? null, domainName: input.domainName ?? null, osName: input.osName ?? null, osVersion: input.osVersion ?? null, manufacturer: input.manufacturer ?? null, model: input.model ?? null, serialNumber: input.serialNumber ?? null }, metrics: input.metrics },
+      },
+    ]);
+    if (analysis.reboots.length) await openOperationalAlert({ deviceId: input.deviceId, type: "computer_reboot", severity: "warning", description: "Reinicialização detectada pela queda do uptime", details: { reboots: analysis.reboots }, recordOccurrence: true });
+    if (analysis.configurationChanges.length) await openOperationalAlert({ deviceId: input.deviceId, type: "computer_configuration_change", severity: "info", description: `${analysis.configurationChanges.length} alteração(ões) de configuração detectada(s)`, details: { changes: analysis.configurationChanges.slice(0, 20) }, recordOccurrence: true });
+    if (analysis.collection.gaps.length) await openOperationalAlert({ deviceId: input.deviceId, type: "computer_collection_gap", severity: "warning", description: "Lacuna acima do intervalo normal de coleta", details: { gaps: analysis.collection.gaps }, recordOccurrence: true });
+    const latestPeak = analysis.resources.peaks.at(-1);
+    if (latestPeak) await openOperationalAlert({ deviceId: input.deviceId, type: "computer_resource_peak", severity: (latestPeak.cpu ?? 0) >= 95 || (latestPeak.disk ?? 0) >= 95 ? "critical" : "warning", description: "Pico de CPU ou disco igual/superior a 80%", details: latestPeak, recordOccurrence: true });
+    if (analysis.securityFindings.length) await openOperationalAlert({ deviceId: input.deviceId, type: "computer_security_attention", severity: analysis.securityFindings.some(item => item.severity === "critical") ? "critical" : "warning", description: `${analysis.securityFindings.length} ponto(s) de atenção de segurança ou estabilidade`, details: { findings: analysis.securityFindings } });
+  }
   const retentionDays = Math.min(183, Math.max(30, Number(process.env.AGENT_HISTORY_RETENTION_DAYS || 183)));
   const cutoff = new Date(Date.now() - retentionDays * 86400000);
   await db
@@ -159,4 +183,9 @@ export async function listDeviceAuditSnapshots(deviceId: number, limit = 100) {
     .orderBy(desc(deviceAuditSnapshots.observedAt))
     .limit(limit);
   return rows.map(row => ({ ...row, snapshot: parseSnapshot(row.snapshotJson) }));
+}
+
+export async function getComputerAnalytics(deviceId: number, limit = 1000) {
+  const snapshots = await listDeviceMetricSnapshots(deviceId, limit);
+  return buildComputerAnalytics(snapshots as Parameters<typeof buildComputerAnalytics>[0]);
 }
