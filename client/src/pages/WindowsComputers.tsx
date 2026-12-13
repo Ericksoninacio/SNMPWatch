@@ -29,6 +29,24 @@ function isLocalNetworkIp(ipAddress: string | null | undefined) {
   return /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(ipAddress ?? "");
 }
 
+function formatAgentSilence(value: Date | string | null | undefined) {
+  if (!value) return "sem contato registrado";
+  const timestamp = new Date(value).getTime();
+  if (Number.isNaN(timestamp)) return "sem contato registrado";
+  const elapsedMinutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
+  if (elapsedMinutes < 1) return "há menos de 1 min";
+  if (elapsedMinutes < 60) return `há ${elapsedMinutes} min`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) {
+    const remainingMinutes = elapsedMinutes % 60;
+    return remainingMinutes === 0
+      ? `há ${elapsedHours}h`
+      : `há ${elapsedHours}h ${remainingMinutes}min`;
+  }
+  const elapsedDays = Math.floor(elapsedHours / 24);
+  return `há ${elapsedDays} ${elapsedDays === 1 ? "dia" : "dias"}`;
+}
+
 type ComputerSort = "name" | "cpu" | "memory" | "disk";
 type HardwareHealthFilter = "all" | "healthy" | "alert";
 
@@ -189,7 +207,7 @@ export default function WindowsComputers() {
                     <div><p className="text-xs text-muted-foreground">IP / serial</p><p className="mt-1 text-sm text-foreground">{device.ipAddress || "IP não informado"}</p><p className="text-xs text-muted-foreground">{device.serialNumber || "Serial não informado"}</p></div>
                     <div><p className="text-xs text-muted-foreground">Sistema / domínio</p><p className="mt-1 text-sm text-foreground">{device.osName || "Windows não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p><p className="text-xs text-muted-foreground">{device.domainName || "Domínio não informado"}</p></div>
                     <div className="min-w-0"><p className="mb-2 text-xs text-muted-foreground">Saúde do Hardware</p><div className="flex flex-wrap items-center gap-x-3 gap-y-2"><MiniResourceBar label="CPU" value={device.resourceMetrics.cpu} /><MiniResourceBar label="RAM" value={device.resourceMetrics.memory} /><MiniResourceBar label="Disco" value={device.resourceMetrics.disk} /></div></div>
-                    <Badge variant="outline" className={device.status === "online" && device.agentLastSeenAt ? "border-emerald-300 text-emerald-700" : "text-muted-foreground"}>{device.status === "online" && device.agentLastSeenAt ? "Online" : "Aguardando agente"}</Badge>
+                    {device.status === "online" && device.agentLastSeenAt ? <Badge variant="outline" className="border-emerald-300 text-emerald-700">Online</Badge> : <Badge variant="outline" className="flex h-auto flex-col items-start gap-0.5 text-muted-foreground"><span>Aguardando agente</span><span className="text-[10px] font-normal">{formatAgentSilence(device.agentLastSeenAt ?? device.lastCheckedAt)}</span></Badge>}
                   </div>
                 ))}
               </div>
