@@ -1430,7 +1430,17 @@ export async function listTopologyGraph() {
   const db = await getDb();
   if (!db) return { devices: [], stp: [], ports: [], links: [] };
   const [deviceRows, stpRows, portRows, linkRows] = await Promise.all([
-    db.select({ id: devices.id, name: devices.name, ipAddress: devices.ipAddress, deviceType: devices.deviceType, topologyRole: devices.topologyRole, status: devices.status, lastCheckedAt: devices.lastCheckedAt }).from(devices).where(eq(devices.deviceType, "network")),
+    db.select({
+      id: devices.id,
+      name: devices.name,
+      ipAddress: devices.ipAddress,
+      deviceType: devices.deviceType,
+      manufacturer: devices.manufacturer,
+      model: devices.model,
+      topologyRole: devices.topologyRole,
+      status: devices.status,
+      lastCheckedAt: devices.lastCheckedAt,
+    }).from(devices).where(inArray(devices.deviceType, ["network", "router", "access_point"])),
     db.select().from(stpSnapshots),
     db.select().from(stpPorts),
     db.select().from(topologyLinks),

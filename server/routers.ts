@@ -789,7 +789,9 @@ export const appRouter = router({
           location: z.string().trim().max(200).optional(),
           department: z.string().trim().max(120).optional(),
           groupName: z.string().trim().max(120).optional(),
-          topologyRole: z.enum(["automatic", "core"]).default("automatic"),
+          topologyRole: z
+            .enum(["automatic", "core", "access_point", "wireless_client"])
+            .default("automatic"),
           monitoringIntervalSec: z
             .number()
             .int()
@@ -840,7 +842,12 @@ export const appRouter = router({
           model: z.string().trim().max(160).optional(),
           location: z.string().trim().max(200).optional(),
           department: z.string().trim().max(120).optional(),
-          topologyRole: z.enum(["automatic", "core"]),
+          topologyRole: z.enum([
+            "automatic",
+            "core",
+            "access_point",
+            "wireless_client",
+          ]),
           monitoringIntervalSec: z.number().int().min(30).max(86400),
         })
       )

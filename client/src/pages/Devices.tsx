@@ -77,7 +77,11 @@ type FormState = {
   model: string;
   location: string;
   department: string;
-  topologyRole: "automatic" | "core";
+  topologyRole:
+    | "automatic"
+    | "core"
+    | "access_point"
+    | "wireless_client";
   ignoreAlerts: boolean;
   monitoringIntervalSec: string;
 };
@@ -2522,15 +2526,32 @@ function DeviceDialog({
                 ))}
               </select>
             </Field>
-            {form.deviceType === "network" && (
+            {["network", "router", "access_point"].includes(form.deviceType) && (
               <Field label="Papel na topologia">
                 <select
                   value={form.topologyRole}
-                  onChange={e => update("topologyRole", e.target.value as "automatic" | "core")}
+                  onChange={e =>
+                    update(
+                      "topologyRole",
+                      e.target.value as
+                        | "automatic"
+                        | "core"
+                        | "access_point"
+                        | "wireless_client"
+                    )
+                  }
                   className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
                 >
                   <option value="automatic">Automático pelos dados STP/IP</option>
-                  <option value="core">Switch principal / Core</option>
+                  {form.deviceType !== "access_point" && (
+                    <option value="core">Equipamento principal / Core</option>
+                  )}
+                  {form.deviceType === "access_point" && (
+                    <>
+                      <option value="access_point">Access point (AP)</option>
+                      <option value="wireless_client">Cliente sem fio</option>
+                    </>
+                  )}
                 </select>
               </Field>
             )}

@@ -51,7 +51,11 @@ type Device = {
   snmpVersion: string;
   snmpProfileMode: "automatic" | "manual";
   manualSnmpProfileKey: string | null;
-  topologyRole: "automatic" | "core";
+  topologyRole:
+    | "automatic"
+    | "core"
+    | "access_point"
+    | "wireless_client";
   status: string;
   monitoringIntervalSec: number;
 };
