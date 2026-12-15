@@ -46,6 +46,12 @@ function visualForDevice(device: { deviceType: string; topologyRole: string }) {
   return { label: "Switch", color: "#4ade80", Icon: Router };
 }
 
+function topologyRank(device: { deviceType: string }) {
+  if (device.deviceType === "router") return 0;
+  if (device.deviceType === "network") return 1;
+  return 2;
+}
+
 export default function Topology() {
   const query = trpc.devices.topology.useQuery(undefined, { refetchInterval: 30000 });
   const graph = query.data;
@@ -88,10 +94,12 @@ export default function Topology() {
     return snapshot?.bridgeId && snapshot.bridgeId === snapshot.rootBridgeId;
   })?.id;
   const manualCore = networkDevices.find(device => device.topologyRole === "core");
+  const routerDevice = networkDevices.find(device => device.deviceType === "router");
+  const switchDevice = networkDevices.find(device => device.deviceType === "network");
   const stpCore = rootId === undefined ? undefined : networkDevices.find(device => device.id === rootId);
-  // A âncora é configurável no dispositivo. No modo automático, usamos a
-  // evidência STP; sem STP confirmado, o menor IP é apenas um fallback.
-  const coreDevice = manualCore ?? stpCore ?? [...networkDevices].sort((a, b) => ipSortKey(a.ipAddress) - ipSortKey(b.ipAddress))[0];
+  // A hierarquia do equipamento vem antes do IP: core manual, roteador,
+  // evidência STP e switch. O IP só desempata equipamentos do mesmo tipo.
+  const coreDevice = manualCore ?? routerDevice ?? stpCore ?? switchDevice ?? [...networkDevices].sort((a, b) => topologyRank(a) - topologyRank(b) || ipSortKey(a.ipAddress) - ipSortKey(b.ipAddress))[0];
   const towerAnchorId = coreDevice?.id;
 
   const topologyLevels = useMemo(() => {
@@ -121,25 +129,14 @@ export default function Topology() {
         queue.push(neighbor);
       }
     }
-    // Uma ilha de switches pode estar conectada entre si, mas ainda não ter
-    // um enlace LLDP até o core. Ela continua fazendo parte da grade; apenas
-    // equipamentos sem nenhum vizinho ficam na área inferior de pendências.
-    let nextComponentLevel = Math.max(...Array.from(levels.values()), 0) + 1;
+    // Quando o equipamento não possui LLDP suficiente para formar um caminho,
+    // o mapa ainda respeita a hierarquia física esperada: roteador, switch,
+    // access point/cliente. Não usamos o menor IP para decidir a camada.
+    const anchor = networkDevices.find(device => device.id === towerAnchorId);
+    const anchorRank = anchor ? topologyRank(anchor) : 0;
     for (const device of networkDevices) {
-      if (levels.has(device.id) || !(neighbors.get(device.id)?.size ?? 0)) continue;
-      const componentQueue = [device.id];
-      const componentDistances = new Map<number, number>([[device.id, 0]]);
-      while (componentQueue.length) {
-        const current = componentQueue.shift()!;
-        for (const neighbor of neighbors.get(current) ?? []) {
-          if (componentDistances.has(neighbor)) continue;
-          componentDistances.set(neighbor, (componentDistances.get(current) ?? 0) + 1);
-          parentById.set(neighbor, current);
-          componentQueue.push(neighbor);
-        }
-      }
-      componentDistances.forEach((distance, id) => levels.set(id, nextComponentLevel + distance));
-      nextComponentLevel = Math.max(...Array.from(componentDistances.values()), 0) + nextComponentLevel + 1;
+      if (levels.has(device.id)) continue;
+      levels.set(device.id, Math.max(1, topologyRank(device) - anchorRank));
     }
     return { levels, neighbors, parentById };
   }, [graph?.links, networkDevices, topologyIds, towerAnchorId]);
@@ -151,7 +148,7 @@ export default function Topology() {
     const ordered = [...networkDevices].sort((left, right) => {
       const leftLevel = topologyLevels.levels.get(left.id) ?? Number.MAX_SAFE_INTEGER;
       const rightLevel = topologyLevels.levels.get(right.id) ?? Number.MAX_SAFE_INTEGER;
-      return leftLevel - rightLevel || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress);
+      return leftLevel - rightLevel || topologyRank(left) - topologyRank(right) || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress);
     });
     if (layoutMode === "map") {
       const layerSize = Math.max(1, Math.ceil(Math.sqrt(ordered.length)));
@@ -211,11 +208,11 @@ export default function Topology() {
       [...childrenByParent.entries()]
         .sort(([left], [right]) => (previousIndex.get(left) ?? Number.MAX_SAFE_INTEGER) - (previousIndex.get(right) ?? Number.MAX_SAFE_INTEGER))
         .forEach(([, children]) => {
-          children.sort((left, right) => ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress));
+          children.sort((left, right) => topologyRank(left) - topologyRank(right) || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress));
           children.forEach(child => orderedIds.push(child.id));
         });
       withoutParent
-        .sort((left, right) => ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress))
+        .sort((left, right) => topologyRank(left) - topologyRank(right) || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress))
         .forEach(device => orderedIds.push(device.id));
       orderedByLevel.set(level, orderedIds);
     });
@@ -355,7 +352,7 @@ export default function Topology() {
           <div>
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" />Descoberta operacional</div>
             <h1 className="text-3xl font-semibold tracking-tight lg:text-[38px]">Topologia de rede</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. Principal: <strong>{coreDevice?.name ?? "não identificado"}</strong> {manualCore ? "(definido no dispositivo)" : stpCore ? "(Root Bridge confirmado por STP)" : coreDevice ? "(fallback pelo menor IP)" : ""}. O posicionamento pode ser ajustado arrastando os equipamentos.</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. Âncora: <strong>{coreDevice?.name ?? "não identificado"}</strong> {manualCore ? "(definida no dispositivo)" : routerDevice ? "(roteador identificado pelo tipo)" : stpCore ? "(Root Bridge confirmado por STP)" : switchDevice ? "(switch identificado pelo tipo)" : ""}. O posicionamento segue a hierarquia roteador → switch → access point/cliente.</p>
           </div>
           <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar em partes</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
         </header>
