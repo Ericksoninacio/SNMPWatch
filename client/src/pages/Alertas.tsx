@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
+import { countActiveCriticalAlerts } from "@/lib/alerts";
 import {
   AlertCircle,
   AlertTriangle,
@@ -254,7 +255,7 @@ export default function Alertas() {
       open: alerts.filter(item => item.status === "open").length,
       acknowledged: alerts.filter(item => item.status === "acknowledged").length,
       resolved: alerts.filter(item => item.status === "resolved").length,
-      criticalOpen: active.filter(item => item.severity === "critical").length,
+      criticalOpen: countActiveCriticalAlerts(active),
       recurring: active.filter(item => item.occurrenceCount > 1).length,
     };
   }, [alerts]);

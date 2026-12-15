@@ -14,6 +14,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -57,6 +58,7 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useTheme } from "@/contexts/ThemeContext";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
+import { countActiveCriticalAlerts } from "@/lib/alerts";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -238,6 +240,12 @@ function DashboardLayoutContent({
   const previousOperationalEvents = useRef<string | null>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
+  const alertsQuery = trpc.alerts.list.useQuery(undefined, {
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+  const criticalAlertsCount = countActiveCriticalAlerts(alertsQuery.data ?? []);
   const environmentDevicesQuery = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
@@ -463,10 +471,15 @@ function DashboardLayoutContent({
                         className={`mb-1 h-10 rounded-xl font-normal transition ${isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`}
                       >
                         <item.icon
-                          className={`h-[17px] w-[17px] ${isActive ? "text-sidebar-primary" : ""}`}
+                          className={`h-[17px] w-[17px] ${item.path === "/alertas" && criticalAlertsCount > 0 ? "text-amber-500" : isActive ? "text-sidebar-primary" : ""}`}
                         />
                         <span>{item.label}</span>
                       </SidebarMenuButton>
+                      {item.path === "/alertas" && criticalAlertsCount > 0 && (
+                        <SidebarMenuBadge className="bg-amber-500 text-white dark:bg-amber-400 dark:text-amber-950" aria-label={`${criticalAlertsCount} alertas críticos ativos`}>
+                          {criticalAlertsCount}
+                        </SidebarMenuBadge>
+                      )}
                     </SidebarMenuItem>
                   );
                 })}
