@@ -108,8 +108,13 @@ async function evaluateMetricAlerts(
       metric.category === "traffic" &&
       /_(in_errors_delta|out_discards_delta)$/.test(metric.metricKey)
   );
-  const networkProblems = (hasCounterDeltaMetrics ? counterDeltas : []).slice(0, 24);
-  const hasNetworkMetrics = metrics.some(metric => metric.category === "traffic");
+  const networkProblems = (hasCounterDeltaMetrics ? counterDeltas : []).slice(
+    0,
+    24
+  );
+  const hasNetworkMetrics = metrics.some(
+    metric => metric.category === "traffic"
+  );
   if (networkProblems.length) {
     await openOperationalAlert({
       deviceId: device.id,
@@ -150,7 +155,9 @@ async function evaluateMetricAlerts(
     await resolveOperationalAlert(device.id, "interface_high_traffic");
   }
 
-  const cpu = metrics.find(metric => metric.metricKey === "device_cpu_usage")?.valueNumeric;
+  const cpu = metrics.find(
+    metric => metric.metricKey === "device_cpu_usage"
+  )?.valueNumeric;
   if (cpu !== undefined && cpu !== null && cpu >= 80) {
     await openOperationalAlert({
       deviceId: device.id,
@@ -163,7 +170,9 @@ async function evaluateMetricAlerts(
     await resolveOperationalAlert(device.id, "device_cpu_high");
   }
 
-  const memory = metrics.find(metric => metric.metricKey === "device_memory_usage")?.valueNumeric;
+  const memory = metrics.find(
+    metric => metric.metricKey === "device_memory_usage"
+  )?.valueNumeric;
   if (memory !== undefined && memory !== null && memory >= 85) {
     await openOperationalAlert({
       deviceId: device.id,
@@ -177,7 +186,9 @@ async function evaluateMetricAlerts(
   }
 
   const fanFailures = metrics.filter(
-    metric => metric.metricKey.startsWith("device_fan_rpm_") && (metric.valueNumeric ?? 0) <= 0
+    metric =>
+      metric.metricKey.startsWith("device_fan_rpm_") &&
+      (metric.valueNumeric ?? 0) <= 0
   );
   if (fanFailures.length) {
     await openOperationalAlert({
@@ -185,14 +196,23 @@ async function evaluateMetricAlerts(
       type: "device_fan_failure",
       severity: "critical",
       description: `${fanFailures.length} sensor(es) de ventoinha indicam falha`,
-      details: { sensors: fanFailures.map(metric => ({ label: metric.label, value: metric.valueNumeric })) },
+      details: {
+        sensors: fanFailures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
     });
-  } else if (metrics.some(metric => metric.metricKey.startsWith("device_fan_rpm_"))) {
+  } else if (
+    metrics.some(metric => metric.metricKey.startsWith("device_fan_rpm_"))
+  ) {
     await resolveOperationalAlert(device.id, "device_fan_failure");
   }
 
   const powerFailures = metrics.filter(
-    metric => metric.metricKey.startsWith("device_power_voltage_") && (metric.valueNumeric ?? 0) <= 0
+    metric =>
+      metric.metricKey.startsWith("device_power_voltage_") &&
+      (metric.valueNumeric ?? 0) <= 0
   );
   if (powerFailures.length) {
     await openOperationalAlert({
@@ -200,29 +220,158 @@ async function evaluateMetricAlerts(
       type: "device_power_supply_failure",
       severity: "critical",
       description: `${powerFailures.length} sensor(es) de fonte indicam falha`,
-      details: { sensors: powerFailures.map(metric => ({ label: metric.label, value: metric.valueNumeric })) },
+      details: {
+        sensors: powerFailures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
     });
-  } else if (metrics.some(metric => metric.metricKey.startsWith("device_power_voltage_"))) {
+  } else if (
+    metrics.some(metric => metric.metricKey.startsWith("device_power_voltage_"))
+  ) {
     await resolveOperationalAlert(device.id, "device_power_supply_failure");
   }
 
-  const temperatureMetrics = metrics.filter(metric =>
-    /temperature|temperatura/i.test(`${metric.metricKey} ${metric.label}`)
+  const temperatureMetrics = metrics.filter(
+    metric =>
+      !metric.metricKey.startsWith("mikrotik_") &&
+      /temperature|temperatura/i.test(`${metric.metricKey} ${metric.label}`)
   );
-  const highTemperatures = temperatureMetrics.filter(metric => (metric.valueNumeric ?? 0) >= 35);
+  const highTemperatures = temperatureMetrics.filter(
+    metric => (metric.valueNumeric ?? 0) >= 35
+  );
   if (highTemperatures.length) {
     await openOperationalAlert({
       deviceId: device.id,
       type: "device_temperature_high",
-      severity: highTemperatures.some(metric => (metric.valueNumeric ?? 0) >= 45) ? "critical" : "warning",
+      severity: highTemperatures.some(
+        metric => (metric.valueNumeric ?? 0) >= 45
+      )
+        ? "critical"
+        : "warning",
       description: `${highTemperatures.length} sensor(es) com temperatura elevada`,
-      details: { sensors: highTemperatures.map(metric => ({ label: metric.label, value: metric.valueNumeric })) },
+      details: {
+        sensors: highTemperatures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
     });
   } else if (temperatureMetrics.length) {
     await resolveOperationalAlert(device.id, "device_temperature_high");
   }
 
-  const latency = metrics.find(metric => metric.metricKey === "device_snmp_latency")?.valueNumeric;
+  const mikrotikTemperatures = metrics.filter(metric =>
+    /^mikrotik_(?:cpu_temperature|board_temperature|sensor_temperature|temperature|processor_temperature)$/.test(
+      metric.metricKey
+    )
+  );
+  const highMikrotikTemperatures = mikrotikTemperatures.filter(
+    metric => (metric.valueNumeric ?? 0) >= 70
+  );
+  if (highMikrotikTemperatures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_temperature_high",
+      severity: highMikrotikTemperatures.some(
+        metric => (metric.valueNumeric ?? 0) >= 85
+      )
+        ? "critical"
+        : "warning",
+      description: `${highMikrotikTemperatures.length} sensor(es) MikroTik acima de 70 °C`,
+      details: {
+        sensors: highMikrotikTemperatures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+          unit: metric.unit,
+        })),
+        warningThreshold: 70,
+        criticalThreshold: 85,
+      },
+    });
+  } else if (mikrotikTemperatures.length) {
+    await resolveOperationalAlert(device.id, "mikrotik_temperature_high");
+  }
+
+  const mikrotikVoltage = metrics.find(
+    metric => metric.metricKey === "mikrotik_voltage"
+  )?.valueNumeric;
+  if (
+    mikrotikVoltage !== undefined &&
+    mikrotikVoltage !== null &&
+    (mikrotikVoltage < 10 || mikrotikVoltage > 60)
+  ) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_voltage_out_of_range",
+      severity:
+        mikrotikVoltage < 8 || mikrotikVoltage > 65 ? "critical" : "warning",
+      description: `Tensão principal MikroTik fora da faixa segura: ${mikrotikVoltage.toFixed(1)} V`,
+      details: { value: mikrotikVoltage, minimum: 10, maximum: 60 },
+    });
+  } else if (mikrotikVoltage !== undefined) {
+    await resolveOperationalAlert(device.id, "mikrotik_voltage_out_of_range");
+  }
+
+  const mikrotikLinkDowns = metrics.filter(
+    metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_") &&
+      metric.metricKey.endsWith("_linkDowns") &&
+      (metric.valueNumeric ?? 0) > 0
+  );
+  if (mikrotikLinkDowns.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_link_down",
+      severity: "warning",
+      description: `${mikrotikLinkDowns.length} interface(s) MikroTik registraram link down`,
+      details: {
+        interfaces: mikrotikLinkDowns.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
+    });
+  } else if (
+    metrics.some(metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_")
+    )
+  ) {
+    await resolveOperationalAlert(device.id, "mikrotik_link_down");
+  }
+
+  const mikrotikErrors = metrics.filter(
+    metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_") &&
+      /_(?:rxFcsErrors|rxAlignErrors|rxDrop|txDrop|txCollisions)$/.test(
+        metric.metricKey
+      ) &&
+      (metric.valueNumeric ?? 0) > 0
+  );
+  if (mikrotikErrors.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_interface_errors",
+      severity: "warning",
+      description: `${mikrotikErrors.length} contador(es) MikroTik de erros ou descartes acima de zero`,
+      details: {
+        interfaces: mikrotikErrors
+          .slice(0, 24)
+          .map(metric => ({ label: metric.label, value: metric.valueNumeric })),
+      },
+    });
+  } else if (
+    metrics.some(metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_")
+    )
+  ) {
+    await resolveOperationalAlert(device.id, "mikrotik_interface_errors");
+  }
+
+  const latency = metrics.find(
+    metric => metric.metricKey === "device_snmp_latency"
+  )?.valueNumeric;
   if (latency !== undefined && latency !== null && latency >= 500) {
     await openOperationalAlert({
       deviceId: device.id,
@@ -239,19 +388,37 @@ async function evaluateMetricAlerts(
   for (const metric of metrics) {
     const match = metric.metricKey.match(/^(port_\d+)_(status|speed|duplex)$/);
     if (!match) continue;
-    const value = metric.valueText ?? (metric.valueNumeric === null ? "" : String(metric.valueNumeric));
+    const value =
+      metric.valueText ??
+      (metric.valueNumeric === null ? "" : String(metric.valueNumeric));
     currentInterfaces.set(metric.metricKey, value);
   }
   const previousInterfaces = interfaceSamples.get(device.id);
   const linkChanges = [...currentInterfaces.keys()]
-    .filter(key => previousInterfaces && /_(speed|duplex)$/.test(key) && previousInterfaces.get(key) !== currentInterfaces.get(key))
-    .map(key => ({ key, previous: previousInterfaces?.get(key) ?? null, current: currentInterfaces.get(key) ?? null }));
+    .filter(
+      key =>
+        previousInterfaces &&
+        /_(speed|duplex)$/.test(key) &&
+        previousInterfaces.get(key) !== currentInterfaces.get(key)
+    )
+    .map(key => ({
+      key,
+      previous: previousInterfaces?.get(key) ?? null,
+      current: currentInterfaces.get(key) ?? null,
+    }));
   const now = Date.now();
   let flappingPorts: string[] = [];
   for (const [key, current] of currentInterfaces) {
-    if (!key.endsWith("_status") || !previousInterfaces || previousInterfaces.get(key) === current) continue;
+    if (
+      !key.endsWith("_status") ||
+      !previousInterfaces ||
+      previousInterfaces.get(key) === current
+    )
+      continue;
     const historyKey = `${device.id}:${key}`;
-    const recent = (interfaceTransitions.get(historyKey) ?? []).filter(time => now - time <= FLAPPING_WINDOW_MS);
+    const recent = (interfaceTransitions.get(historyKey) ?? []).filter(
+      time => now - time <= FLAPPING_WINDOW_MS
+    );
     recent.push(now);
     interfaceTransitions.set(historyKey, recent);
     if (recent.length >= 4) flappingPorts.push(key.replace(/_status$/, ""));
@@ -318,8 +485,11 @@ async function evaluateMetricAlerts(
   // alerta quando todas as bandejas com leitura estão vazias ou quando o
   // próprio equipamento informa "sem papel".
   const allTraysEmpty =
-    trayLevels.length > 0 && trayLevels.every(metric => (metric.valueNumeric ?? 0) <= 0);
-  const reportsNoPaper = /Sem papel|Bandeja de entrada vazia/.test(printerErrorText);
+    trayLevels.length > 0 &&
+    trayLevels.every(metric => (metric.valueNumeric ?? 0) <= 0);
+  const reportsNoPaper = /Sem papel|Bandeja de entrada vazia/.test(
+    printerErrorText
+  );
   if (allTraysEmpty || reportsNoPaper) {
     await openOperationalAlert({
       deviceId: device.id,
@@ -334,10 +504,15 @@ async function evaluateMetricAlerts(
     await resolveOperationalAlert(device.id, "printer_no_paper");
   }
 
-  if (device.deviceType === "printer" && metrics.some(m => m.metricKey === "printer_status")) {
+  if (
+    device.deviceType === "printer" &&
+    metrics.some(m => m.metricKey === "printer_status")
+  ) {
     const faults = printerErrorText
       .split(" · ")
-      .filter(item => /atolado|porta aberta|sem toner|offline|manuten/i.test(item));
+      .filter(item =>
+        /atolado|porta aberta|sem toner|offline|manuten/i.test(item)
+      );
     if (faults.length) {
       await openOperationalAlert({
         deviceId: device.id,
@@ -352,8 +527,12 @@ async function evaluateMetricAlerts(
   }
 
   if (device.deviceType === "ups") {
-    const source = metrics.find(metric => metric.metricKey === "ups_output_source")?.valueText;
-    const batteryStatus = metrics.find(metric => metric.metricKey === "ups_battery_status")?.valueText;
+    const source = metrics.find(
+      metric => metric.metricKey === "ups_output_source"
+    )?.valueText;
+    const batteryStatus = metrics.find(
+      metric => metric.metricKey === "ups_battery_status"
+    )?.valueText;
     const hasUpsMetrics = source !== undefined || batteryStatus !== undefined;
     const sourceKnown = Boolean(source?.trim());
     const onBattery = sourceKnown
@@ -365,7 +544,10 @@ async function evaluateMetricAlerts(
         type: "ups_on_battery",
         severity: "warning",
         description: "Nobreak operando em bateria",
-        details: { source: source ?? null, batteryStatus: batteryStatus ?? null },
+        details: {
+          source: source ?? null,
+          batteryStatus: batteryStatus ?? null,
+        },
       });
     } else if (hasUpsMetrics) {
       await resolveOperationalAlert(device.id, "ups_on_battery");
@@ -379,13 +561,20 @@ async function evaluateMetricAlerts(
     /humidity|umidade/i.test(`${metric.metricKey} ${metric.label}`)
   )?.valueNumeric;
   const environmentOutOfRange =
-    (temperature !== undefined && temperature !== null && (temperature > 35 || temperature < 5)) ||
-    (humidity !== undefined && humidity !== null && (humidity > 80 || humidity < 20));
+    (temperature !== undefined &&
+      temperature !== null &&
+      (temperature > 35 || temperature < 5)) ||
+    (humidity !== undefined &&
+      humidity !== null &&
+      (humidity > 80 || humidity < 20));
   if (environmentOutOfRange) {
     await openOperationalAlert({
       deviceId: device.id,
       type: "environment_out_of_range",
-      severity: temperature !== null && temperature !== undefined && temperature > 45 ? "critical" : "warning",
+      severity:
+        temperature !== null && temperature !== undefined && temperature > 45
+          ? "critical"
+          : "warning",
       description: "Métrica ambiental fora da faixa operacional",
       details: { temperature: temperature ?? null, humidity: humidity ?? null },
     });
@@ -438,7 +627,13 @@ async function evaluateTopologyAlert(
       type: "stp_blocked_port",
       severity: "info",
       description: `${blockedPorts.length} porta(s) STP em Blocking/Discarding`,
-      details: { ports: blockedPorts.map(port => ({ portIndex: port.portIndex, state: port.state, role: port.role })) },
+      details: {
+        ports: blockedPorts.map(port => ({
+          portIndex: port.portIndex,
+          state: port.state,
+          role: port.role,
+        })),
+      },
     });
   } else {
     await resolveOperationalAlert(device.id, "stp_blocked_port");
@@ -467,7 +662,8 @@ async function checkDevice(
       deviceId: device.id,
       type: "device_offline",
       severity: "critical",
-      description: "Equipamento indisponível: SNMPv3 ainda não é suportado pelo coletor",
+      description:
+        "Equipamento indisponível: SNMPv3 ainda não é suportado pelo coletor",
       details: { error: "SNMPv3 ainda não é suportado pelo coletor" },
     });
     return;
@@ -518,9 +714,14 @@ async function checkDevice(
     } else if ("networkMetrics" in result) {
       collectedMetrics = (result.networkMetrics ?? []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);
-      await recordInterfaceMetricHistory(device.id, collectedMetrics, collectionAttemptedAt);
+      await recordInterfaceMetricHistory(
+        device.id,
+        collectedMetrics,
+        collectionAttemptedAt
+      );
     } else if ("systemHealthMetrics" in result) {
-      collectedMetrics = (result.systemHealthMetrics ?? []) as CollectedMetric[];
+      collectedMetrics = (result.systemHealthMetrics ??
+        []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);
     }
     if (result.snmpLatencyMs !== undefined) {

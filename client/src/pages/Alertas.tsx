@@ -65,7 +65,10 @@ const severityConfig: Record<
   },
 };
 
-const statusConfig: Record<Status, { label: string; className: string; rank: number }> = {
+const statusConfig: Record<
+  Status,
+  { label: string; className: string; rank: number }
+> = {
   open: {
     label: "Aberto",
     className:
@@ -92,6 +95,10 @@ const typeLabels: Record<string, string> = {
   device_cpu_high: "CPU alta",
   device_memory_high: "Memória alta",
   device_temperature_high: "Temperatura alta",
+  mikrotik_temperature_high: "Temperatura MikroTik alta",
+  mikrotik_voltage_out_of_range: "Tensão MikroTik fora da faixa",
+  mikrotik_link_down: "Link down MikroTik",
+  mikrotik_interface_errors: "Erros/descartes MikroTik",
   device_fan_failure: "Falha de ventilador",
   device_power_supply_failure: "Falha de fonte",
   latency_high: "Latência alta",
@@ -175,7 +182,8 @@ function formatSpan(milliseconds: number) {
   if (minutes < 1) return "menos de 1 min";
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  if (hours < 24)
+    return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
   const days = Math.floor(hours / 24);
   return `${days} d${hours % 24 ? ` ${hours % 24} h` : ""}`;
 }
@@ -200,7 +208,11 @@ function devicePath(deviceType: string, deviceId?: number) {
 
 function formatDetailValue(value: unknown): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  )
     return String(value);
   if (Array.isArray(value))
     return value
@@ -220,7 +232,10 @@ function parseDetails(json: string | null) {
     const parsed = JSON.parse(json) as Record<string, unknown>;
     return Object.entries(parsed).map(
       ([key, value]) =>
-        [detailLabels[key] ?? key, formatDetailValue(value).slice(0, 400)] as [string, string]
+        [detailLabels[key] ?? key, formatDetailValue(value).slice(0, 400)] as [
+          string,
+          string,
+        ]
     );
   } catch {
     return [] as Array<[string, string]>;
@@ -230,10 +245,15 @@ function parseDetails(json: string | null) {
 function interfaceTargets(json: string | null) {
   if (!json) return [] as Array<{ label: string; metricKey: string }>;
   try {
-    const parsed = JSON.parse(json) as { interfaces?: Array<{ label?: string; metricKey?: string }> };
+    const parsed = JSON.parse(json) as {
+      interfaces?: Array<{ label?: string; metricKey?: string }>;
+    };
     return (parsed.interfaces ?? [])
       .filter(item => item.metricKey && /^port_\d+_/.test(item.metricKey))
-      .map(item => ({ label: item.label ?? item.metricKey!, metricKey: item.metricKey! }));
+      .map(item => ({
+        label: item.label ?? item.metricKey!,
+        metricKey: item.metricKey!,
+      }));
   } catch {
     return [];
   }
@@ -271,7 +291,10 @@ export default function Alertas() {
       if (sort === "recent") return toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
       if (sort === "oldest") return toTime(a.openedAt) - toTime(b.openedAt);
       if (sort === "recurrence")
-        return b.occurrenceCount - a.occurrenceCount || toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
+        return (
+          b.occurrenceCount - a.occurrenceCount ||
+          toTime(b.lastSeenAt) - toTime(a.lastSeenAt)
+        );
       return (
         statusConfig[a.status].rank - statusConfig[b.status].rank ||
         severityConfig[a.severity].rank - severityConfig[b.severity].rank ||
@@ -285,7 +308,8 @@ export default function Alertas() {
     return {
       active: active.length,
       open: alerts.filter(item => item.status === "open").length,
-      acknowledged: alerts.filter(item => item.status === "acknowledged").length,
+      acknowledged: alerts.filter(item => item.status === "acknowledged")
+        .length,
       resolved: alerts.filter(item => item.status === "resolved").length,
       criticalOpen: countActiveCriticalAlerts(active),
       recurring: active.filter(item => item.occurrenceCount > 1).length,
@@ -311,9 +335,14 @@ export default function Alertas() {
     const query = search.trim().toLocaleLowerCase("pt-BR");
     const list = stableAlerts.filter(item => {
       if (statusView === "active" && item.status === "resolved") return false;
-      if (statusView !== "active" && statusView !== "all" && item.status !== statusView)
+      if (
+        statusView !== "active" &&
+        statusView !== "all" &&
+        item.status !== statusView
+      )
         return false;
-      if (severityFilter !== "all" && item.severity !== severityFilter) return false;
+      if (severityFilter !== "all" && item.severity !== severityFilter)
+        return false;
       if (typeFilter !== "all" && item.type !== typeFilter) return false;
       if (!query) return true;
       return [
@@ -377,12 +406,16 @@ export default function Alertas() {
           : resolve.mutateAsync({ id: item.id })
       )
     );
-    const failed = results.filter(result => result.status === "rejected").length;
+    const failed = results.filter(
+      result => result.status === "rejected"
+    ).length;
     await utils.alerts.list.invalidate();
     setSelected(new Set());
     setBusy(false);
     if (failed > 0)
-      toast.error(`${failed} de ${items.length} alerta(s) não foram atualizados.`);
+      toast.error(
+        `${failed} de ${items.length} alerta(s) não foram atualizados.`
+      );
     else toast.success(`${items.length} alerta(s) ${label}.`);
   };
 
@@ -393,9 +426,12 @@ export default function Alertas() {
       else next.add(id);
       return next;
     });
-  const allShownSelected = shown.length > 0 && shown.every(item => selected.has(item.id));
+  const allShownSelected =
+    shown.length > 0 && shown.every(item => selected.has(item.id));
   const toggleAllShown = () =>
-    setSelected(allShownSelected ? new Set() : new Set(shown.map(item => item.id)));
+    setSelected(
+      allShownSelected ? new Set() : new Set(shown.map(item => item.id))
+    );
 
   const statusTabs: Array<{ key: StatusView; label: string; count: number }> = [
     { key: "active", label: "Ativos", count: counts.active },
@@ -411,10 +447,12 @@ export default function Alertas() {
     expanded: expanded === item.id,
     busy,
     onSelect: () => toggleSelected(item.id),
-    onExpand: () => setExpanded(current => (current === item.id ? null : item.id)),
+    onExpand: () =>
+      setExpanded(current => (current === item.id ? null : item.id)),
     onAck: () => void runBulk("ack", [item], "reconhecido(s)"),
     onResolve: () => void runBulk("resolve", [item], "resolvido(s)"),
-    onOpenDevice: () => setLocation(devicePath(item.deviceType ?? "other", item.deviceId)),
+    onOpenDevice: () =>
+      setLocation(devicePath(item.deviceType ?? "other", item.deviceId)),
     showDevice: !grouped,
   });
 
@@ -536,11 +574,14 @@ export default function Alertas() {
                     key={level}
                     type="button"
                     onClick={() =>
-                      setSeverityFilter(current => (current === level ? "all" : level))
+                      setSeverityFilter(current =>
+                        current === level ? "all" : level
+                      )
                     }
                     className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                       severityFilter === level
-                        ? severityConfig[level].badge + " ring-2 ring-offset-1 ring-current"
+                        ? severityConfig[level].badge +
+                          " ring-2 ring-offset-1 ring-current"
                         : "border-border text-muted-foreground hover:bg-muted/40"
                     }`}
                   >
@@ -619,7 +660,9 @@ export default function Alertas() {
                   variant="outline"
                   className="rounded-xl"
                   disabled={busy || canResolve.length === 0}
-                  onClick={() => void runBulk("resolve", canResolve, "resolvido(s)")}
+                  onClick={() =>
+                    void runBulk("resolve", canResolve, "resolvido(s)")
+                  }
                 >
                   <CheckCircle2 className="mr-1.5 h-4 w-4" />
                   Resolver ({canResolve.length})
@@ -644,7 +687,9 @@ export default function Alertas() {
             <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
               <CheckCircle2 className="h-8 w-8 text-emerald-600" />
               <p className="mt-3 font-semibold text-foreground">
-                {hasFilters ? "Nenhum alerta com esses filtros" : "Nenhum alerta nesta visão"}
+                {hasFilters
+                  ? "Nenhum alerta com esses filtros"
+                  : "Nenhum alerta nesta visão"}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {hasFilters
@@ -658,9 +703,13 @@ export default function Alertas() {
                 const first = group.items[0];
                 const isCollapsed = collapsed.has(group.deviceId);
                 const worst = [...group.items].sort(
-                  (a, b) => severityConfig[a.severity].rank - severityConfig[b.severity].rank
+                  (a, b) =>
+                    severityConfig[a.severity].rank -
+                    severityConfig[b.severity].rank
                 )[0];
-                const groupAckable = group.items.filter(item => item.status === "open");
+                const groupAckable = group.items.filter(
+                  item => item.status === "open"
+                );
                 return (
                   <div key={group.deviceId}>
                     <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2.5">
@@ -670,7 +719,8 @@ export default function Alertas() {
                         onClick={() =>
                           setCollapsed(current => {
                             const next = new Set(current);
-                            if (next.has(group.deviceId)) next.delete(group.deviceId);
+                            if (next.has(group.deviceId))
+                              next.delete(group.deviceId);
                             else next.add(group.deviceId);
                             return next;
                           })
@@ -681,13 +731,20 @@ export default function Alertas() {
                         ) : (
                           <ChevronDown className="h-4 w-4 shrink-0" />
                         )}
-                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${severityConfig[worst.severity].bar}`} />
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${severityConfig[worst.severity].bar}`}
+                        />
                         <span className="truncate text-sm font-semibold text-foreground">
                           {first.deviceName ?? `Dispositivo ${group.deviceId}`}
                         </span>
                         <span className="truncate text-xs text-muted-foreground">
-                          {first.location || first.department || "Local não informado"} ·{" "}
-                          <span className="font-mono">{first.ipAddress ?? "—"}</span>
+                          {first.location ||
+                            first.department ||
+                            "Local não informado"}{" "}
+                          ·{" "}
+                          <span className="font-mono">
+                            {first.ipAddress ?? "—"}
+                          </span>
                         </span>
                         <Badge variant="outline" className="rounded-full">
                           {group.items.length}
@@ -701,7 +758,11 @@ export default function Alertas() {
                             className="h-7 rounded-lg text-xs"
                             disabled={busy}
                             onClick={() =>
-                              void runBulk("ack", groupAckable, "reconhecido(s)")
+                              void runBulk(
+                                "ack",
+                                groupAckable,
+                                "reconhecido(s)"
+                              )
                             }
                           >
                             Reconhecer todos ({groupAckable.length})
@@ -712,10 +773,16 @@ export default function Alertas() {
                           variant="ghost"
                           className="h-7 rounded-lg text-xs"
                           onClick={() =>
-                            setLocation(devicePath(first.deviceType ?? "other", first.deviceId))
+                            setLocation(
+                              devicePath(
+                                first.deviceType ?? "other",
+                                first.deviceId
+                              )
+                            )
                           }
                         >
-                          <RadioTower className="mr-1 h-3.5 w-3.5" /> Equipamento
+                          <RadioTower className="mr-1 h-3.5 w-3.5" />{" "}
+                          Equipamento
                         </Button>
                       </div>
                     </div>
@@ -782,20 +849,35 @@ function AlertRow({
   const severity = severityConfig[item.severity];
   const status = statusConfig[item.status];
   const Icon =
-    item.severity === "critical" ? AlertCircle : item.severity === "warning" ? AlertTriangle : Info;
+    item.severity === "critical"
+      ? AlertCircle
+      : item.severity === "warning"
+        ? AlertTriangle
+        : Info;
   const openedAt = toTime(item.openedAt);
-  const endedAt = item.status === "resolved" ? toTime(item.resolvedAt) : Date.now();
+  const endedAt =
+    item.status === "resolved" ? toTime(item.resolvedAt) : Date.now();
   const duration = openedAt && endedAt ? formatSpan(endedAt - openedAt) : null;
-  const details = useMemo(() => parseDetails(item.detailsJson), [item.detailsJson]);
+  const details = useMemo(
+    () => parseDetails(item.detailsJson),
+    [item.detailsJson]
+  );
   const occurrences = trpc.alerts.occurrences.useQuery(
     { alertId: item.id },
     { enabled: expanded }
   );
   const investigate = trpc.devices.investigateInterface.useMutation();
-  const [investigation, setInvestigation] = useState<Awaited<ReturnType<typeof investigate.mutateAsync>> | null>(null);
+  const [investigation, setInvestigation] = useState<Awaited<
+    ReturnType<typeof investigate.mutateAsync>
+  > | null>(null);
   const aiExplain = trpc.alerts.explain.useMutation();
-  const [aiExplanation, setAiExplanation] = useState<Awaited<ReturnType<typeof aiExplain.mutateAsync>> | null>(null);
-  const targets = useMemo(() => interfaceTargets(item.detailsJson), [item.detailsJson]);
+  const [aiExplanation, setAiExplanation] = useState<Awaited<
+    ReturnType<typeof aiExplain.mutateAsync>
+  > | null>(null);
+  const targets = useMemo(
+    () => interfaceTargets(item.detailsJson),
+    [item.detailsJson]
+  );
   const dim = item.status === "resolved" ? "opacity-70" : "";
 
   return (
@@ -818,15 +900,25 @@ function AlertRow({
         />
       </div>
       <div className="min-w-0 flex-1">
-        <button type="button" onClick={onExpand} className="block w-full text-left">
+        <button
+          type="button"
+          onClick={onExpand}
+          className="block w-full text-left"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               {typeLabel(item.type)}
             </span>
-            <Badge variant="outline" className={`rounded-full text-[11px] ${severity.badge}`}>
+            <Badge
+              variant="outline"
+              className={`rounded-full text-[11px] ${severity.badge}`}
+            >
               {severity.label}
             </Badge>
-            <Badge variant="outline" className={`rounded-full text-[11px] ${status.className}`}>
+            <Badge
+              variant="outline"
+              className={`rounded-full text-[11px] ${status.className}`}
+            >
               {status.label}
             </Badge>
             {item.occurrenceCount > 1 && (
@@ -849,14 +941,19 @@ function AlertRow({
                 {item.deviceName ?? `Dispositivo ${item.deviceId}`}
               </button>
               <span>·</span>
-              <span>{item.location || item.department || "Local não informado"}</span>
+              <span>
+                {item.location || item.department || "Local não informado"}
+              </span>
               <span>·</span>
-              <span className="font-mono">{item.ipAddress ?? "IP não informado"}</span>
+              <span className="font-mono">
+                {item.ipAddress ?? "IP não informado"}
+              </span>
               <span>·</span>
             </>
           )}
           <span>
-            {item.status === "resolved" ? "Durou" : "Aberto há"} {duration ?? "—"}
+            {item.status === "resolved" ? "Durou" : "Aberto há"}{" "}
+            {duration ?? "—"}
           </span>
           <span>·</span>
           <span>Última ocorrência {formatDate(item.lastSeenAt)}</span>
@@ -874,74 +971,165 @@ function AlertRow({
                 Detalhes
               </p>
               {details.length === 0 ? (
-                <p className="text-muted-foreground">Sem detalhes técnicos registrados.</p>
+                <p className="text-muted-foreground">
+                  Sem detalhes técnicos registrados.
+                </p>
               ) : (
                 <dl className="space-y-1">
                   {details.map(([label, value]) => (
                     <div key={label} className="space-y-0.5">
                       <dt className="text-muted-foreground">{label}:</dt>
-                      <dd className="min-w-0 whitespace-pre-line break-words text-foreground">{value}</dd>
+                      <dd className="min-w-0 whitespace-pre-line break-words text-foreground">
+                        {value}
+                      </dd>
                     </div>
                   ))}
                 </dl>
               )}
               <p className="mt-2 text-muted-foreground">
                 Aberto em {formatDate(item.openedAt)}
-                {item.resolvedAt ? ` · Resolvido em ${formatDate(item.resolvedAt)}` : ""}
+                {item.resolvedAt
+                  ? ` · Resolvido em ${formatDate(item.resolvedAt)}`
+                  : ""}
               </p>
               <div className="mt-3 border-t border-border pt-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" size="sm" variant="outline" className="h-8 rounded-lg" disabled={aiExplain.isPending} onClick={() => void aiExplain.mutateAsync({ id: item.id }).then(setAiExplanation).catch(() => undefined)}>
-                    {aiExplain.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <BrainCircuit className="mr-1 h-3.5 w-3.5" />}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 rounded-lg"
+                    disabled={aiExplain.isPending}
+                    onClick={() =>
+                      void aiExplain
+                        .mutateAsync({ id: item.id })
+                        .then(setAiExplanation)
+                        .catch(() => undefined)
+                    }
+                  >
+                    {aiExplain.isPending ? (
+                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <BrainCircuit className="mr-1 h-3.5 w-3.5" />
+                    )}
                     {aiExplain.isPending ? "Interpretando…" : "Explicar com IA"}
                   </Button>
-                  <span className="text-muted-foreground">A mensagem técnica original permanece preservada.</span>
+                  <span className="text-muted-foreground">
+                    A mensagem técnica original permanece preservada.
+                  </span>
                 </div>
-                {aiExplain.error && <p className="mt-2 text-red-600">{aiExplain.error.message}</p>}
-                {aiExplanation && <div className="mt-2 rounded-lg border border-primary/20 bg-primary/5 p-3 whitespace-pre-line text-foreground"><div className="mb-1 flex flex-wrap justify-between gap-2 font-semibold"><span>Explicação aprimorada</span><span className="font-normal text-muted-foreground">{aiExplanation.model} · {aiExplanation.durationMs} ms{aiExplanation.cached ? " · cache" : ""}</span></div>{aiExplanation.text}</div>}
+                {aiExplain.error && (
+                  <p className="mt-2 text-red-600">{aiExplain.error.message}</p>
+                )}
+                {aiExplanation && (
+                  <div className="mt-2 rounded-lg border border-primary/20 bg-primary/5 p-3 whitespace-pre-line text-foreground">
+                    <div className="mb-1 flex flex-wrap justify-between gap-2 font-semibold">
+                      <span>Explicação aprimorada</span>
+                      <span className="font-normal text-muted-foreground">
+                        {aiExplanation.model} · {aiExplanation.durationMs} ms
+                        {aiExplanation.cached ? " · cache" : ""}
+                      </span>
+                    </div>
+                    {aiExplanation.text}
+                  </div>
+                )}
               </div>
               {targets.length > 0 && (
                 <div className="mt-3 border-t border-border pt-3">
-                  <p className="mb-2 font-semibold uppercase tracking-wide text-muted-foreground">Investigação de interface</p>
+                  <p className="mb-2 font-semibold uppercase tracking-wide text-muted-foreground">
+                    Investigação de interface
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     {targets.map(target => {
                       const match = target.metricKey.match(/^port_(\d+)_/);
                       if (!match) return null;
                       return (
-                        <Button key={target.metricKey} size="sm" variant="outline" className="h-8 rounded-lg" disabled={investigate.isPending} onClick={() => {
-                          void investigate.mutateAsync({ deviceId: item.deviceId, ifIndex: Number(match[1]), windowMinutes: "60" }).then(setInvestigation).catch(() => undefined);
-                        }}>
-                          {investigate.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Activity className="mr-1 h-3.5 w-3.5" />}
+                        <Button
+                          key={target.metricKey}
+                          size="sm"
+                          variant="outline"
+                          className="h-8 rounded-lg"
+                          disabled={investigate.isPending}
+                          onClick={() => {
+                            void investigate
+                              .mutateAsync({
+                                deviceId: item.deviceId,
+                                ifIndex: Number(match[1]),
+                                windowMinutes: "60",
+                              })
+                              .then(setInvestigation)
+                              .catch(() => undefined);
+                          }}
+                        >
+                          {investigate.isPending ? (
+                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Activity className="mr-1 h-3.5 w-3.5" />
+                          )}
                           {target.label}
                         </Button>
                       );
                     })}
                   </div>
-                  {investigate.error && <p className="mt-2 text-red-600">{investigate.error.message}</p>}
+                  {investigate.error && (
+                    <p className="mt-2 text-red-600">
+                      {investigate.error.message}
+                    </p>
+                  )}
                   {investigation && (
                     <div className="mt-3 rounded-lg border border-border bg-card p-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">ifIndex {investigation.ifIndex}</Badge>
-                        <Badge variant="outline">{investigation.collectionState === "available" ? "Leitura disponível" : "Não suportada"}</Badge>
-                        <span className="text-muted-foreground">{formatDate(investigation.collectedAt)}</span>
+                        <Badge variant="outline">
+                          ifIndex {investigation.ifIndex}
+                        </Badge>
+                        <Badge variant="outline">
+                          {investigation.collectionState === "available"
+                            ? "Leitura disponível"
+                            : "Não suportada"}
+                        </Badge>
+                        <span className="text-muted-foreground">
+                          {formatDate(investigation.collectedAt)}
+                        </span>
                       </div>
                       <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         {investigation.current.map(metric => (
-                          <div key={metric.metricKey} className="rounded-md bg-muted/40 px-2.5 py-2">
-                            <div className="text-muted-foreground">{metric.label}</div>
-                            <div className="font-semibold">{metric.valueText ?? (metric.valueNumeric === null ? "Não informado" : metric.valueNumeric)}</div>
+                          <div
+                            key={metric.metricKey}
+                            className="rounded-md bg-muted/40 px-2.5 py-2"
+                          >
+                            <div className="text-muted-foreground">
+                              {metric.label}
+                            </div>
+                            <div className="font-semibold">
+                              {metric.valueText ??
+                                (metric.valueNumeric === null
+                                  ? "Não informado"
+                                  : metric.valueNumeric)}
+                            </div>
                           </div>
                         ))}
                       </div>
                       {investigation.counters.length > 0 && (
                         <div className="mt-3 rounded-md border border-border/70 p-3">
-                          <p className="font-semibold">Evolução dos contadores no intervalo</p>
+                          <p className="font-semibold">
+                            Evolução dos contadores no intervalo
+                          </p>
                           <div className="mt-2 grid gap-2 sm:grid-cols-2">
                             {investigation.counters.map(counter => (
-                              <div key={counter.label} className="rounded-md bg-muted/40 px-2.5 py-2 text-xs">
-                                <p className="text-muted-foreground">{counter.label}</p>
-                                <p className="mt-1 font-medium">{counter.first ?? "—"} → {counter.latest ?? "—"} · +{counter.increase}</p>
-                                <p className="text-muted-foreground">Pico: {counter.peakRate.toFixed(2)} /min</p>
+                              <div
+                                key={counter.label}
+                                className="rounded-md bg-muted/40 px-2.5 py-2 text-xs"
+                              >
+                                <p className="text-muted-foreground">
+                                  {counter.label}
+                                </p>
+                                <p className="mt-1 font-medium">
+                                  {counter.first ?? "—"} →{" "}
+                                  {counter.latest ?? "—"} · +{counter.increase}
+                                </p>
+                                <p className="text-muted-foreground">
+                                  Pico: {counter.peakRate.toFixed(2)} /min
+                                </p>
                               </div>
                             ))}
                           </div>
@@ -951,38 +1139,152 @@ function AlertRow({
                         <div className="mt-3 rounded-md border border-border/70 p-3">
                           <p className="font-semibold">Tendência recente</p>
                           <div className="mt-2 flex flex-wrap gap-1.5">
-                            {investigation.trend.slice(-12).map((sample, index) => <div key={`${sample.observedAt}-${index}`} title={`${formatDate(sample.observedAt)} · ${sample.errorDelta} erros · ${sample.discardDelta} descartes`} className="flex min-w-[54px] flex-col items-center rounded bg-muted/40 px-1.5 py-1 text-[10px]"><span className="font-semibold text-amber-700">{sample.errorDelta}</span><span className="text-blue-700">{sample.discardDelta}</span><span className="text-muted-foreground">{new Date(sample.observedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span></div>)}
+                            {investigation.trend
+                              .slice(-12)
+                              .map((sample, index) => (
+                                <div
+                                  key={`${sample.observedAt}-${index}`}
+                                  title={`${formatDate(sample.observedAt)} · ${sample.errorDelta} erros · ${sample.discardDelta} descartes`}
+                                  className="flex min-w-[54px] flex-col items-center rounded bg-muted/40 px-1.5 py-1 text-[10px]"
+                                >
+                                  <span className="font-semibold text-amber-700">
+                                    {sample.errorDelta}
+                                  </span>
+                                  <span className="text-blue-700">
+                                    {sample.discardDelta}
+                                  </span>
+                                  <span className="text-muted-foreground">
+                                    {new Date(
+                                      sample.observedAt
+                                    ).toLocaleTimeString("pt-BR", {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
+                                  </span>
+                                </div>
+                              ))}
                           </div>
-                          <p className="mt-1 text-[11px] text-muted-foreground">Cada bloco mostra novos erros (âmbar) e descartes (azul) por amostra.</p>
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            Cada bloco mostra novos erros (âmbar) e descartes
+                            (azul) por amostra.
+                          </p>
                         </div>
                       )}
                       {investigation.neighbors.length > 0 && (
                         <div className="mt-3 rounded-md border border-border/70 p-3">
-                          <p className="font-semibold">Comparação com interfaces vizinhas</p>
+                          <p className="font-semibold">
+                            Comparação com interfaces vizinhas
+                          </p>
                           <div className="mt-2 overflow-x-auto">
                             <table className="w-full min-w-[620px] text-xs">
-                              <thead className="text-left text-muted-foreground"><tr><th className="py-1 pr-3">Interface</th><th className="py-1 pr-3">Estado</th><th className="py-1 pr-3">Velocidade</th><th className="py-1 pr-3">Utilização</th><th className="py-1">Erros / descartes</th></tr></thead>
-                              <tbody>{investigation.neighbors.map(neighbor => <tr key={neighbor.ifIndex} className="border-t border-border/60"><td className="py-1.5 pr-3 font-medium">{neighbor.name} <span className="text-muted-foreground">(ifIndex {neighbor.ifIndex})</span></td><td className="py-1.5 pr-3">{neighbor.status ?? "—"}</td><td className="py-1.5 pr-3">{neighbor.speed === null ? "—" : `${neighbor.speed} Mbps`}</td><td className="py-1.5 pr-3">{neighbor.utilization === null ? "—" : `${neighbor.utilization.toFixed(1)}%`}</td><td className="py-1.5">{neighbor.errorRatePerMinute?.toFixed(2) ?? "0.00"} /min · {neighbor.discardRatePerMinute?.toFixed(2) ?? "0.00"} /min</td></tr>)}</tbody>
+                              <thead className="text-left text-muted-foreground">
+                                <tr>
+                                  <th className="py-1 pr-3">Interface</th>
+                                  <th className="py-1 pr-3">Estado</th>
+                                  <th className="py-1 pr-3">Velocidade</th>
+                                  <th className="py-1 pr-3">Utilização</th>
+                                  <th className="py-1">Erros / descartes</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {investigation.neighbors.map(neighbor => (
+                                  <tr
+                                    key={neighbor.ifIndex}
+                                    className="border-t border-border/60"
+                                  >
+                                    <td className="py-1.5 pr-3 font-medium">
+                                      {neighbor.name}{" "}
+                                      <span className="text-muted-foreground">
+                                        (ifIndex {neighbor.ifIndex})
+                                      </span>
+                                    </td>
+                                    <td className="py-1.5 pr-3">
+                                      {neighbor.status ?? "—"}
+                                    </td>
+                                    <td className="py-1.5 pr-3">
+                                      {neighbor.speed === null
+                                        ? "—"
+                                        : `${neighbor.speed} Mbps`}
+                                    </td>
+                                    <td className="py-1.5 pr-3">
+                                      {neighbor.utilization === null
+                                        ? "—"
+                                        : `${neighbor.utilization.toFixed(1)}%`}
+                                    </td>
+                                    <td className="py-1.5">
+                                      {neighbor.errorRatePerMinute?.toFixed(
+                                        2
+                                      ) ?? "0.00"}{" "}
+                                      /min ·{" "}
+                                      {neighbor.discardRatePerMinute?.toFixed(
+                                        2
+                                      ) ?? "0.00"}{" "}
+                                      /min
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
                             </table>
                           </div>
                         </div>
                       )}
                       <div className="mt-3 grid gap-2 md:grid-cols-2">
                         <div>
-                          <p className="font-semibold">Diagnóstico baseado em evidências</p>
-                          <p className="mt-1">{investigation.diagnosis.problem}</p>
-                          <p className="mt-1 text-muted-foreground">Confiança: {investigation.diagnosis.confidence}</p>
+                          <p className="font-semibold">
+                            Diagnóstico baseado em evidências
+                          </p>
+                          <p className="mt-1">
+                            {investigation.diagnosis.problem}
+                          </p>
+                          <p className="mt-1 text-muted-foreground">
+                            Confiança: {investigation.diagnosis.confidence}
+                          </p>
                           <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
-                            {investigation.diagnosis.evidence.map(evidence => <li key={evidence}>{evidence}</li>)}
+                            {investigation.diagnosis.evidence.map(evidence => (
+                              <li key={evidence}>{evidence}</li>
+                            ))}
                           </ul>
                           <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-                            {investigation.diagnosis.recommendations.map(recommendation => <li key={recommendation}>{recommendation}</li>)}
+                            {investigation.diagnosis.recommendations.map(
+                              recommendation => (
+                                <li key={recommendation}>{recommendation}</li>
+                              )
+                            )}
                           </ul>
                         </div>
                         <div>
-                          <p className="font-semibold">Histórico no intervalo</p>
-                          <p className="mt-1 text-muted-foreground">{investigation.history.length} leituras armazenadas · {investigation.trend.length} amostras comparáveis · {investigation.resets.length} possível(is) reset(s) de contador</p>
-                          {investigation.topology.length > 0 ? investigation.topology.map(link => <p key={`${link.localPort}-${link.remoteSystemName ?? link.remotePortId}`} className="mt-1 text-muted-foreground">LLDP: {link.remoteSystemName ?? "vizinho não identificado"}{link.remotePortId ? ` · porta ${link.remotePortId}` : ""}{link.remoteManagementAddress ? ` · ${link.remoteManagementAddress}` : ""}</p>) : <p className="mt-1 text-muted-foreground">Nenhuma vizinhança LLDP foi retornada para esta porta.</p>}
+                          <p className="font-semibold">
+                            Histórico no intervalo
+                          </p>
+                          <p className="mt-1 text-muted-foreground">
+                            {investigation.history.length} leituras armazenadas
+                            · {investigation.trend.length} amostras comparáveis
+                            · {investigation.resets.length} possível(is)
+                            reset(s) de contador
+                          </p>
+                          {investigation.topology.length > 0 ? (
+                            investigation.topology.map(link => (
+                              <p
+                                key={`${link.localPort}-${link.remoteSystemName ?? link.remotePortId}`}
+                                className="mt-1 text-muted-foreground"
+                              >
+                                LLDP:{" "}
+                                {link.remoteSystemName ??
+                                  "vizinho não identificado"}
+                                {link.remotePortId
+                                  ? ` · porta ${link.remotePortId}`
+                                  : ""}
+                                {link.remoteManagementAddress
+                                  ? ` · ${link.remoteManagementAddress}`
+                                  : ""}
+                              </p>
+                            ))
+                          ) : (
+                            <p className="mt-1 text-muted-foreground">
+                              Nenhuma vizinhança LLDP foi retornada para esta
+                              porta.
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1020,12 +1322,24 @@ function AlertRow({
       </div>
       <div className="flex shrink-0 flex-wrap items-start justify-end gap-1.5">
         {item.status === "open" && (
-          <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={busy} onClick={onAck}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 rounded-lg"
+            disabled={busy}
+            onClick={onAck}
+          >
             Reconhecer
           </Button>
         )}
         {item.status !== "resolved" && (
-          <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={busy} onClick={onResolve}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 rounded-lg"
+            disabled={busy}
+            onClick={onResolve}
+          >
             Resolver
           </Button>
         )}
@@ -1036,7 +1350,11 @@ function AlertRow({
           onClick={onExpand}
           aria-label={expanded ? "Recolher detalhes" : "Ver detalhes"}
         >
-          {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          {expanded ? (
+            <ChevronDown className="h-4 w-4" />
+          ) : (
+            <ChevronRight className="h-4 w-4" />
+          )}
         </Button>
       </div>
     </article>
@@ -1059,10 +1377,22 @@ function SummaryCard({
   onClick: () => void;
 }) {
   const styles = {
-    red: { box: "border-l-[#e0403f] from-[#fdecec] dark:from-[#431f21]", icon: "bg-[#e0403f]" },
-    amber: { box: "border-l-[#e8a317] from-[#fff4dc] dark:from-[#41330f]", icon: "bg-[#e8a317]" },
-    violet: { box: "border-l-[#7c5cd6] from-[#f0ebfc] dark:from-[#2a2349]", icon: "bg-[#7c5cd6]" },
-    green: { box: "border-l-[#1e9e63] from-[#e6f6ee] dark:from-[#123a2a]", icon: "bg-[#1e9e63]" },
+    red: {
+      box: "border-l-[#e0403f] from-[#fdecec] dark:from-[#431f21]",
+      icon: "bg-[#e0403f]",
+    },
+    amber: {
+      box: "border-l-[#e8a317] from-[#fff4dc] dark:from-[#41330f]",
+      icon: "bg-[#e8a317]",
+    },
+    violet: {
+      box: "border-l-[#7c5cd6] from-[#f0ebfc] dark:from-[#2a2349]",
+      icon: "bg-[#7c5cd6]",
+    },
+    green: {
+      box: "border-l-[#1e9e63] from-[#e6f6ee] dark:from-[#123a2a]",
+      icon: "bg-[#1e9e63]",
+    },
   }[tone];
   return (
     <button
@@ -1077,7 +1407,9 @@ function SummaryCard({
       </div>
       <div>
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <p className="text-2xl font-semibold leading-tight tabular-nums text-foreground">{value}</p>
+        <p className="text-2xl font-semibold leading-tight tabular-nums text-foreground">
+          {value}
+        </p>
       </div>
     </button>
   );

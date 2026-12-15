@@ -15,6 +15,7 @@ import {
 import {
   parseIntelbrasSg1002InterfaceNames,
   parseIntelbrasSg1002StpRows,
+  parseMikrotikTableRows,
 } from "./snmp";
 
 describe("SNMP profiles", () => {
@@ -100,12 +101,48 @@ describe("SNMP profiles", () => {
 
   it("parses Intelbras proprietary STP state, port ID and cost", () => {
     const ports = parseIntelbrasSg1002StpRows(
-      [{ oid: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.1.3", value: "disabled" }],
+      [
+        {
+          oid: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.1.3",
+          value: "disabled",
+        },
+      ],
       [{ oid: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.2.3", value: "128.3" }],
       [{ oid: "1.3.6.1.4.1.26138.10.1.47.101.1.1.7.1.1.4.3", value: "20000" }]
     );
     expect(ports).toEqual([
       { portIndex: 3, state: "Disabled", portId: "128.3", pathCost: 20000 },
+    ]);
+  });
+
+  it("normalizes MikroTik table columns by row index", () => {
+    const rows = parseMikrotikTableRows([
+      {
+        column: {
+          key: "name",
+          oid: "1.3.6.1.4.1.14988.1.1.2.1.1.2",
+          kind: "text",
+        },
+        rows: [
+          { oid: "1.3.6.1.4.1.14988.1.1.2.1.1.2.7", value: "WAN" },
+          { oid: "1.3.6.1.4.1.14988.1.1.2.1.1.2.2", value: "LAN" },
+        ],
+      },
+      {
+        column: {
+          key: "droppedOut",
+          oid: "1.3.6.1.4.1.14988.1.1.2.1.1.15",
+          kind: "number",
+        },
+        rows: [
+          { oid: "1.3.6.1.4.1.14988.1.1.2.1.1.15.2", value: 3 },
+          { oid: "1.3.6.1.4.1.14988.1.1.2.1.1.15.7", value: 0 },
+        ],
+      },
+    ]);
+    expect(rows).toEqual([
+      { index: 2, name: "LAN", droppedOut: 3 },
+      { index: 7, name: "WAN", droppedOut: 0 },
     ]);
   });
 

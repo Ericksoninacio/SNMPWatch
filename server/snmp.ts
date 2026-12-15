@@ -39,12 +39,15 @@ const HOST_RESOURCE_OIDS = {
 
 type NetworkCounterSample = {
   observedAt: number;
-  counters: Map<number, {
-    inOctets: number | null;
-    outOctets: number | null;
-    inErrors: number | null;
-    outDiscards: number | null;
-  }>;
+  counters: Map<
+    number,
+    {
+      inOctets: number | null;
+      outOctets: number | null;
+      inErrors: number | null;
+      outDiscards: number | null;
+    }
+  >;
 };
 
 const networkCounterSamples = new Map<string, NetworkCounterSample>();
@@ -59,6 +62,127 @@ const ENVIRONMENT_OIDS = {
   sensorScale: "1.3.6.1.2.1.99.1.1.1.2",
   sensorValue: "1.3.6.1.2.1.99.1.1.1.4",
 };
+
+const MIKROTIK_OIDS = {
+  enterprise: "1.3.6.1.4.1.14988",
+  health: "1.3.6.1.4.1.14988.1.1.3",
+  healthScalars: {
+    coreVoltage: "1.3.6.1.4.1.14988.1.1.3.1.0",
+    threeDotThreeVoltage: "1.3.6.1.4.1.14988.1.1.3.2.0",
+    fiveVoltage: "1.3.6.1.4.1.14988.1.1.3.3.0",
+    twelveVoltage: "1.3.6.1.4.1.14988.1.1.3.4.0",
+    sensorTemperature: "1.3.6.1.4.1.14988.1.1.3.5.0",
+    cpuTemperature: "1.3.6.1.4.1.14988.1.1.3.6.0",
+    boardTemperature: "1.3.6.1.4.1.14988.1.1.3.7.0",
+    voltage: "1.3.6.1.4.1.14988.1.1.3.8.0",
+    temperature: "1.3.6.1.4.1.14988.1.1.3.10.0",
+    processorTemperature: "1.3.6.1.4.1.14988.1.1.3.11.0",
+    power: "1.3.6.1.4.1.14988.1.1.3.12.0",
+    current: "1.3.6.1.4.1.14988.1.1.3.13.0",
+    processorFrequency: "1.3.6.1.4.1.14988.1.1.3.14.0",
+    powerSupplyState: "1.3.6.1.4.1.14988.1.1.3.15.0",
+    fanSpeed1: "1.3.6.1.4.1.14988.1.1.3.17.0",
+    fanSpeed2: "1.3.6.1.4.1.14988.1.1.3.18.0",
+  },
+  serial: "1.3.6.1.4.1.14988.1.1.7.3.0",
+  firmware: "1.3.6.1.4.1.14988.1.1.7.4.0",
+  boardName: "1.3.6.1.4.1.14988.1.1.7.9.0",
+  dhcpLeaseCount: "1.3.6.1.4.1.14988.1.1.6.1.0",
+  simpleQueue: "1.3.6.1.4.1.14988.1.1.2",
+  queueTree: "1.3.6.1.4.1.14988.1.1.2.2",
+  neighbor: "1.3.6.1.4.1.14988.1.1.11",
+  interfaceStats: "1.3.6.1.4.1.14988.1.1.14",
+} as const;
+
+type MikrotikTableColumn = {
+  key: string;
+  oid: string;
+  kind: "text" | "number" | "mac";
+};
+
+const MIKROTIK_SIMPLE_QUEUE_COLUMNS: MikrotikTableColumn[] = [
+  { key: "name", oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.2`, kind: "text" },
+  {
+    key: "interface",
+    oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.7`,
+    kind: "number",
+  },
+  { key: "bytesIn", oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.8`, kind: "number" },
+  {
+    key: "bytesOut",
+    oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.9`,
+    kind: "number",
+  },
+  {
+    key: "packetsIn",
+    oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.10`,
+    kind: "number",
+  },
+  {
+    key: "packetsOut",
+    oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.11`,
+    kind: "number",
+  },
+  {
+    key: "droppedIn",
+    oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.14`,
+    kind: "number",
+  },
+  {
+    key: "droppedOut",
+    oid: `${MIKROTIK_OIDS.simpleQueue}.1.1.15`,
+    kind: "number",
+  },
+];
+const MIKROTIK_QUEUE_TREE_COLUMNS: MikrotikTableColumn[] = [
+  { key: "name", oid: `${MIKROTIK_OIDS.queueTree}.1.1.2`, kind: "text" },
+  { key: "flow", oid: `${MIKROTIK_OIDS.queueTree}.1.1.3`, kind: "text" },
+  { key: "parent", oid: `${MIKROTIK_OIDS.queueTree}.1.1.4`, kind: "number" },
+  { key: "bytes", oid: `${MIKROTIK_OIDS.queueTree}.1.1.7`, kind: "number" },
+  { key: "packets", oid: `${MIKROTIK_OIDS.queueTree}.1.1.8`, kind: "number" },
+  { key: "pcqQueues", oid: `${MIKROTIK_OIDS.queueTree}.1.1.9`, kind: "number" },
+];
+const MIKROTIK_NEIGHBOR_COLUMNS: MikrotikTableColumn[] = [
+  { key: "ip", oid: `${MIKROTIK_OIDS.neighbor}.1.1.2`, kind: "text" },
+  { key: "mac", oid: `${MIKROTIK_OIDS.neighbor}.1.1.3`, kind: "mac" },
+  { key: "version", oid: `${MIKROTIK_OIDS.neighbor}.1.1.4`, kind: "text" },
+  { key: "platform", oid: `${MIKROTIK_OIDS.neighbor}.1.1.5`, kind: "text" },
+  { key: "identity", oid: `${MIKROTIK_OIDS.neighbor}.1.1.6`, kind: "text" },
+  { key: "interface", oid: `${MIKROTIK_OIDS.neighbor}.1.1.9`, kind: "text" },
+];
+const MIKROTIK_INTERFACE_STATS_COLUMNS: MikrotikTableColumn[] = [
+  { key: "name", oid: `${MIKROTIK_OIDS.interfaceStats}.1.1.2`, kind: "text" },
+  {
+    key: "rxFcsErrors",
+    oid: `${MIKROTIK_OIDS.interfaceStats}.1.1.45`,
+    kind: "number",
+  },
+  {
+    key: "rxAlignErrors",
+    oid: `${MIKROTIK_OIDS.interfaceStats}.1.1.46`,
+    kind: "number",
+  },
+  {
+    key: "rxDrop",
+    oid: `${MIKROTIK_OIDS.interfaceStats}.1.1.55`,
+    kind: "number",
+  },
+  {
+    key: "txDrop",
+    oid: `${MIKROTIK_OIDS.interfaceStats}.1.1.85`,
+    kind: "number",
+  },
+  {
+    key: "txCollisions",
+    oid: `${MIKROTIK_OIDS.interfaceStats}.1.1.76`,
+    kind: "number",
+  },
+  {
+    key: "linkDowns",
+    oid: `${MIKROTIK_OIDS.interfaceStats}.1.1.90`,
+    kind: "number",
+  },
+];
 
 const DCM_SE10_OIDS = {
   temperature: "1.3.6.1.4.1.49542.1.1.0",
@@ -513,9 +637,11 @@ function mostFrequentMacAddress(values: unknown[]) {
     const normalized = mac.toLowerCase();
     counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
   }
-  return [...counts.entries()]
-    .sort((left, right) => right[1] - left[1])
-    .at(0)?.[0] ?? null;
+  return (
+    [...counts.entries()]
+      .sort((left, right) => right[1] - left[1])
+      .at(0)?.[0] ?? null
+  );
 }
 
 function numericValue(value: unknown) {
@@ -982,7 +1108,10 @@ function topologyText(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
     const bytes = [...value];
-    const text = Buffer.from(bytes).toString("utf8").replace(/[\0\u0001-\u001f]/g, "").trim();
+    const text = Buffer.from(bytes)
+      .toString("utf8")
+      .replace(/[\0\u0001-\u001f]/g, "")
+      .trim();
     return text && /^[\x20-\x7e]+$/.test(text)
       ? text
       : bytes.map(byte => byte.toString(16).padStart(2, "0")).join(":");
@@ -996,7 +1125,10 @@ function topologyBridgeId(value: unknown): string | null {
     const bytes = [...value];
     if (bytes.length >= 8) {
       const priority = bytes[0] * 256 + bytes[1];
-      const mac = bytes.slice(-6).map(byte => byte.toString(16).padStart(2, "0")).join(":");
+      const mac = bytes
+        .slice(-6)
+        .map(byte => byte.toString(16).padStart(2, "0"))
+        .join(":");
       return `${priority}.${mac}`;
     }
   }
@@ -1056,11 +1188,12 @@ export function parseIntelbrasSg1002StpRows(
   };
   readColumn(stateRows, (port, value) => {
     const normalized = textValue(value).trim().toLowerCase();
-    port.state = normalized === "forwarding"
-      ? "Forwarding"
-      : normalized === "disabled"
-        ? "Disabled"
-        : textValue(value).trim() || "Unknown";
+    port.state =
+      normalized === "forwarding"
+        ? "Forwarding"
+        : normalized === "disabled"
+          ? "Disabled"
+          : textValue(value).trim() || "Unknown";
   });
   readColumn(portIdRows, (port, value) => {
     port.portId = textValue(value).trim() || null;
@@ -1068,7 +1201,9 @@ export function parseIntelbrasSg1002StpRows(
   readColumn(pathCostRows, (port, value) => {
     port.pathCost = numericValue(value);
   });
-  return [...ports.values()].sort((left, right) => left.portIndex - right.portIndex);
+  return [...ports.values()].sort(
+    (left, right) => left.portIndex - right.portIndex
+  );
 }
 
 export async function collectTopology(input: {
@@ -1078,25 +1213,90 @@ export async function collectTopology(input: {
   community: string;
   profileKey?: string | null;
 }): Promise<TopologyCollection> {
-  const scalarRows = await readOidsSafely(input.ipAddress, input.community, input.snmpVersion, input.port, [
-    TOPOLOGY_OIDS.bridgeAddress, TOPOLOGY_OIDS.stpPriority, TOPOLOGY_OIDS.stpRoot,
-    TOPOLOGY_OIDS.stpRootCost, TOPOLOGY_OIDS.stpRootPort, TOPOLOGY_OIDS.stpChanges,
-    TOPOLOGY_OIDS.stpLastChange,
-  ], "topology-scalars");
+  const scalarRows = await readOidsSafely(
+    input.ipAddress,
+    input.community,
+    input.snmpVersion,
+    input.port,
+    [
+      TOPOLOGY_OIDS.bridgeAddress,
+      TOPOLOGY_OIDS.stpPriority,
+      TOPOLOGY_OIDS.stpRoot,
+      TOPOLOGY_OIDS.stpRootCost,
+      TOPOLOGY_OIDS.stpRootPort,
+      TOPOLOGY_OIDS.stpChanges,
+      TOPOLOGY_OIDS.stpLastChange,
+    ],
+    "topology-scalars"
+  );
   const [portRows, roleRows, lldpRows, intelbrasStpRows] = await Promise.all([
-    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.stpPortTable),
-    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.rstpPortRole),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      TOPOLOGY_OIDS.stpPortTable
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      TOPOLOGY_OIDS.rstpPortRole
+    ),
     Promise.all([
-      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpPortId),
-      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpChassisId),
-      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpSystemName),
-      readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, TOPOLOGY_OIDS.lldpManagementAddress),
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpPortId
+      ),
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpChassisId
+      ),
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpSystemName
+      ),
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpManagementAddress
+      ),
     ]),
     input.profileKey === INTELBRAS_SG1002_OIDS.profileKey
       ? Promise.all([
-          readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, INTELBRAS_SG1002_OIDS.stpState),
-          readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, INTELBRAS_SG1002_OIDS.stpPortId),
-          readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, INTELBRAS_SG1002_OIDS.stpPathCost),
+          readSubtreeSafely(
+            input.ipAddress,
+            input.community,
+            input.snmpVersion,
+            input.port,
+            INTELBRAS_SG1002_OIDS.stpState
+          ),
+          readSubtreeSafely(
+            input.ipAddress,
+            input.community,
+            input.snmpVersion,
+            input.port,
+            INTELBRAS_SG1002_OIDS.stpPortId
+          ),
+          readSubtreeSafely(
+            input.ipAddress,
+            input.community,
+            input.snmpVersion,
+            input.port,
+            INTELBRAS_SG1002_OIDS.stpPathCost
+          ),
         ])
       : Promise.resolve([] as RawVarbind[][]),
   ]);
@@ -1116,38 +1316,67 @@ export async function collectTopology(input: {
     const portIndex = Number(row.oid.split(".").at(-1));
     if (Number.isFinite(portIndex)) roles.set(portIndex, row.value);
   }
-  const stateNames: Record<number, string> = { 1: "Disabled", 2: "Blocking/Discarding", 3: "Listening", 4: "Learning", 5: "Forwarding", 6: "Broken" };
-  const roleNames: Record<number, string> = { 1: "Unknown", 2: "Alternate", 3: "Root", 4: "Designated", 5: "Backup" };
-  const standardPorts: StpPortObservation[] = Array.from(columns.entries()).map(([portIndex, values]) => ({
-    portIndex,
-    priority: numericValue(values.get(2)),
-    state: stateNames[numericValue(values.get(3)) ?? 0] ?? "Unknown",
-    role: roleNames[numericValue(roles.get(portIndex)) ?? 0] ?? null,
-    pathCost: numericValue(values.get(5)),
-    designatedBridge: topologyBridgeId(values.get(8)),
-  }));
-  const intelbrasPorts = intelbrasStpRows.length === 3
-    ? parseIntelbrasSg1002StpRows(
-        intelbrasStpRows[0],
-        intelbrasStpRows[1],
-        intelbrasStpRows[2]
-      ).map(port => ({
-        portIndex: port.portIndex,
-        priority: port.portId ? numericValue(port.portId.split(".")[0]) : null,
-        state: port.state,
-        role: null,
-        pathCost: port.pathCost,
-        designatedBridge: null,
-      }))
-    : [];
+  const stateNames: Record<number, string> = {
+    1: "Disabled",
+    2: "Blocking/Discarding",
+    3: "Listening",
+    4: "Learning",
+    5: "Forwarding",
+    6: "Broken",
+  };
+  const roleNames: Record<number, string> = {
+    1: "Unknown",
+    2: "Alternate",
+    3: "Root",
+    4: "Designated",
+    5: "Backup",
+  };
+  const standardPorts: StpPortObservation[] = Array.from(columns.entries()).map(
+    ([portIndex, values]) => ({
+      portIndex,
+      priority: numericValue(values.get(2)),
+      state: stateNames[numericValue(values.get(3)) ?? 0] ?? "Unknown",
+      role: roleNames[numericValue(roles.get(portIndex)) ?? 0] ?? null,
+      pathCost: numericValue(values.get(5)),
+      designatedBridge: topologyBridgeId(values.get(8)),
+    })
+  );
+  const intelbrasPorts =
+    intelbrasStpRows.length === 3
+      ? parseIntelbrasSg1002StpRows(
+          intelbrasStpRows[0],
+          intelbrasStpRows[1],
+          intelbrasStpRows[2]
+        ).map(port => ({
+          portIndex: port.portIndex,
+          priority: port.portId
+            ? numericValue(port.portId.split(".")[0])
+            : null,
+          state: port.state,
+          role: null,
+          pathCost: port.pathCost,
+          designatedBridge: null,
+        }))
+      : [];
   const ports = intelbrasPorts.length > 0 ? intelbrasPorts : standardPorts;
   const lldpByPort = new Map<number, LldpObservation>();
-  const readLldp = (rows: RawVarbind[], field: Exclude<keyof LldpObservation, "localPort">, base: string) => {
+  const readLldp = (
+    rows: RawVarbind[],
+    field: Exclude<keyof LldpObservation, "localPort">,
+    base: string
+  ) => {
     for (const row of rows) {
       const suffix = topologySuffix(row.oid, base);
       const localPort = suffix[1] ?? suffix.at(-2);
       if (!localPort) continue;
-      const current: LldpObservation = lldpByPort.get(localPort) ?? { localPort, remoteChassisId: null, remotePortId: null, remoteSystemName: null, remoteManagementAddress: null, capabilities: null };
+      const current: LldpObservation = lldpByPort.get(localPort) ?? {
+        localPort,
+        remoteChassisId: null,
+        remotePortId: null,
+        remoteSystemName: null,
+        remoteManagementAddress: null,
+        capabilities: null,
+      };
       current[field] = topologyText(row.value);
       lldpByPort.set(localPort, current);
     }
@@ -1155,7 +1384,11 @@ export async function collectTopology(input: {
   readLldp(lldpRows[0], "remotePortId", TOPOLOGY_OIDS.lldpPortId);
   readLldp(lldpRows[1], "remoteChassisId", TOPOLOGY_OIDS.lldpChassisId);
   readLldp(lldpRows[2], "remoteSystemName", TOPOLOGY_OIDS.lldpSystemName);
-  readLldp(lldpRows[3], "remoteManagementAddress", TOPOLOGY_OIDS.lldpManagementAddress);
+  readLldp(
+    lldpRows[3],
+    "remoteManagementAddress",
+    TOPOLOGY_OIDS.lldpManagementAddress
+  );
   return {
     stp: {
       protocol: ports.some(port => port.role) ? "RSTP/802.1w" : "STP/802.1D",
@@ -1166,7 +1399,9 @@ export async function collectTopology(input: {
       rootPort: numericValue(scalars.get(TOPOLOGY_OIDS.stpRootPort)),
       rootPathCost: numericValue(scalars.get(TOPOLOGY_OIDS.stpRootCost)),
       topologyChanges: numericValue(scalars.get(TOPOLOGY_OIDS.stpChanges)),
-      lastTopologyChange: topologyText(scalars.get(TOPOLOGY_OIDS.stpLastChange)),
+      lastTopologyChange: topologyText(
+        scalars.get(TOPOLOGY_OIDS.stpLastChange)
+      ),
       ports,
     },
     lldp: Array.from(lldpByPort.values()),
@@ -1184,19 +1419,59 @@ export async function collectSystemHealthMetrics(input: {
   if (cached && Date.now() - cached.observedAt < SYSTEM_HEALTH_CACHE_MS)
     return cached.metrics;
 
-  const [processorRows, storageTypes, storageDescriptions, storageSizes, storageUsed] = await Promise.all([
-    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.processorLoad),
-    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageType),
-    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageDescription),
-    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageSize),
-    readSubtreeSafely(input.ipAddress, input.community, input.snmpVersion, input.port, HOST_RESOURCE_OIDS.storageUsed),
+  const [
+    processorRows,
+    storageTypes,
+    storageDescriptions,
+    storageSizes,
+    storageUsed,
+  ] = await Promise.all([
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      HOST_RESOURCE_OIDS.processorLoad
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      HOST_RESOURCE_OIDS.storageType
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      HOST_RESOURCE_OIDS.storageDescription
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      HOST_RESOURCE_OIDS.storageSize
+    ),
+    readSubtreeSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      HOST_RESOURCE_OIDS.storageUsed
+    ),
   ]);
   const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
   const processorLoads = processorRows
     .map(row => numericValue(row.value))
-    .filter((value): value is number => value !== null && value >= 0 && value <= 100);
+    .filter(
+      (value): value is number => value !== null && value >= 0 && value <= 100
+    );
   if (processorLoads.length) {
-    const cpu = processorLoads.reduce((sum, value) => sum + value, 0) / processorLoads.length;
+    const cpu =
+      processorLoads.reduce((sum, value) => sum + value, 0) /
+      processorLoads.length;
     metrics.push(
       metric("health", "device_cpu_usage", "Uso de CPU", {
         valueNumeric: cpu,
@@ -1206,10 +1481,24 @@ export async function collectSystemHealthMetrics(input: {
     );
   }
 
-  const storage = new Map<number, { type: number | null; description: string; size: number | null; used: number | null }>();
+  const storage = new Map<
+    number,
+    {
+      type: number | null;
+      description: string;
+      size: number | null;
+      used: number | null;
+    }
+  >();
   for (const row of storageTypes) {
     const index = indexFromOid(row.oid);
-    if (Number.isInteger(index)) storage.set(index, { type: numericValue(row.value), description: "", size: null, used: null });
+    if (Number.isInteger(index))
+      storage.set(index, {
+        type: numericValue(row.value),
+        description: "",
+        size: null,
+        used: null,
+      });
   }
   for (const row of storageDescriptions) {
     const index = indexFromOid(row.oid);
@@ -1226,11 +1515,12 @@ export async function collectSystemHealthMetrics(input: {
     const current = storage.get(index);
     if (current) current.used = numericValue(row.value);
   }
-  const ram = [...storage.values()].find(item =>
-    (item.type === 2 || /ram|memory|memória/i.test(item.description)) &&
-    item.size &&
-    item.size > 0 &&
-    item.used !== null
+  const ram = [...storage.values()].find(
+    item =>
+      (item.type === 2 || /ram|memory|memória/i.test(item.description)) &&
+      item.size &&
+      item.size > 0 &&
+      item.used !== null
   );
   if (ram?.size && ram.used !== null) {
     const memory = Math.min(100, Math.max(0, (ram.used / ram.size) * 100));
@@ -1249,6 +1539,338 @@ export async function collectSystemHealthMetrics(input: {
     // Sensores ambientais são opcionais; falha nessa MIB não invalida a coleta.
   }
   systemHealthSamples.set(sampleKey, { observedAt: Date.now(), metrics });
+  return metrics;
+}
+
+export type MikrotikTableRow = Record<string, unknown> & { index: number };
+
+export function parseMikrotikTableRows(
+  rowsByColumn: Array<{ column: MikrotikTableColumn; rows: RawVarbind[] }>
+): MikrotikTableRow[] {
+  const result = new Map<number, MikrotikTableRow>();
+  for (const { column, rows } of rowsByColumn) {
+    for (const row of rows) {
+      const prefix = `${normalizeOid(column.oid)}.`;
+      if (!normalizeOid(row.oid).startsWith(prefix)) continue;
+      const suffix = normalizeOid(row.oid).slice(prefix.length).split(".");
+      const index = Number(suffix.at(-1));
+      if (!Number.isInteger(index) || index <= 0) continue;
+      const current = result.get(index) ?? { index };
+      current[column.key] = row.value;
+      result.set(index, current);
+    }
+  }
+  return [...result.values()].sort((left, right) => left.index - right.index);
+}
+
+function mikrotikText(value: unknown) {
+  return textValue(value).replace(/\0/g, "").trim();
+}
+
+function mikrotikHealthMetric(
+  key: string,
+  label: string,
+  raw: number | null,
+  unit: string,
+  divisor = 1
+) {
+  if (raw === null) return null;
+  const value = raw / divisor;
+  return metric("mikrotik_health", key, label, {
+    valueNumeric: value,
+    valueText: `${formatSensorValue(value)} ${unit}`,
+    unit: ` ${unit}`,
+  });
+}
+
+async function collectMikrotikTable(
+  input: {
+    ipAddress: string;
+    port: number;
+    snmpVersion: "v1" | "v2c";
+    community: string;
+  },
+  columns: MikrotikTableColumn[]
+) {
+  return Promise.all(
+    columns.map(async column => ({
+      column,
+      rows: await readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        column.oid
+      ),
+    }))
+  );
+}
+
+export async function collectMikrotikMetrics(input: {
+  ipAddress: string;
+  port: number;
+  snmpVersion: "v1" | "v2c";
+  community: string;
+}) {
+  const scalarOids = [
+    ...Object.values(MIKROTIK_OIDS.healthScalars),
+    MIKROTIK_OIDS.serial,
+    MIKROTIK_OIDS.firmware,
+    MIKROTIK_OIDS.boardName,
+    MIKROTIK_OIDS.dhcpLeaseCount,
+  ];
+  const [
+    scalarRows,
+    simpleQueueColumns,
+    queueTreeColumns,
+    neighborColumns,
+    interfaceStatColumns,
+  ] = await Promise.all([
+    readOidsSafely(
+      input.ipAddress,
+      input.community,
+      input.snmpVersion,
+      input.port,
+      scalarOids,
+      "MIKROTIK-MIB escalares"
+    ),
+    collectMikrotikTable(input, MIKROTIK_SIMPLE_QUEUE_COLUMNS),
+    collectMikrotikTable(input, MIKROTIK_QUEUE_TREE_COLUMNS),
+    collectMikrotikTable(input, MIKROTIK_NEIGHBOR_COLUMNS),
+    collectMikrotikTable(input, MIKROTIK_INTERFACE_STATS_COLUMNS),
+  ]);
+  const values = valueMap(scalarRows);
+  const metrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
+  const scalar = (oid: string) => numericValue(values.get(oid));
+  const textScalar = (oid: string) => mikrotikText(values.get(oid));
+  const add = (value: Omit<InsertDeviceMetric, "deviceId"> | null) => {
+    if (value) metrics.push(value);
+  };
+
+  const health = MIKROTIK_OIDS.healthScalars;
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_cpu_temperature",
+      "Temperatura da CPU MikroTik",
+      scalar(health.cpuTemperature),
+      "°C",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_board_temperature",
+      "Temperatura da placa MikroTik",
+      scalar(health.boardTemperature),
+      "°C",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_sensor_temperature",
+      "Temperatura do sensor MikroTik",
+      scalar(health.sensorTemperature),
+      "°C",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_temperature",
+      "Temperatura geral MikroTik",
+      scalar(health.temperature),
+      "°C",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_processor_temperature",
+      "Temperatura do processador MikroTik",
+      scalar(health.processorTemperature),
+      "°C",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_voltage",
+      "Tensão principal MikroTik",
+      scalar(health.voltage),
+      "V",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_core_voltage",
+      "Tensão core MikroTik",
+      scalar(health.coreVoltage),
+      "V",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_3v3_voltage",
+      "Tensão 3,3 V MikroTik",
+      scalar(health.threeDotThreeVoltage),
+      "V",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_5v_voltage",
+      "Tensão 5 V MikroTik",
+      scalar(health.fiveVoltage),
+      "V",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_12v_voltage",
+      "Tensão 12 V MikroTik",
+      scalar(health.twelveVoltage),
+      "V",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_power",
+      "Consumo de energia MikroTik",
+      scalar(health.power),
+      "W",
+      10
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_current",
+      "Corrente MikroTik",
+      scalar(health.current),
+      "mA"
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_processor_frequency",
+      "Frequência do processador MikroTik",
+      scalar(health.processorFrequency),
+      "MHz"
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_fan_speed_1",
+      "Ventoinha 1 MikroTik",
+      scalar(health.fanSpeed1),
+      "RPM"
+    )
+  );
+  add(
+    mikrotikHealthMetric(
+      "mikrotik_fan_speed_2",
+      "Ventoinha 2 MikroTik",
+      scalar(health.fanSpeed2),
+      "RPM"
+    )
+  );
+  const powerSupply = scalar(health.powerSupplyState);
+  if (powerSupply !== null)
+    metrics.push(
+      metric(
+        "mikrotik_health",
+        "mikrotik_power_supply_state",
+        "Estado da fonte MikroTik",
+        {
+          valueNumeric: powerSupply,
+          valueText: powerSupply === 1 ? "OK" : "Falha",
+        }
+      )
+    );
+
+  const identity = [
+    ["mikrotik_serial", "Número de série MikroTik", MIKROTIK_OIDS.serial],
+    ["mikrotik_firmware", "Firmware RouterOS", MIKROTIK_OIDS.firmware],
+    ["mikrotik_board_name", "Board name MikroTik", MIKROTIK_OIDS.boardName],
+  ] as const;
+  for (const [key, label, oid] of identity) {
+    const value = textScalar(oid);
+    if (value)
+      metrics.push(
+        metric("mikrotik_identity", key, label, { valueText: value })
+      );
+  }
+  const leaseCount = scalar(MIKROTIK_OIDS.dhcpLeaseCount);
+  if (leaseCount !== null)
+    metrics.push(
+      metric("mikrotik_dhcp", "mikrotik_dhcp_lease_count", "Leases DHCP", {
+        valueNumeric: leaseCount,
+        unit: " leases",
+      })
+    );
+
+  const appendTableMetrics = (
+    rows: MikrotikTableRow[],
+    prefix: string,
+    category: string,
+    labelField: string,
+    hiddenFields: Set<string> = new Set()
+  ) => {
+    for (const row of rows) {
+      const label = mikrotikText(row[labelField]) || `Índice ${row.index}`;
+      for (const [key, raw] of Object.entries(row)) {
+        if (key === "index" || hiddenFields.has(key)) continue;
+        const numeric = numericValue(raw);
+        const valueText =
+          key === "mac"
+            ? (formatMacAddress(raw) ?? mikrotikText(raw))
+            : mikrotikText(raw);
+        metrics.push(
+          metric(
+            category,
+            `${prefix}_${row.index}_${key}`,
+            `${label} · ${key}`,
+            {
+              valueNumeric: numeric,
+              valueText: numeric === null ? valueText || null : null,
+            }
+          )
+        );
+      }
+    }
+  };
+  appendTableMetrics(
+    parseMikrotikTableRows(simpleQueueColumns),
+    "mikrotik_simple_queue",
+    "mikrotik_queues",
+    "name",
+    new Set(["name"])
+  );
+  appendTableMetrics(
+    parseMikrotikTableRows(queueTreeColumns),
+    "mikrotik_queue_tree",
+    "mikrotik_queues",
+    "name",
+    new Set(["name"])
+  );
+  appendTableMetrics(
+    parseMikrotikTableRows(neighborColumns),
+    "mikrotik_neighbor",
+    "mikrotik_neighbors",
+    "identity"
+  );
+  appendTableMetrics(
+    parseMikrotikTableRows(interfaceStatColumns),
+    "mikrotik_interface_stats",
+    "mikrotik_interface_stats",
+    "name",
+    new Set(["name"])
+  );
   return metrics;
 }
 
@@ -1418,8 +2040,9 @@ export async function collectNetworkMetrics(input: {
   // e repetem o MAC-base nas interfaces de uplink/CPU. Preferimos o valor
   // mais frequente em vez do primeiro ifIndex, que pode ser apenas uma porta.
   const deviceMac =
-    mostFrequentMacAddress([...rowsByIndex.values()].map(row => row.physAddress)) ??
-    mostFrequentMacAddress(intelbrasMacRows.map(row => row.value));
+    mostFrequentMacAddress(
+      [...rowsByIndex.values()].map(row => row.physAddress)
+    ) ?? mostFrequentMacAddress(intelbrasMacRows.map(row => row.value));
   metrics.push(
     metric("identification", "network_sys_descr", "Descrição do sistema", {
       valueText: input.sysDescr || "Não informado pelo equipamento",
@@ -1497,7 +2120,9 @@ export async function collectNetworkMetrics(input: {
     const ifSpeedBps = numericValue(row.speed);
     const rawSpeed =
       numericValue(row.highSpeed) ??
-      (ifSpeedBps === 4_294_967_295 ? null : scaledNumber(row.speed, 1_000_000));
+      (ifSpeedBps === 4_294_967_295
+        ? null
+        : scaledNumber(row.speed, 1_000_000));
     // Velocidades acima de 400 Gbps ou abaixo de 1 Mbps são lixo de agente.
     const speed =
       rawSpeed !== null && rawSpeed >= 1 && rawSpeed <= 400_000
@@ -1530,7 +2155,12 @@ export async function collectNetworkMetrics(input: {
       metrics.push(
         metric("interfaces", `port_${index}_duplex`, `${name} · duplex`, {
           valueNumeric: duplex,
-          valueText: duplex === 2 ? "Half-duplex" : duplex === 3 ? "Full-duplex" : "Desconhecido",
+          valueText:
+            duplex === 2
+              ? "Half-duplex"
+              : duplex === 3
+                ? "Full-duplex"
+                : "Desconhecido",
         })
       );
     const errors = numericValue(row.inErrors);
@@ -1605,20 +2235,35 @@ export async function collectNetworkMetrics(input: {
         )
       );
     const counterDelta = (current: number | null, previous: number | null) =>
-      current === null || previous === null || current < previous ? null : current - previous;
+      current === null || previous === null || current < previous
+        ? null
+        : current - previous;
     const errorDelta = counterDelta(errors, previousCounters?.inErrors ?? null);
-    const discardDelta = counterDelta(discards, previousCounters?.outDiscards ?? null);
+    const discardDelta = counterDelta(
+      discards,
+      previousCounters?.outDiscards ?? null
+    );
     if (errorDelta !== null)
       metrics.push(
-        metric("traffic", `port_${index}_in_errors_delta`, `${name} · novos erros`, {
-          valueNumeric: errorDelta,
-        })
+        metric(
+          "traffic",
+          `port_${index}_in_errors_delta`,
+          `${name} · novos erros`,
+          {
+            valueNumeric: errorDelta,
+          }
+        )
       );
     if (discardDelta !== null)
       metrics.push(
-        metric("traffic", `port_${index}_out_discards_delta`, `${name} · novos descartes`, {
-          valueNumeric: discardDelta,
-        })
+        metric(
+          "traffic",
+          `port_${index}_out_discards_delta`,
+          `${name} · novos descartes`,
+          {
+            valueNumeric: discardDelta,
+          }
+        )
       );
     const perMinute = (delta: number | null) =>
       delta === null || !elapsedSeconds || elapsedSeconds <= 0
@@ -1628,34 +2273,69 @@ export async function collectNetworkMetrics(input: {
     const discardRate = perMinute(discardDelta);
     if (errorRate !== null)
       metrics.push(
-        metric("traffic", `port_${index}_in_errors_rate`, `${name} · erros por minuto`, {
-          valueNumeric: errorRate,
-          valueText: `${errorRate.toFixed(2)} /min`,
-          unit: " /min",
-        })
+        metric(
+          "traffic",
+          `port_${index}_in_errors_rate`,
+          `${name} · erros por minuto`,
+          {
+            valueNumeric: errorRate,
+            valueText: `${errorRate.toFixed(2)} /min`,
+            unit: " /min",
+          }
+        )
       );
     if (discardRate !== null)
       metrics.push(
-        metric("traffic", `port_${index}_out_discards_rate`, `${name} · descartes por minuto`, {
-          valueNumeric: discardRate,
-          valueText: `${discardRate.toFixed(2)} /min`,
-          unit: " /min",
-        })
+        metric(
+          "traffic",
+          `port_${index}_out_discards_rate`,
+          `${name} · descartes por minuto`,
+          {
+            valueNumeric: discardRate,
+            valueText: `${discardRate.toFixed(2)} /min`,
+            unit: " /min",
+          }
+        )
       );
   }
   if (totalRateSamples > 0) {
     metrics.push(
-      metric("traffic", "network_total_rx_bps", "Total de entrada do equipamento", {
-        valueNumeric: totalRxBps,
-        valueText: humanRate(totalRxBps),
-        unit: " bps",
-      }),
-      metric("traffic", "network_total_tx_bps", "Total de saída do equipamento", {
-        valueNumeric: totalTxBps,
-        valueText: humanRate(totalTxBps),
-        unit: " bps",
-      })
+      metric(
+        "traffic",
+        "network_total_rx_bps",
+        "Total de entrada do equipamento",
+        {
+          valueNumeric: totalRxBps,
+          valueText: humanRate(totalRxBps),
+          unit: " bps",
+        }
+      ),
+      metric(
+        "traffic",
+        "network_total_tx_bps",
+        "Total de saída do equipamento",
+        {
+          valueNumeric: totalTxBps,
+          valueText: humanRate(totalTxBps),
+          unit: " bps",
+        }
+      )
     );
+  }
+  const isMikrotik = /mikrotik|routeros|14988/i.test(
+    `${input.sysDescr ?? ""} ${input.sysObjectID ?? ""}`
+  );
+  if (isMikrotik) {
+    try {
+      metrics.push(
+        ...(await collectMikrotikMetrics(input)).map(item => ({ ...item }))
+      );
+    } catch (error) {
+      console.warn(
+        `[SNMP] MIKROTIK-MIB indisponível em ${input.ipAddress}:`,
+        error
+      );
+    }
   }
   return metrics;
 }
@@ -1783,19 +2463,29 @@ export async function collectEnvironmentMetrics(input: {
       );
     } else if (sensorType === 10) {
       metrics.push(
-        metric("health", `device_fan_rpm_${index}`, `Sensor ${index} · ventoinha`, {
-          valueNumeric: value,
-          valueText: `${formatSensorValue(value)} RPM`,
-          unit: " RPM",
-        })
+        metric(
+          "health",
+          `device_fan_rpm_${index}`,
+          `Sensor ${index} · ventoinha`,
+          {
+            valueNumeric: value,
+            valueText: `${formatSensorValue(value)} RPM`,
+            unit: " RPM",
+          }
+        )
       );
     } else if (sensorType === 3 || sensorType === 4) {
       metrics.push(
-        metric("health", `device_power_voltage_${index}`, `Sensor ${index} · fonte`, {
-          valueNumeric: value,
-          valueText: `${formatSensorValue(value)} V`,
-          unit: " V",
-        })
+        metric(
+          "health",
+          `device_power_voltage_${index}`,
+          `Sensor ${index} · fonte`,
+          {
+            valueNumeric: value,
+            valueText: `${formatSensorValue(value)} V`,
+            unit: " V",
+          }
+        )
       );
     }
   }
@@ -2192,20 +2882,20 @@ export async function pollDevice(
     if (collectsNetworkMetrics) {
       // Sequencial para não sobrecarregar o agente SNMP do equipamento.
       const networkMetrics = await collectNetworkMetrics({
-          ipAddress: device.ipAddress,
-          port: device.port,
-          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
-          community: device.snmpCommunity,
-          sysDescr: result.sysDescr,
-          sysObjectID: result.sysObjectID,
-          sysUpTime: result.sysUpTime,
-          profileKey: resolvedProfile.profile.key,
+        ipAddress: device.ipAddress,
+        port: device.port,
+        snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+        community: device.snmpCommunity,
+        sysDescr: result.sysDescr,
+        sysObjectID: result.sysObjectID,
+        sysUpTime: result.sysUpTime,
+        profileKey: resolvedProfile.profile.key,
       });
       const systemHealthMetrics = await collectSystemHealthMetrics({
-          ipAddress: device.ipAddress,
-          port: device.port,
-          snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
-          community: device.snmpCommunity,
+        ipAddress: device.ipAddress,
+        port: device.port,
+        snmpVersion: device.snmpVersion === "v1" ? "v1" : "v2c",
+        community: device.snmpCommunity,
       });
       return {
         ...profiledResult,

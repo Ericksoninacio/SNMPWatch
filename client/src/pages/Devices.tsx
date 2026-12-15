@@ -77,11 +77,7 @@ type FormState = {
   model: string;
   location: string;
   department: string;
-  topologyRole:
-    | "automatic"
-    | "core"
-    | "access_point"
-    | "wireless_client";
+  topologyRole: "automatic" | "core" | "access_point" | "wireless_client";
   ignoreAlerts: boolean;
   monitoringIntervalSec: string;
 };
@@ -277,7 +273,12 @@ function CompactActionColumn({
   const isFacial = device.deviceType === "facial";
   return (
     <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end">
-      <Button variant="outline" size="sm" onClick={onDiagnostic} className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onDiagnostic}
+        className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary"
+      >
         <Activity className="mr-2 h-3.5 w-3.5" /> Diagnóstico
       </Button>
       {isFacial && (
@@ -294,17 +295,46 @@ function CompactActionColumn({
       )}
       <div className="grid grid-cols-4 gap-2">
         <CopyOfflineButton device={device} />
-        <Button variant="outline" size="icon" onClick={onRefresh} disabled={refreshing} className="h-9 w-full rounded-lg border-[#bcd2cf] text-primary" aria-label={`Forçar coleta de ${device.name}`} title="Forçar coleta SNMP">
-          <RefreshCw className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="h-9 w-full rounded-lg border-[#bcd2cf] text-primary"
+          aria-label={`Forçar coleta de ${device.name}`}
+          title="Forçar coleta SNMP"
+        >
+          <RefreshCw
+            className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+          />
         </Button>
-        <Button variant="outline" size="icon" onClick={onEdit} className="h-9 w-full rounded-lg border-border" aria-label={`Editar ${device.name}`} title="Editar">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onEdit}
+          className="h-9 w-full rounded-lg border-border"
+          aria-label={`Editar ${device.name}`}
+          title="Editar"
+        >
           <Pencil className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="outline" size="icon" onClick={onDelete} className="h-9 w-full rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10" aria-label={`Excluir ${device.name}`} title="Excluir">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onDelete}
+          className="h-9 w-full rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10"
+          aria-label={`Excluir ${device.name}`}
+          title="Excluir"
+        >
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
       </div>
-      <Button variant="outline" size="sm" onClick={onMetrics} className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onMetrics}
+        className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary"
+      >
         <Gauge className="mr-2 h-3.5 w-3.5" /> Métricas
       </Button>
     </div>
@@ -379,8 +409,12 @@ function getDevicePriority(
   }
 
   if (device.deviceType === "ups") {
-    const battery = metrics.find(metric => metric.metricKey === "ups_charge")?.valueNumeric;
-    const source = metrics.find(metric => metric.metricKey === "ups_output_source")?.valueText;
+    const battery = metrics.find(
+      metric => metric.metricKey === "ups_charge"
+    )?.valueNumeric;
+    const source = metrics.find(
+      metric => metric.metricKey === "ups_output_source"
+    )?.valueText;
     if (battery !== null && battery !== undefined && battery <= 20) return 0;
     if (source === "Bateria" || source === "Em bateria") return 1;
   }
@@ -514,7 +548,8 @@ export default function Devices({
         return rightTraffic - leftTraffic;
       }
       const comparison = compareIpv4(left.ipAddress, right.ipAddress);
-      if (comparison !== 0) return sortDirection === "asc" ? comparison : -comparison;
+      if (comparison !== 0)
+        return sortDirection === "asc" ? comparison : -comparison;
       return left.name.localeCompare(right.name, "pt-BR");
     }
   );
@@ -543,21 +578,26 @@ export default function Devices({
       .toLocaleLowerCase();
     return searchableText.includes(normalizedSearch);
   });
-  const devices = searchedDevices
-    .filter(device => {
-      const summary = trafficByDevice.get(device.id);
-      const isAlert =
-        summary?.hasRate === true &&
-        isTrafficAlert(summary, trafficThresholdMbps);
-      return (
-        (statusFilter === "all" || device.status === statusFilter) &&
-        (!isNetworkModule || trafficFilter === "all" || isAlert)
-      );
-    });
+  const devices = searchedDevices.filter(device => {
+    const summary = trafficByDevice.get(device.id);
+    const isAlert =
+      summary?.hasRate === true &&
+      isTrafficAlert(summary, trafficThresholdMbps);
+    return (
+      (statusFilter === "all" || device.status === statusFilter) &&
+      (!isNetworkModule || trafficFilter === "all" || isAlert)
+    );
+  });
   useEffect(() => {
-    const rawDeviceId = new URLSearchParams(window.location.search).get("deviceId");
+    const rawDeviceId = new URLSearchParams(window.location.search).get(
+      "deviceId"
+    );
     const deviceId = rawDeviceId ? Number(rawDeviceId) : NaN;
-    if (!Number.isInteger(deviceId) || !moduleDevices.some(device => device.id === deviceId)) return;
+    if (
+      !Number.isInteger(deviceId) ||
+      !moduleDevices.some(device => device.id === deviceId)
+    )
+      return;
 
     setSearchTerm("");
     setStatusFilter("all");
@@ -682,7 +722,12 @@ export default function Devices({
           </div>
           <div className="flex flex-wrap gap-2">
             {isNetworkModule && (
-              <Button type="button" variant="outline" onClick={() => window.print()} className="h-11 rounded-xl">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => window.print()}
+                className="h-11 rounded-xl"
+              >
                 <Printer className="mr-2 h-4 w-4" />
                 Imprimir relatório
               </Button>
@@ -726,7 +771,13 @@ export default function Devices({
           </div>
           <div className="relative min-w-0 flex-1 sm:max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={locatorTerm} onChange={event => setLocatorTerm(event.target.value)} placeholder="Onde está IP ou MAC?" className="h-10 rounded-xl border-[#bcd2cf] pl-9" aria-label="Localizar IP ou MAC na rede" />
+            <Input
+              value={locatorTerm}
+              onChange={event => setLocatorTerm(event.target.value)}
+              placeholder="Onde está IP ou MAC?"
+              className="h-10 rounded-xl border-[#bcd2cf] pl-9"
+              aria-label="Localizar IP ou MAC na rede"
+            />
           </div>
           <Button
             type="button"
@@ -805,9 +856,37 @@ export default function Devices({
         </div>
         {locatorTerm.trim().length >= 2 && (
           <Card className="mb-5 border-[#bcd2cf]">
-            <CardHeader className="pb-2"><CardTitle className="text-base">Localizador de rede</CardTitle></CardHeader>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Localizador de rede</CardTitle>
+            </CardHeader>
             <CardContent>
-              {locatorQuery.isFetching ? <p className="text-sm text-muted-foreground">Consultando ARP e tabelas MAC…</p> : (locatorQuery.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma correspondência encontrada ou MIB não suportada.</p> : <div className="space-y-2">{locatorQuery.data?.map((row, index) => <div key={`${row.device}-${row.mac}-${index}`} className="flex flex-wrap justify-between gap-2 rounded-lg border border-border p-3 text-sm"><span><b>{row.ip}</b> · <span className="font-mono">{row.mac}</span></span><span>{row.device} · porta {row.port ?? "uplink/desconhecida"} · {row.source}</span></div>)}</div>}
+              {locatorQuery.isFetching ? (
+                <p className="text-sm text-muted-foreground">
+                  Consultando ARP e tabelas MAC…
+                </p>
+              ) : (locatorQuery.data ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma correspondência encontrada ou MIB não suportada.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {locatorQuery.data?.map((row, index) => (
+                    <div
+                      key={`${row.device}-${row.mac}-${index}`}
+                      className="flex flex-wrap justify-between gap-2 rounded-lg border border-border p-3 text-sm"
+                    >
+                      <span>
+                        <b>{row.ip}</b> ·{" "}
+                        <span className="font-mono">{row.mac}</span>
+                      </span>
+                      <span>
+                        {row.device} · porta {row.port ?? "uplink/desconhecida"}{" "}
+                        · {row.source}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
@@ -1031,20 +1110,54 @@ function NetworkPrintReport({
   return (
     <main className="network-print-report">
       <header className="mb-6 border-b-2 border-black pb-4">
-        <h1 className="text-2xl font-bold">Relatório de equipamentos de rede</h1>
-        <p className="mt-1 text-sm">SNMPWatch · Gerado em {generatedAt.toLocaleString("pt-BR")}</p>
-        <p className="mt-2 text-xs">Inventário atual de switches, roteadores e access points monitorados.</p>
+        <h1 className="text-2xl font-bold">
+          Relatório de equipamentos de rede
+        </h1>
+        <p className="mt-1 text-sm">
+          SNMPWatch · Gerado em {generatedAt.toLocaleString("pt-BR")}
+        </p>
+        <p className="mt-2 text-xs">
+          Inventário atual de switches, roteadores e access points monitorados.
+        </p>
       </header>
       <section className="mb-6 grid grid-cols-4 gap-3 text-sm">
-        <div className="border border-black p-2"><b>Total</b><br />{devices.length}</div>
-        <div className="border border-black p-2"><b>Online</b><br />{devices.filter(device => device.status === "online").length}</div>
-        <div className="border border-black p-2"><b>Offline</b><br />{devices.filter(device => device.status === "offline").length}</div>
-        <div className="border border-black p-2"><b>Com tráfego</b><br />{devices.filter(device => trafficByDevice.get(device.id)?.hasRate).length}</div>
+        <div className="border border-black p-2">
+          <b>Total</b>
+          <br />
+          {devices.length}
+        </div>
+        <div className="border border-black p-2">
+          <b>Online</b>
+          <br />
+          {devices.filter(device => device.status === "online").length}
+        </div>
+        <div className="border border-black p-2">
+          <b>Offline</b>
+          <br />
+          {devices.filter(device => device.status === "offline").length}
+        </div>
+        <div className="border border-black p-2">
+          <b>Com tráfego</b>
+          <br />
+          {
+            devices.filter(device => trafficByDevice.get(device.id)?.hasRate)
+              .length
+          }
+        </div>
       </section>
       <div className="space-y-6">
-        {devices.map(device => <NetworkPrintDevice key={device.id} device={device} traffic={trafficByDevice.get(device.id)} />)}
+        {devices.map(device => (
+          <NetworkPrintDevice
+            key={device.id}
+            device={device}
+            traffic={trafficByDevice.get(device.id)}
+          />
+        ))}
       </div>
-      <footer className="mt-8 border-t border-black pt-2 text-[10px]">Relatório gerado pelo SNMPWatch. Os valores representam a última coleta disponível no momento da impressão.</footer>
+      <footer className="mt-8 border-t border-black pt-2 text-[10px]">
+        Relatório gerado pelo SNMPWatch. Os valores representam a última coleta
+        disponível no momento da impressão.
+      </footer>
     </main>
   );
 }
@@ -1071,29 +1184,111 @@ function NetworkPrintDevice({
   const metricsQuery = trpc.devices.metrics.useQuery({ deviceId: device.id });
   const metrics = metricsQuery.data ?? [];
   const byKey = new Map(metrics.map(metric => [metric.metricKey, metric]));
-  const ports = new Map<string, { name: string; status: string; speed: string; errors: string; discards: string }>();
+  const ports = new Map<
+    string,
+    {
+      name: string;
+      status: string;
+      speed: string;
+      errors: string;
+      discards: string;
+    }
+  >();
   for (const metric of metrics) {
     const match = /^port_(\d+)_(.+)$/.exec(metric.metricKey);
     if (!match) continue;
     const [, index, field] = match;
-    const port = ports.get(index) ?? { name: metric.label.split(" · ")[0] || `Interface ${index}`, status: "—", speed: "—", errors: "0", discards: "0" };
-    const value = metric.valueNumeric !== null ? `${metric.valueNumeric}${metric.unit ? ` ${metric.unit}` : ""}` : metric.valueText || "—";
+    const port = ports.get(index) ?? {
+      name: metric.label.split(" · ")[0] || `Interface ${index}`,
+      status: "—",
+      speed: "—",
+      errors: "0",
+      discards: "0",
+    };
+    const value =
+      metric.valueNumeric !== null
+        ? `${metric.valueNumeric}${metric.unit ? ` ${metric.unit}` : ""}`
+        : metric.valueText || "—";
     if (field === "status") port.status = value;
     if (field === "speed") port.speed = value;
     if (field === "in_errors") port.errors = value;
     if (field === "out_discards") port.discards = value;
     ports.set(index, port);
   }
-  const uptime = byKey.get("network_uptime")?.valueText || traffic?.uptimeText || "—";
+  const uptime =
+    byKey.get("network_uptime")?.valueText || traffic?.uptimeText || "—";
   return (
     <section className="break-inside-avoid border border-black p-3">
       <div className="flex items-start justify-between gap-4 border-b border-black pb-2">
-        <div><h2 className="text-lg font-bold">{device.name}</h2><p className="text-xs">{device.manufacturer || "Fabricante não informado"}{device.model ? ` · ${device.model}` : ""} · {device.location || device.department || "Local não informado"}</p></div>
-        <div className="text-right text-xs"><b>{device.status.toUpperCase()}</b><br />Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "—"}</div>
+        <div>
+          <h2 className="text-lg font-bold">{device.name}</h2>
+          <p className="text-xs">
+            {device.manufacturer || "Fabricante não informado"}
+            {device.model ? ` · ${device.model}` : ""} ·{" "}
+            {device.location || device.department || "Local não informado"}
+          </p>
+        </div>
+        <div className="text-right text-xs">
+          <b>{device.status.toUpperCase()}</b>
+          <br />
+          Última verificação:{" "}
+          {device.lastCheckedAt
+            ? new Date(device.lastCheckedAt).toLocaleString("pt-BR")
+            : "—"}
+        </div>
       </div>
-      <div className="mt-2 grid grid-cols-4 gap-3 text-xs"><p><b>IP / porta</b><br />{device.ipAddress}:{device.port}</p><p><b>Protocolo</b><br />SNMP {device.snmpVersion}</p><p><b>Uptime</b><br />{uptime}</p><p><b>Tráfego</b><br />RX {formatRate(traffic?.rxBps ?? null)} · TX {formatRate(traffic?.txBps ?? null)}</p></div>
-      <table className="mt-3 w-full border-collapse text-[10px]"><thead><tr className="border-y border-black text-left"><th className="p-1">Interface</th><th className="p-1">Estado</th><th className="p-1">Velocidade</th><th className="p-1">Erros</th><th className="p-1">Descartes</th></tr></thead><tbody>{[...ports.entries()].sort(([left], [right]) => Number(left) - Number(right)).map(([index, port]) => <tr key={index} className="border-b border-gray-300"><td className="p-1 font-mono">{port.name}</td><td className="p-1">{port.status}</td><td className="p-1">{port.speed}</td><td className="p-1">{port.errors}</td><td className="p-1">{port.discards}</td></tr>)}</tbody></table>
-      {ports.size === 0 && <p className="mt-3 text-xs">Nenhuma interface registrada na última coleta.</p>}
+      <div className="mt-2 grid grid-cols-4 gap-3 text-xs">
+        <p>
+          <b>IP / porta</b>
+          <br />
+          {device.ipAddress}:{device.port}
+        </p>
+        <p>
+          <b>Protocolo</b>
+          <br />
+          SNMP {device.snmpVersion}
+        </p>
+        <p>
+          <b>Uptime</b>
+          <br />
+          {uptime}
+        </p>
+        <p>
+          <b>Tráfego</b>
+          <br />
+          RX {formatRate(traffic?.rxBps ?? null)} · TX{" "}
+          {formatRate(traffic?.txBps ?? null)}
+        </p>
+      </div>
+      <table className="mt-3 w-full border-collapse text-[10px]">
+        <thead>
+          <tr className="border-y border-black text-left">
+            <th className="p-1">Interface</th>
+            <th className="p-1">Estado</th>
+            <th className="p-1">Velocidade</th>
+            <th className="p-1">Erros</th>
+            <th className="p-1">Descartes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...ports.entries()]
+            .sort(([left], [right]) => Number(left) - Number(right))
+            .map(([index, port]) => (
+              <tr key={index} className="border-b border-gray-300">
+                <td className="p-1 font-mono">{port.name}</td>
+                <td className="p-1">{port.status}</td>
+                <td className="p-1">{port.speed}</td>
+                <td className="p-1">{port.errors}</td>
+                <td className="p-1">{port.discards}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+      {ports.size === 0 && (
+        <p className="mt-3 text-xs">
+          Nenhuma interface registrada na última coleta.
+        </p>
+      )}
     </section>
   );
 }
@@ -1172,6 +1367,24 @@ function DeviceRow({
   const energy = metrics.filter(item => item.category === "energy");
   const system = metrics.filter(item => item.category === "system");
   const interfaces = metrics.filter(item => item.category === "interfaces");
+  const mikrotikIdentity = metrics.filter(
+    item => item.category === "mikrotik_identity"
+  );
+  const mikrotikHealth = metrics.filter(
+    item => item.category === "mikrotik_health"
+  );
+  const mikrotikDhcp = metrics.filter(
+    item => item.category === "mikrotik_dhcp"
+  );
+  const mikrotikQueues = metrics.filter(
+    item => item.category === "mikrotik_queues"
+  );
+  const mikrotikNeighbors = metrics.filter(
+    item => item.category === "mikrotik_neighbors"
+  );
+  const mikrotikInterfaceStats = metrics.filter(
+    item => item.category === "mikrotik_interface_stats"
+  );
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [diagnosticOpen, setDiagnosticOpen] = useState(false);
   const [diagnosticOutput, setDiagnosticOutput] = useState("");
@@ -1197,7 +1410,9 @@ function DeviceRow({
         >
           <span
             className={`h-2.5 w-2.5 rounded-full ${hasHighLatency ? "bg-[#eab308] shadow-[0_0_0_3px_rgba(234,179,8,0.2)]" : "bg-[#4c9a62]"}`}
-            aria-label={hasHighLatency ? "Latência SNMP elevada" : "Latência SNMP normal"}
+            aria-label={
+              hasHighLatency ? "Latência SNMP elevada" : "Latência SNMP normal"
+            }
           />
           <span>SNMP {Math.round(snmpLatency)} ms</span>
         </div>
@@ -1219,7 +1434,10 @@ function DeviceRow({
           loading={metricsQuery.isLoading}
           expanded={false}
           onToggle={() => setMetricsOpen(true)}
-          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
+          onDiagnostic={() => {
+            setDiagnosticOpen(true);
+            setDiagnosticOutput("");
+          }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1232,7 +1450,10 @@ function DeviceRow({
           trays={trays}
           expanded={false}
           onToggle={() => setMetricsOpen(true)}
-          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
+          onDiagnostic={() => {
+            setDiagnosticOpen(true);
+            setDiagnosticOutput("");
+          }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1246,7 +1467,10 @@ function DeviceRow({
           metrics={metrics}
           expanded={false}
           onToggle={() => setMetricsOpen(true)}
-          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
+          onDiagnostic={() => {
+            setDiagnosticOpen(true);
+            setDiagnosticOutput("");
+          }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1258,7 +1482,10 @@ function DeviceRow({
           metrics={metrics}
           loading={metricsQuery.isLoading}
           onToggle={() => setMetricsOpen(true)}
-          onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }}
+          onDiagnostic={() => {
+            setDiagnosticOpen(true);
+            setDiagnosticOutput("");
+          }}
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
@@ -1293,7 +1520,20 @@ function DeviceRow({
             </p>
           </div>
           <StatusBadge status={device.status} />
-          <CompactActionColumn device={device} onDiagnostic={() => { setDiagnosticOpen(true); setDiagnosticOutput(""); }} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} onOpenDoor={onOpenDoor} opening={opening} refreshing={refreshing} />
+          <CompactActionColumn
+            device={device}
+            onDiagnostic={() => {
+              setDiagnosticOpen(true);
+              setDiagnosticOutput("");
+            }}
+            onMetrics={onToggle}
+            onRefresh={onRefresh}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onOpenDoor={onOpenDoor}
+            opening={opening}
+            refreshing={refreshing}
+          />
         </div>
       )}
       <Dialog open={metricsOpen} onOpenChange={setMetricsOpen}>
@@ -1308,101 +1548,156 @@ function DeviceRow({
             <ExecutiveNetworkSummary device={device} metrics={metrics} />
           )}
           <div className="rounded-xl border border-border bg-card p-3">
-          {metricsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">
-              Carregando métricas do{" "}
-              {isUps
-                ? "nobreak"
-                : isNetworkDevice
-                  ? "equipamento de rede"
-                  : "dispositivo"}
-              …
-            </p>
-          ) : metrics.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nenhuma métrica registrada ainda. Aguarde o próximo ciclo de
-              polling.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {isUps ? (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <MetricGroup title="Identificação" columns="two">
-                      {identification.map(item => (
+            {metricsQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground">
+                Carregando métricas do{" "}
+                {isUps
+                  ? "nobreak"
+                  : isNetworkDevice
+                    ? "equipamento de rede"
+                    : "dispositivo"}
+                …
+              </p>
+            ) : metrics.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhuma métrica registrada ainda. Aguarde o próximo ciclo de
+                polling.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {isUps ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <MetricGroup title="Identificação" columns="two">
+                        {identification.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                      <MetricGroup title="Estado" columns="two">
+                        {status.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    </div>
+                    <MetricGroup title="Bateria" columns="three">
+                      {battery.map(item => (
+                        <MetricTile
+                          key={item.metricKey}
+                          metric={item}
+                          percent={item.metricKey === "ups_charge"}
+                        />
+                      ))}
+                    </MetricGroup>
+                    <MetricGroup title="Energia de saída" columns="five">
+                      {energy.map(item => (
+                        <MetricTile
+                          key={item.metricKey}
+                          metric={item}
+                          percent={item.metricKey === "ups_output_load"}
+                        />
+                      ))}
+                    </MetricGroup>
+                  </>
+                ) : isNetworkDevice ? (
+                  <>
+                    <MetricGroup title="Sistema" columns="two">
+                      {system.map(item => (
                         <MetricTile key={item.metricKey} metric={item} />
                       ))}
                     </MetricGroup>
-                    <MetricGroup title="Estado" columns="two">
-                      {status.map(item => (
-                        <MetricTile key={item.metricKey} metric={item} />
+                    {mikrotikIdentity.length > 0 && (
+                      <MetricGroup
+                        title="MikroTik · identificação"
+                        columns="three"
+                      >
+                        {mikrotikIdentity.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    )}
+                    {mikrotikHealth.length > 0 && (
+                      <MetricGroup
+                        title="MikroTik · saúde e energia"
+                        columns="four"
+                      >
+                        {mikrotikHealth.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    )}
+                    {mikrotikDhcp.length > 0 && (
+                      <MetricGroup title="MikroTik · DHCP" columns="two">
+                        {mikrotikDhcp.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    )}
+                    {mikrotikNeighbors.length > 0 && (
+                      <MetricGroup title="MikroTik · vizinhos" columns="three">
+                        {mikrotikNeighbors.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    )}
+                    {mikrotikQueues.length > 0 && (
+                      <MetricGroup title="MikroTik · filas" columns="four">
+                        {mikrotikQueues.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    )}
+                    {mikrotikInterfaceStats.length > 0 && (
+                      <MetricGroup
+                        title="MikroTik · estatísticas de interfaces"
+                        columns="four"
+                      >
+                        {mikrotikInterfaceStats.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    )}
+                    <NetworkInterfaceMetrics
+                      deviceId={device.id}
+                      metrics={[
+                        ...interfaces,
+                        ...metrics.filter(item => item.category === "traffic"),
+                      ]}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <MetricGroup title="Suprimentos" columns="five">
+                      {supplies.map(item => (
+                        <MetricTile
+                          key={item.metricKey}
+                          metric={item}
+                          percent
+                        />
                       ))}
                     </MetricGroup>
-                  </div>
-                  <MetricGroup title="Bateria" columns="three">
-                    {battery.map(item => (
-                      <MetricTile
-                        key={item.metricKey}
-                        metric={item}
-                        percent={item.metricKey === "ups_charge"}
-                      />
-                    ))}
-                  </MetricGroup>
-                  <MetricGroup title="Energia de saída" columns="five">
-                    {energy.map(item => (
-                      <MetricTile
-                        key={item.metricKey}
-                        metric={item}
-                        percent={item.metricKey === "ups_output_load"}
-                      />
-                    ))}
-                  </MetricGroup>
-                </>
-              ) : isNetworkDevice ? (
-                <>
-                  <MetricGroup title="Sistema" columns="two">
-                    {system.map(item => (
-                      <MetricTile key={item.metricKey} metric={item} />
-                    ))}
-                  </MetricGroup>
-                  <NetworkInterfaceMetrics
-                    deviceId={device.id}
-                    metrics={[
-                      ...interfaces,
-                      ...metrics.filter(item => item.category === "traffic"),
-                    ]}
-                  />
-                </>
-              ) : (
-                <>
-                  <MetricGroup title="Suprimentos" columns="five">
-                    {supplies.map(item => (
-                      <MetricTile key={item.metricKey} metric={item} percent />
-                    ))}
-                  </MetricGroup>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <MetricGroup title="Identificação" columns="two">
-                      {identification.map(item => (
-                        <MetricTile key={item.metricKey} metric={item} />
-                      ))}
-                    </MetricGroup>
-                    <MetricGroup title="Estado e papel" columns="two">
-                      {status.map(item => (
-                        <MetricTile key={item.metricKey} metric={item} />
-                      ))}
-                    </MetricGroup>
-                  </div>
-                  {trays.length > 0 && (
-                    <MetricGroup title="Bandejas" columns="three">
-                      {trays.map(item => (
-                        <MetricTile key={item.metricKey} metric={item} />
-                      ))}
-                    </MetricGroup>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <MetricGroup title="Identificação" columns="two">
+                        {identification.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                      <MetricGroup title="Estado e papel" columns="two">
+                        {status.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    </div>
+                    {trays.length > 0 && (
+                      <MetricGroup title="Bandejas" columns="three">
+                        {trays.map(item => (
+                          <MetricTile key={item.metricKey} metric={item} />
+                        ))}
+                      </MetricGroup>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -1410,14 +1705,38 @@ function DeviceRow({
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>Action Center · {device.name}</DialogTitle>
-            <DialogDescription>Testes executados no servidor SNMPWatch contra {device.ipAddress}.</DialogDescription>
+            <DialogDescription>
+              Testes executados no servidor SNMPWatch contra {device.ipAddress}.
+            </DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => runDiagnostic("ping")} disabled={diagnostic.isPending}><Activity className="mr-2 h-4 w-4" />Ping</Button>
-            <Button onClick={() => runDiagnostic("traceroute")} disabled={diagnostic.isPending} variant="outline"><Route className="mr-2 h-4 w-4" />Traceroute</Button>
-            <Button onClick={() => runDiagnostic("mtr")} disabled={diagnostic.isPending} variant="outline"><TestTube2 className="mr-2 h-4 w-4" />MTR</Button>
+            <Button
+              onClick={() => runDiagnostic("ping")}
+              disabled={diagnostic.isPending}
+            >
+              <Activity className="mr-2 h-4 w-4" />
+              Ping
+            </Button>
+            <Button
+              onClick={() => runDiagnostic("traceroute")}
+              disabled={diagnostic.isPending}
+              variant="outline"
+            >
+              <Route className="mr-2 h-4 w-4" />
+              Traceroute
+            </Button>
+            <Button
+              onClick={() => runDiagnostic("mtr")}
+              disabled={diagnostic.isPending}
+              variant="outline"
+            >
+              <TestTube2 className="mr-2 h-4 w-4" />
+              MTR
+            </Button>
           </div>
-          <pre className="max-h-80 overflow-auto rounded-lg bg-[#182225] p-4 text-xs text-[#d7e8e4]">{diagnosticOutput || "Escolha um teste para iniciar."}</pre>
+          <pre className="max-h-80 overflow-auto rounded-lg bg-[#182225] p-4 text-xs text-[#d7e8e4]">
+            {diagnosticOutput || "Escolha um teste para iniciar."}
+          </pre>
         </DialogContent>
       </Dialog>
     </div>
@@ -1525,7 +1844,15 @@ function ThermostatSummaryRow({
           </p>
         </div>
       </div>
-      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
+      <CompactActionColumn
+        device={device}
+        onDiagnostic={onDiagnostic}
+        onMetrics={onToggle}
+        onRefresh={onRefresh}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        refreshing={refreshing}
+      />
     </div>
   );
 }
@@ -1583,7 +1910,10 @@ function NetworkSummaryRow({
     trafficSummary?.interfacesUp;
   const location =
     device.location || device.department || "Local não informado";
-  const generalState = getNetworkHealthState(metrics, device.status).generalState;
+  const generalState = getNetworkHealthState(
+    metrics,
+    device.status
+  ).generalState;
   return (
     <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto] md:items-center">
       <div className="flex min-w-0 items-center gap-3">
@@ -1614,7 +1944,9 @@ function NetworkSummaryRow({
           Sistema / uptime
         </p>
         <p className="text-sm font-semibold text-foreground">{uptime}</p>
-        <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] ${networkHealthStateClass(generalState)}`}>
+        <span
+          className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] ${networkHealthStateClass(generalState)}`}
+        >
           {generalState}
         </span>
         <div className="mt-1">
@@ -1657,7 +1989,8 @@ function NetworkSummaryRow({
             </p>
             <p className="mt-1 break-words text-[10px] leading-4 text-muted-foreground">
               <span className="font-medium">Maior:</span>{" "}
-              {trafficSummary.interfaceName || "interface não identificada"} · pico {formatRate(trafficSummary.peakBps)}
+              {trafficSummary.interfaceName || "interface não identificada"} ·
+              pico {formatRate(trafficSummary.peakBps)}
               {trafficSummary.peakUtilization !== null &&
               trafficSummary.peakUtilization !== undefined
                 ? ` · mais cheia: ${trafficSummary.peakUtilizationInterface ?? "porta"} ${trafficSummary.peakUtilization.toFixed(0)}%`
@@ -1673,7 +2006,15 @@ function NetworkSummaryRow({
           </p>
         )}
       </div>
-      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
+      <CompactActionColumn
+        device={device}
+        onDiagnostic={onDiagnostic}
+        onMetrics={onToggle}
+        onRefresh={onRefresh}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        refreshing={refreshing}
+      />
     </div>
   );
 }
@@ -1865,7 +2206,15 @@ function PrinterSummaryRow({
           {device.status === "offline" ? formatContact() : "SNMP respondendo"}
         </p>
       </div>
-      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
+      <CompactActionColumn
+        device={device}
+        onDiagnostic={onDiagnostic}
+        onMetrics={onToggle}
+        onRefresh={onRefresh}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        refreshing={refreshing}
+      />
     </div>
   );
 }
@@ -1997,7 +2346,15 @@ function UpsSummaryRow({
           {displayNumber(load)}%
         </p>
       </div>
-      <CompactActionColumn device={device} onDiagnostic={onDiagnostic} onMetrics={onToggle} onRefresh={onRefresh} onEdit={onEdit} onDelete={onDelete} refreshing={refreshing} />
+      <CompactActionColumn
+        device={device}
+        onDiagnostic={onDiagnostic}
+        onMetrics={onToggle}
+        onRefresh={onRefresh}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        refreshing={refreshing}
+      />
     </div>
   );
 }
@@ -2016,7 +2373,10 @@ function NetworkInterfaceMetrics({
   }>;
 }) {
   const investigate = trpc.devices.investigateInterface.useMutation({
-    onSuccess: result => toast.success(`Investigação ifIndex ${result.ifIndex}: ${result.diagnosis.problem}`),
+    onSuccess: result =>
+      toast.success(
+        `Investigação ifIndex ${result.ifIndex}: ${result.diagnosis.problem}`
+      ),
     onError: error => toast.error(error.message),
   });
   type PortMetric = (typeof metrics)[number];
@@ -2120,9 +2480,20 @@ function NetworkInterfaceMetrics({
                         className="h-6 w-6 shrink-0 rounded-md"
                         title={`Investigar ${port.name}`}
                         disabled={investigate.isPending}
-                        onClick={() => void investigate.mutate({ deviceId, ifIndex: Number(index), windowMinutes: "60" })}
+                        onClick={() =>
+                          void investigate.mutate({
+                            deviceId,
+                            ifIndex: Number(index),
+                            windowMinutes: "60",
+                          })
+                        }
                       >
-                        {investigate.isPending && investigate.variables?.ifIndex === Number(index) ? <RefreshCw className="h-3 w-3 animate-spin" /> : <Activity className="h-3 w-3" />}
+                        {investigate.isPending &&
+                        investigate.variables?.ifIndex === Number(index) ? (
+                          <RefreshCw className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Activity className="h-3 w-3" />
+                        )}
                       </Button>
                     </span>
                     <span className="truncate" title={port.description}>
@@ -2156,19 +2527,29 @@ type NetworkHealthMetric = {
   valueNumeric: number | null;
 };
 
-function getNetworkHealthState(metrics: NetworkHealthMetric[], deviceStatus: string) {
+function getNetworkHealthState(
+  metrics: NetworkHealthMetric[],
+  deviceStatus: string
+) {
   const failedFans = metrics.filter(
-    item => item.metricKey.startsWith("device_fan_") && (item.valueNumeric ?? 0) <= 0
+    item =>
+      item.metricKey.startsWith("device_fan_") && (item.valueNumeric ?? 0) <= 0
   );
   const failedPower = metrics.filter(
-    item => item.metricKey.startsWith("device_power_") && (item.valueNumeric ?? 0) <= 0
+    item =>
+      item.metricKey.startsWith("device_power_") &&
+      (item.valueNumeric ?? 0) <= 0
   );
   const interfaceProblems = metrics.some(
     item =>
-      (item.metricKey.endsWith("_in_errors") || item.metricKey.endsWith("_out_discards")) &&
+      (item.metricKey.endsWith("_in_errors") ||
+        item.metricKey.endsWith("_out_discards")) &&
       (item.valueNumeric ?? 0) > 0
   );
-  const hasCritical = deviceStatus === "offline" || failedFans.length > 0 || failedPower.length > 0;
+  const hasCritical =
+    deviceStatus === "offline" ||
+    failedFans.length > 0 ||
+    failedPower.length > 0;
   const hasAttention = !hasCritical && interfaceProblems;
   return {
     generalState: hasCritical ? "CRÍTICO" : hasAttention ? "ATENÇÃO" : "NORMAL",
@@ -2209,20 +2590,28 @@ function ExecutiveNetworkSummary({
     /temperature|temperatura/i.test(`${item.metricKey} ${item.label}`)
   );
   const fans = metrics.filter(item => item.metricKey.startsWith("device_fan_"));
-  const power = metrics.filter(item => item.metricKey.startsWith("device_power_"));
+  const power = metrics.filter(item =>
+    item.metricKey.startsWith("device_power_")
+  );
   const interfaceProblems = metrics.filter(
     item =>
-      (item.metricKey.endsWith("_in_errors") || item.metricKey.endsWith("_out_discards")) &&
+      (item.metricKey.endsWith("_in_errors") ||
+        item.metricKey.endsWith("_out_discards")) &&
       (item.valueNumeric ?? 0) > 0
   );
   const failedFans = fans.filter(item => (item.valueNumeric ?? 0) <= 0);
   const failedPower = power.filter(item => (item.valueNumeric ?? 0) <= 0);
   const isOffline = device.status === "offline";
-  const { generalState, hasCritical, hasAttention } = getNetworkHealthState(metrics, device.status);
+  const { generalState, hasCritical, hasAttention } = getNetworkHealthState(
+    metrics,
+    device.status
+  );
   const stateClass = networkHealthStateClass(generalState);
   const display = (metric: (typeof metrics)[number]) =>
     metric.valueText ||
-    (metric.valueNumeric === null ? "Não informado" : `${metric.valueNumeric}${metric.unit ?? ""}`);
+    (metric.valueNumeric === null
+      ? "Não informado"
+      : `${metric.valueNumeric}${metric.unit ?? ""}`);
   const sensorState = (metric: (typeof metrics)[number], failure: boolean) =>
     failure ? "FAILURE" : "OK";
   const sensorTitle = (metric: (typeof metrics)[number], prefix: string) => {
@@ -2234,28 +2623,103 @@ function ExecutiveNetworkSummary({
     <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-3">
         <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">Resumo executivo</p>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
+            Resumo executivo
+          </p>
           <div className="mt-2 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
-            <p><span className="font-semibold">Equipamento:</span> {device.name}</p>
-            <p><span className="font-semibold">Fabricante:</span> {device.manufacturer || "Não informado"}</p>
-            <p><span className="font-semibold">Modelo:</span> {device.model || "Não informado"}</p>
-            <p><span className="font-semibold">Uptime:</span> {display(uptime ?? { valueText: "Não informado", valueNumeric: null, unit: null } as (typeof metrics)[number])}</p>
+            <p>
+              <span className="font-semibold">Equipamento:</span> {device.name}
+            </p>
+            <p>
+              <span className="font-semibold">Fabricante:</span>{" "}
+              {device.manufacturer || "Não informado"}
+            </p>
+            <p>
+              <span className="font-semibold">Modelo:</span>{" "}
+              {device.model || "Não informado"}
+            </p>
+            <p>
+              <span className="font-semibold">Uptime:</span>{" "}
+              {display(
+                uptime ??
+                  ({
+                    valueText: "Não informado",
+                    valueNumeric: null,
+                    unit: null,
+                  } as (typeof metrics)[number])
+              )}
+            </p>
           </div>
         </div>
-        <div className={`rounded-full border px-3 py-1.5 text-xs font-bold tracking-[0.12em] ${stateClass}`}>ESTADO GERAL: {generalState}</div>
-      </div>
-      <div className="mt-3">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Hardware</p>
-        <div className="mt-2 grid gap-x-8 gap-y-1 text-sm md:grid-cols-2">
-          {temperatures.map(metric => <p key={metric.metricKey}><span className="font-semibold">{sensorTitle(metric, "Temperatura")}:</span> {display(metric)} – {metric.valueNumeric === null ? "NÃO INFORMADO" : "VALOR COLETADO"}.</p>)}
-          {fans.map(metric => <p key={metric.metricKey}><span className="font-semibold">{sensorTitle(metric, "Ventoinha")}:</span> {display(metric)} – {sensorState(metric, failedFans.includes(metric))}.</p>)}
-          {power.map(metric => <p key={metric.metricKey}><span className="font-semibold">{sensorTitle(metric, "Fonte")}:</span> {display(metric)} – {sensorState(metric, failedPower.includes(metric))}.</p>)}
-          {temperatures.length === 0 && fans.length === 0 && power.length === 0 && <p className="text-muted-foreground md:col-span-2">Nenhum sensor de hardware compatível foi informado pelo equipamento.</p>}
+        <div
+          className={`rounded-full border px-3 py-1.5 text-xs font-bold tracking-[0.12em] ${stateClass}`}
+        >
+          ESTADO GERAL: {generalState}
         </div>
       </div>
-      {(failedFans.length > 0 || failedPower.length > 0 || isOffline || interfaceProblems.length > 0) && (
+      <div className="mt-3">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+          Hardware
+        </p>
+        <div className="mt-2 grid gap-x-8 gap-y-1 text-sm md:grid-cols-2">
+          {temperatures.map(metric => (
+            <p key={metric.metricKey}>
+              <span className="font-semibold">
+                {sensorTitle(metric, "Temperatura")}:
+              </span>{" "}
+              {display(metric)} –{" "}
+              {metric.valueNumeric === null
+                ? "NÃO INFORMADO"
+                : "VALOR COLETADO"}
+              .
+            </p>
+          ))}
+          {fans.map(metric => (
+            <p key={metric.metricKey}>
+              <span className="font-semibold">
+                {sensorTitle(metric, "Ventoinha")}:
+              </span>{" "}
+              {display(metric)} –{" "}
+              {sensorState(metric, failedFans.includes(metric))}.
+            </p>
+          ))}
+          {power.map(metric => (
+            <p key={metric.metricKey}>
+              <span className="font-semibold">
+                {sensorTitle(metric, "Fonte")}:
+              </span>{" "}
+              {display(metric)} –{" "}
+              {sensorState(metric, failedPower.includes(metric))}.
+            </p>
+          ))}
+          {temperatures.length === 0 &&
+            fans.length === 0 &&
+            power.length === 0 && (
+              <p className="text-muted-foreground md:col-span-2">
+                Nenhum sensor de hardware compatível foi informado pelo
+                equipamento.
+              </p>
+            )}
+        </div>
+      </div>
+      {(failedFans.length > 0 ||
+        failedPower.length > 0 ||
+        isOffline ||
+        interfaceProblems.length > 0) && (
         <div className="mt-3 rounded-lg border border-[#ead59a] bg-[#fff9e8] px-3 py-2 text-sm">
-          <span className="font-semibold">Análise:</span> {isOffline ? "O equipamento está offline. " : "O equipamento permanece respondendo. "}{failedFans.length > 0 ? `Há ${failedFans.length} ventoinha(s) indicando falha. ` : ""}{failedPower.length > 0 ? `Há ${failedPower.length} sensor(es) de alimentação indicando falha. ` : ""}{interfaceProblems.length > 0 ? "Existem erros ou descartes acumulados em interfaces; confirme a taxa atual antes de intervir." : ""}
+          <span className="font-semibold">Análise:</span>{" "}
+          {isOffline
+            ? "O equipamento está offline. "
+            : "O equipamento permanece respondendo. "}
+          {failedFans.length > 0
+            ? `Há ${failedFans.length} ventoinha(s) indicando falha. `
+            : ""}
+          {failedPower.length > 0
+            ? `Há ${failedPower.length} sensor(es) de alimentação indicando falha. `
+            : ""}
+          {interfaceProblems.length > 0
+            ? "Existem erros ou descartes acumulados em interfaces; confirme a taxa atual antes de intervir."
+            : ""}
         </div>
       )}
       <div className="mt-3 border-t border-border pt-3 text-sm">
@@ -2526,7 +2990,9 @@ function DeviceDialog({
                 ))}
               </select>
             </Field>
-            {["network", "router", "access_point"].includes(form.deviceType) && (
+            {["network", "router", "access_point"].includes(
+              form.deviceType
+            ) && (
               <Field label="Papel na topologia">
                 <select
                   value={form.topologyRole}
@@ -2542,7 +3008,9 @@ function DeviceDialog({
                   }
                   className="h-9 w-full rounded-md border border-border bg-transparent px-3 text-sm"
                 >
-                  <option value="automatic">Automático pelos dados STP/IP</option>
+                  <option value="automatic">
+                    Automático pelos dados STP/IP
+                  </option>
                   {form.deviceType !== "access_point" && (
                     <option value="core">Equipamento principal / Core</option>
                   )}
@@ -2650,9 +3118,9 @@ function DeviceDialog({
                 Ignorar alertas deste dispositivo
               </span>
               <span className="block text-xs leading-5 text-muted-foreground">
-                Quando ativo, não gera notificações, alertas sonoros ou registros
-                de alerta para este equipamento. O status continua sendo
-                monitorado normalmente.
+                Quando ativo, não gera notificações, alertas sonoros ou
+                registros de alerta para este equipamento. O status continua
+                sendo monitorado normalmente.
               </span>
             </span>
           </label>
