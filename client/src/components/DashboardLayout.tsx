@@ -49,6 +49,9 @@ import {
   Moon,
   Volume2,
   VolumeX,
+  Mail,
+  MessageCircle,
+  Linkedin,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -64,7 +67,7 @@ const menuItems = [
   { icon: Network, label: "Equipamentos de rede", path: "/rede" },
   { icon: Cable, label: "Topologia STP", path: "/topologia" },
   { icon: Battery, label: "Nobreaks", path: "/nobreaks" },
-  { icon: MonitorSmartphone, label: "Computadores Onno", path: "/computadores" },
+  { icon: MonitorSmartphone, label: "Computadores", path: "/computadores" },
   { icon: GitBranch, label: "Active Directory", path: "/active-directory" },
   { icon: ScanFace, label: "Facial", path: "/facial" },
   { icon: Thermometer, label: "Termostatos", path: "/termostatos" },
@@ -523,7 +526,23 @@ function DashboardLayoutContent({
             setAudioBlocked(false);
           }}
         />
-        <main className="min-h-screen flex-1">{children}</main>
+        <main className="min-h-screen flex-1 pb-24">{children}</main>
+        <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-4 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur lg:left-[var(--sidebar-width)]">
+          <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:justify-between">
+            <span className="font-medium text-foreground">Criado por Erickson Inacio</span>
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+              <a href="mailto:analista.erickson@gmail.com" className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
+                <Mail className="h-3.5 w-3.5" />analista.erickson@gmail.com
+              </a>
+              <a href="https://wa.me/5566992356909" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
+                <MessageCircle className="h-3.5 w-3.5" />WhatsApp (66) 99235-6909
+              </a>
+              <a href="https://www.linkedin.com/in/erickson-inacio-dos-santos/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
+                <Linkedin className="h-3.5 w-3.5" />LinkedIn
+              </a>
+            </div>
+          </div>
+        </footer>
       </SidebarInset>
     </>
   );

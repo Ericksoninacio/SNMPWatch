@@ -136,7 +136,7 @@ export default function WindowsComputers() {
           </div>
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
-              <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">Computadores Onno</h1>
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">Computadores</h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
                 Computadores Windows importados do GLPI e preparados para receber métricas do agente.
               </p>
