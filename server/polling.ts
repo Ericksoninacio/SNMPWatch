@@ -5,6 +5,7 @@ import {
   listDevicesForPolling,
   openOperationalAlert,
   recordDeviceCheck,
+  recordInterfaceMetricHistory,
   replaceDeviceMetrics,
   replaceTopology,
   upsertPrinterCollectionState,
@@ -517,6 +518,7 @@ async function checkDevice(
     } else if ("networkMetrics" in result) {
       collectedMetrics = (result.networkMetrics ?? []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);
+      await recordInterfaceMetricHistory(device.id, collectedMetrics, collectionAttemptedAt);
     } else if ("systemHealthMetrics" in result) {
       collectedMetrics = (result.systemHealthMetrics ?? []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);

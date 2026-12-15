@@ -1356,6 +1356,7 @@ function DeviceRow({
                     ))}
                   </MetricGroup>
                   <NetworkInterfaceMetrics
+                    deviceId={device.id}
                     metrics={[
                       ...interfaces,
                       ...metrics.filter(item => item.category === "traffic"),
@@ -1992,8 +1993,10 @@ function UpsSummaryRow({
 }
 
 function NetworkInterfaceMetrics({
+  deviceId,
   metrics,
 }: {
+  deviceId: number;
   metrics: Array<{
     metricKey: string;
     label: string;
@@ -2002,6 +2005,10 @@ function NetworkInterfaceMetrics({
     unit: string | null;
   }>;
 }) {
+  const investigate = trpc.devices.investigateInterface.useMutation({
+    onSuccess: result => toast.success(`Investigação ifIndex ${result.ifIndex}: ${result.diagnosis.problem}`),
+    onError: error => toast.error(error.message),
+  });
   type PortMetric = (typeof metrics)[number];
   const ports = new Map<
     string,
@@ -2092,10 +2099,21 @@ function NetworkInterfaceMetrics({
                     className={`grid grid-cols-[minmax(90px,1.2fr)_minmax(110px,1.5fr)_repeat(6,minmax(60px,1fr))] items-center gap-2 px-3 py-2 text-xs ${rowClass}`}
                   >
                     <span
-                      className="truncate font-mono font-semibold"
+                      className="flex min-w-0 items-center gap-1 truncate font-mono font-semibold"
                       title={port.name}
                     >
-                      {port.name}
+                      <span className="truncate">{port.name}</span>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-6 w-6 shrink-0 rounded-md"
+                        title={`Investigar ${port.name}`}
+                        disabled={investigate.isPending}
+                        onClick={() => void investigate.mutate({ deviceId, ifIndex: Number(index), windowMinutes: "60" })}
+                      >
+                        {investigate.isPending && investigate.variables?.ifIndex === Number(index) ? <RefreshCw className="h-3 w-3 animate-spin" /> : <Activity className="h-3 w-3" />}
+                      </Button>
                     </span>
                     <span className="truncate" title={port.description}>
                       {port.description}

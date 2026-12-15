@@ -7,12 +7,14 @@ import { countActiveCriticalAlerts } from "@/lib/alerts";
 import {
   AlertCircle,
   AlertTriangle,
+  Activity,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock3,
   Info,
+  Loader2,
   Layers,
   RadioTower,
   RefreshCw,
@@ -220,6 +222,18 @@ function parseDetails(json: string | null) {
     );
   } catch {
     return [] as Array<[string, string]>;
+  }
+}
+
+function interfaceTargets(json: string | null) {
+  if (!json) return [] as Array<{ label: string; metricKey: string }>;
+  try {
+    const parsed = JSON.parse(json) as { interfaces?: Array<{ label?: string; metricKey?: string }> };
+    return (parsed.interfaces ?? [])
+      .filter(item => item.metricKey && /^port_\d+_/.test(item.metricKey))
+      .map(item => ({ label: item.label ?? item.metricKey!, metricKey: item.metricKey! }));
+  } catch {
+    return [];
   }
 }
 
@@ -773,6 +787,9 @@ function AlertRow({
     { alertId: item.id },
     { enabled: expanded }
   );
+  const investigate = trpc.devices.investigateInterface.useMutation();
+  const [investigation, setInvestigation] = useState<Awaited<ReturnType<typeof investigate.mutateAsync>> | null>(null);
+  const targets = useMemo(() => interfaceTargets(item.detailsJson), [item.detailsJson]);
   const dim = item.status === "resolved" ? "opacity-70" : "";
 
   return (
@@ -866,6 +883,58 @@ function AlertRow({
                 Aberto em {formatDate(item.openedAt)}
                 {item.resolvedAt ? ` · Resolvido em ${formatDate(item.resolvedAt)}` : ""}
               </p>
+              {targets.length > 0 && (
+                <div className="mt-3 border-t border-border pt-3">
+                  <p className="mb-2 font-semibold uppercase tracking-wide text-muted-foreground">Investigação de interface</p>
+                  <div className="flex flex-wrap gap-2">
+                    {targets.map(target => {
+                      const match = target.metricKey.match(/^port_(\d+)_/);
+                      if (!match) return null;
+                      return (
+                        <Button key={target.metricKey} size="sm" variant="outline" className="h-8 rounded-lg" disabled={investigate.isPending} onClick={() => {
+                          void investigate.mutateAsync({ deviceId: item.deviceId, ifIndex: Number(match[1]), windowMinutes: "60" }).then(setInvestigation).catch(() => undefined);
+                        }}>
+                          {investigate.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Activity className="mr-1 h-3.5 w-3.5" />}
+                          {target.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                  {investigate.error && <p className="mt-2 text-red-600">{investigate.error.message}</p>}
+                  {investigation && (
+                    <div className="mt-3 rounded-lg border border-border bg-card p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">ifIndex {investigation.ifIndex}</Badge>
+                        <Badge variant="outline">{investigation.collectionState === "available" ? "Leitura disponível" : "Não suportada"}</Badge>
+                        <span className="text-muted-foreground">{formatDate(investigation.collectedAt)}</span>
+                      </div>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {investigation.current.map(metric => (
+                          <div key={metric.metricKey} className="rounded-md bg-muted/40 px-2.5 py-2">
+                            <div className="text-muted-foreground">{metric.label}</div>
+                            <div className="font-semibold">{metric.valueText ?? (metric.valueNumeric === null ? "Não informado" : metric.valueNumeric)}</div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-3 grid gap-2 md:grid-cols-2">
+                        <div>
+                          <p className="font-semibold">Diagnóstico baseado em evidências</p>
+                          <p className="mt-1">{investigation.diagnosis.problem}</p>
+                          <p className="mt-1 text-muted-foreground">Confiança: {investigation.diagnosis.confidence}</p>
+                          <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                            {investigation.diagnosis.recommendations.map(recommendation => <li key={recommendation}>{recommendation}</li>)}
+                          </ul>
+                        </div>
+                        <div>
+                          <p className="font-semibold">Histórico no intervalo</p>
+                          <p className="mt-1 text-muted-foreground">{investigation.history.length} leituras armazenadas · {investigation.resets.length} possível(is) reset(s) de contador</p>
+                          {investigation.topology.length > 0 && <p className="mt-1 text-muted-foreground">Vizinhança LLDP disponível para esta porta.</p>}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <div>
               <p className="mb-1.5 font-semibold uppercase tracking-wide text-muted-foreground">

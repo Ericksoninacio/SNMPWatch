@@ -8,6 +8,7 @@ import {
   alertOccurrences,
   devices,
   deviceMetrics,
+  interfaceMetricHistory,
   emailNotificationRecipients,
   emailNotificationSettings,
   glpiComputerTypes,
@@ -596,6 +597,54 @@ export async function listDeviceMetrics(deviceId: number) {
     .from(deviceMetrics)
     .where(eq(deviceMetrics.deviceId, deviceId))
     .orderBy(deviceMetrics.category, deviceMetrics.id);
+}
+
+export async function recordInterfaceMetricHistory(
+  deviceId: number,
+  metrics: Array<Omit<InsertDeviceMetric, "deviceId">>,
+  observedAt = new Date()
+) {
+  const db = await getDb();
+  if (!db || metrics.length === 0) return;
+  const networkMetrics = metrics.filter(metric => /^port_\d+_/.test(metric.metricKey));
+  if (networkMetrics.length === 0) return;
+  await db.insert(interfaceMetricHistory).values(
+    networkMetrics.map(metric => ({
+      deviceId,
+      metricKey: metric.metricKey,
+      label: metric.label,
+      category: metric.category,
+      valueNumeric: metric.valueNumeric ?? null,
+      valueText: metric.valueText ?? null,
+      unit: metric.unit ?? null,
+      observedAt,
+    }))
+  );
+}
+
+export async function listInterfaceMetricHistory(
+  deviceId: number,
+  since: Date,
+  metricPrefix?: string
+) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(interfaceMetricHistory)
+    .where(
+      metricPrefix
+        ? and(
+            eq(interfaceMetricHistory.deviceId, deviceId),
+            gte(interfaceMetricHistory.observedAt, since),
+            eq(interfaceMetricHistory.metricKey, metricPrefix)
+          )
+        : and(
+            eq(interfaceMetricHistory.deviceId, deviceId),
+            gte(interfaceMetricHistory.observedAt, since)
+          )
+    )
+    .orderBy(asc(interfaceMetricHistory.observedAt));
 }
 
 export async function upsertPrinterCollectionState(input: {

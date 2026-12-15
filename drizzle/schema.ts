@@ -139,6 +139,28 @@ export const deviceMetrics = sqliteTable(
   })
 );
 
+export const interfaceMetricHistory = sqliteTable(
+  "interfaceMetricHistory",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    deviceId: integer("deviceId").notNull(),
+    metricKey: text("metricKey").notNull(),
+    label: text("label").notNull(),
+    category: text("category").notNull(),
+    valueNumeric: real("valueNumeric"),
+    valueText: text("valueText"),
+    unit: text("unit"),
+    observedAt: timestamp("observedAt").default(now).notNull(),
+  },
+  table => ({
+    interfaceMetricHistoryObserved: uniqueIndex("interfaceMetricHistory_device_metric_observed").on(
+      table.deviceId,
+      table.metricKey,
+      table.observedAt
+    ),
+  })
+);
+
 export const deviceMetricSnapshots = sqliteTable(
   "deviceMetricSnapshots",
   {

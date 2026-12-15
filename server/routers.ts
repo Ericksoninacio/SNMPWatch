@@ -22,6 +22,7 @@ import {
   listAlertOccurrences,
   listAlerts,
   listDeviceMetrics,
+  listInterfaceMetricHistory,
   listNetworkTrafficSummaries,
   listDevices,
   listNetworkRanges,
@@ -411,6 +412,90 @@ export const appRouter = router({
     metrics: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),
+    investigateInterface: localProcedure
+      .input(z.object({
+        deviceId: z.number().int().positive(),
+        ifIndex: z.number().int().positive(),
+        windowMinutes: z.enum(["15", "60", "360", "1440", "10080"]).default("60"),
+      }))
+      .mutation(async ({ input }) => {
+        const device = await getDeviceById(input.deviceId);
+        if (!device) throw new TRPCError({ code: "NOT_FOUND", message: "Dispositivo não encontrado" });
+        if (!["network", "router", "access_point"].includes(device.deviceType))
+          throw new TRPCError({ code: "BAD_REQUEST", message: "O dispositivo não possui coleta de interfaces SNMP" });
+        if (device.snmpVersion === "v3")
+          throw new TRPCError({ code: "BAD_REQUEST", message: "SNMPv3 ainda não é suportado pelo coletor" });
+        const prefix = `port_${input.ifIndex}_`;
+        const since = new Date(Date.now() - Number(input.windowMinutes) * 60_000);
+        const history = await listInterfaceMetricHistory(input.deviceId, since);
+        try {
+          const result = await pollDevice(device);
+          const live = (result.networkMetrics ?? []).filter(metric => metric.metricKey.startsWith(prefix));
+          const points = history
+            .filter(row => row.metricKey.startsWith(prefix))
+            .map(row => ({
+              metricKey: row.metricKey,
+              label: row.label,
+              valueNumeric: row.valueNumeric,
+              valueText: row.valueText,
+              unit: row.unit,
+              observedAt: row.observedAt,
+            }));
+          const counters = new Map<string, number>();
+          const resets: Array<{ metricKey: string; observedAt: Date }> = [];
+          for (const point of points) {
+            if (!point.metricKey.endsWith("_in_errors") && !point.metricKey.endsWith("_out_discards")) continue;
+            if (point.valueNumeric !== null) {
+              const previous = counters.get(point.metricKey);
+              if (previous !== undefined && point.valueNumeric < previous)
+                resets.push({ metricKey: point.metricKey, observedAt: point.observedAt });
+              counters.set(point.metricKey, point.valueNumeric);
+            }
+          }
+          const current = live.map(metric => ({
+            metricKey: metric.metricKey,
+            label: metric.label,
+            valueNumeric: metric.valueNumeric,
+            valueText: metric.valueText,
+            unit: metric.unit,
+            state: metric.valueNumeric === null && !metric.valueText ? "unsupported" : "available",
+          }));
+          const values = new Map(current.map(metric => [metric.metricKey, metric.valueNumeric]));
+          const errorRate = [...values.entries()]
+            .filter(([key, value]) => /_(in_errors_rate|out_discards_rate)$/.test(key) && typeof value === "number" && value > 0);
+          const diagnosis = errorRate.length
+            ? {
+                problem: "A interface apresenta crescimento de erros ou descartes",
+                evidence: errorRate.map(([metricKey, value]) => `${metricKey}: ${Number(value).toFixed(2)} /min`),
+                hypotheses: ["incompatibilidade ou falha física no enlace", "congestionamento ou fila de saída", "problema no equipamento conectado"],
+                confidence: "moderada",
+                recommendations: ["Validar cabos, transceptores e negociação duplex", "Comparar a taxa com a interface vizinha", "Acompanhar a evolução antes de substituir o equipamento"],
+              }
+            : {
+                problem: "Nenhuma evidência atual de crescimento de erros ou descartes",
+                evidence: ["A coleta atual não reportou taxa positiva para os contadores selecionados"],
+                hypotheses: [],
+                confidence: "baixa",
+                recommendations: ["Manter o acompanhamento histórico", "Não concluir causalidade somente por contador acumulado"],
+              };
+          return {
+            device: { id: device.id, name: device.name, ipAddress: device.ipAddress },
+            ifIndex: input.ifIndex,
+            collectedAt: new Date(),
+            collectionState: live.length ? "available" : "unsupported",
+            current,
+            history: points,
+            resets,
+            topology: "topology" in result ? result.topology?.lldp?.filter((link: { localPort?: number | null }) => link.localPort === input.ifIndex) ?? [] : [],
+            diagnosis,
+          };
+        } catch (error) {
+          throw new TRPCError({
+            code: "TIMEOUT",
+            message: `Falha na consulta SNMP da interface: ${error instanceof Error ? error.message : "erro desconhecido"}`,
+          });
+        }
+      }),
     history: localProcedure
       .input(z.object({ deviceId: z.number().int().positive(), limit: z.number().int().min(1).max(1000).default(200) }))
       .query(({ input }) => listDeviceMetricSnapshots(input.deviceId, input.limit)),
