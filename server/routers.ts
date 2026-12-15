@@ -441,17 +441,6 @@ export const appRouter = router({
               unit: row.unit,
               observedAt: row.observedAt,
             }));
-          const counters = new Map<string, number>();
-          const resets: Array<{ metricKey: string; observedAt: Date }> = [];
-          for (const point of points) {
-            if (!point.metricKey.endsWith("_in_errors") && !point.metricKey.endsWith("_out_discards")) continue;
-            if (point.valueNumeric !== null) {
-              const previous = counters.get(point.metricKey);
-              if (previous !== undefined && point.valueNumeric < previous)
-                resets.push({ metricKey: point.metricKey, observedAt: point.observedAt });
-              counters.set(point.metricKey, point.valueNumeric);
-            }
-          }
           const current = live.map(metric => ({
             metricKey: metric.metricKey,
             label: metric.label,
@@ -460,22 +449,107 @@ export const appRouter = router({
             unit: metric.unit,
             state: metric.valueNumeric === null && !metric.valueText ? "unsupported" : "available",
           }));
-          const values = new Map(current.map(metric => [metric.metricKey, metric.valueNumeric]));
-          const errorRate = [...values.entries()]
-            .filter(([key, value]) => /_(in_errors_rate|out_discards_rate)$/.test(key) && typeof value === "number" && value > 0);
-          const diagnosis = errorRate.length
+          const currentByKey = new Map(current.map(metric => [metric.metricKey, metric]));
+          const numericCurrent = (key: string) => currentByKey.get(key)?.valueNumeric ?? null;
+          const selectedName = currentByKey.get(`${prefix}status`)?.label.split(" · ")[0] ?? `Interface ${input.ifIndex}`;
+          const selectedHistory = points.filter(point => /_(in_errors|out_discards)$/.test(point.metricKey));
+          const samplesByTime = new Map<number, Map<string, typeof selectedHistory[number]>>();
+          for (const point of selectedHistory) {
+            const time = new Date(point.observedAt).getTime();
+            const sample = samplesByTime.get(time) ?? new Map<string, typeof point>();
+            sample.set(point.metricKey, point);
+            samplesByTime.set(time, sample);
+          }
+          const orderedSamples = [...samplesByTime.entries()].sort(([left], [right]) => left - right);
+          const previousCounters = new Map<string, number>();
+          const counterTotals = new Map<string, { label: string; first: number | null; latest: number | null; increase: number; peakRate: number }>();
+          const trend = orderedSamples.map(([time, sample], sampleIndex) => {
+            const elapsedMinutes = sampleIndex > 0 ? Math.max((time - orderedSamples[sampleIndex - 1][0]) / 60_000, 1 / 60) : null;
+            let errorDelta = 0;
+            let discardDelta = 0;
+            let errorRate = 0;
+            let discardRate = 0;
+            for (const [metricKey, point] of sample) {
+              if (point.valueNumeric === null) continue;
+              const total = counterTotals.get(metricKey) ?? { label: point.label, first: point.valueNumeric, latest: point.valueNumeric, increase: 0, peakRate: 0 };
+              total.latest = point.valueNumeric;
+              const previous = previousCounters.get(metricKey);
+              const delta = previous === undefined || point.valueNumeric < previous ? 0 : point.valueNumeric - previous;
+              const rate = elapsedMinutes ? delta / elapsedMinutes : 0;
+              total.increase += delta;
+              total.peakRate = Math.max(total.peakRate, rate);
+              counterTotals.set(metricKey, total);
+              previousCounters.set(metricKey, point.valueNumeric);
+              if (metricKey.endsWith("_in_errors")) {
+                errorDelta += delta;
+                errorRate += rate;
+              } else if (metricKey.endsWith("_out_discards")) {
+                discardDelta += delta;
+                discardRate += rate;
+              }
+            }
+            return { observedAt: new Date(time), errorDelta, discardDelta, errorRatePerMinute: errorRate, discardRatePerMinute: discardRate };
+          });
+          const resets: Array<{ metricKey: string; observedAt: Date }> = [];
+          const counters = new Map<string, number>();
+          for (const point of selectedHistory) {
+            if (point.valueNumeric === null) continue;
+            const previous = counters.get(point.metricKey);
+            if (previous !== undefined && point.valueNumeric < previous)
+              resets.push({ metricKey: point.metricKey, observedAt: point.observedAt });
+            counters.set(point.metricKey, point.valueNumeric);
+          }
+          const groups = new Map<number, typeof current>();
+          for (const metric of current) {
+            const match = metric.metricKey.match(/^port_(\d+)_/);
+            if (!match) continue;
+            const index = Number(match[1]);
+            groups.set(index, [...(groups.get(index) ?? []), metric]);
+          }
+          const neighbors = [...groups.entries()]
+            .filter(([index, metrics]) => index !== input.ifIndex && Math.abs(index - input.ifIndex) <= 2 && metrics.some(metric => metric.metricKey.endsWith("_status")))
+            .sort(([left], [right]) => Math.abs(left - input.ifIndex) - Math.abs(right - input.ifIndex))
+            .slice(0, 4)
+            .map(([index, metrics]) => ({
+              ifIndex: index,
+              name: metrics.find(metric => metric.metricKey.endsWith("_status"))?.label.split(" · ")[0] ?? `Interface ${index}`,
+              status: metrics.find(metric => metric.metricKey.endsWith("_status"))?.valueText ?? null,
+              speed: metrics.find(metric => metric.metricKey.endsWith("_speed"))?.valueNumeric ?? null,
+              utilization: metrics.find(metric => metric.metricKey.endsWith("_utilization"))?.valueNumeric ?? null,
+              errorRatePerMinute: metrics.find(metric => metric.metricKey.endsWith("_in_errors_rate"))?.valueNumeric ?? null,
+              discardRatePerMinute: metrics.find(metric => metric.metricKey.endsWith("_out_discards_rate"))?.valueNumeric ?? null,
+            }));
+          const selectedErrorRate = numericCurrent(`${prefix}in_errors_rate`) ?? trend.at(-1)?.errorRatePerMinute ?? 0;
+          const selectedDiscardRate = numericCurrent(`${prefix}out_discards_rate`) ?? trend.at(-1)?.discardRatePerMinute ?? 0;
+          const neighborRates = neighbors.flatMap(neighbor => [neighbor.errorRatePerMinute, neighbor.discardRatePerMinute]).filter((value): value is number => value !== null);
+          const neighborMaxRate = neighborRates.length ? Math.max(...neighborRates) : 0;
+          const hasErrors = selectedErrorRate > 0 || selectedDiscardRate > 0 || trend.some(sample => sample.errorDelta > 0 || sample.discardDelta > 0);
+          const concentrated = hasErrors && (neighborMaxRate === 0 || selectedErrorRate + selectedDiscardRate > neighborMaxRate * 2);
+          const utilization = numericCurrent(`${prefix}utilization`);
+          const diagnosis = hasErrors
             ? {
-                problem: "A interface apresenta crescimento de erros ou descartes",
-                evidence: errorRate.map(([metricKey, value]) => `${metricKey}: ${Number(value).toFixed(2)} /min`),
-                hypotheses: ["incompatibilidade ou falha física no enlace", "congestionamento ou fila de saída", "problema no equipamento conectado"],
-                confidence: "moderada",
-                recommendations: ["Validar cabos, transceptores e negociação duplex", "Comparar a taxa com a interface vizinha", "Acompanhar a evolução antes de substituir o equipamento"],
+                problem: concentrated ? `Crescimento de erros concentrado na ${selectedName}` : `A ${selectedName} apresenta crescimento de erros ou descartes`,
+                evidence: [
+                  `Taxa atual: ${selectedErrorRate.toFixed(2)} erros/min e ${selectedDiscardRate.toFixed(2)} descartes/min`,
+                  `No intervalo: ${trend.reduce((sum, sample) => sum + sample.errorDelta, 0)} novos erros e ${trend.reduce((sum, sample) => sum + sample.discardDelta, 0)} novos descartes`,
+                  neighbors.length ? `Comparação local: maior taxa nas vizinhas ${neighborMaxRate.toFixed(2)} /min` : "Não há leitura comparável de porta vizinha",
+                  ...(utilization !== null ? [`Utilização atual: ${utilization.toFixed(1)}%`] : []),
+                ],
+                hypotheses: utilization !== null && utilization >= 80
+                  ? ["congestionamento ou fila de saída", "incompatibilidade de negociação duplex", "problema físico no enlace"]
+                  : ["incompatibilidade ou falha física no enlace", "problema no equipamento conectado", "negociação duplex ou transceptor instável"],
+                confidence: concentrated && trend.length >= 2 ? "alta" : trend.length >= 2 ? "moderada" : "baixa",
+                recommendations: [
+                  "Validar cabos, transceptores e negociação duplex",
+                  neighbors.length ? "Comparar a taxa e o estado com as interfaces vizinhas exibidas" : "Consultar LLDP e validar a porta no equipamento conectado",
+                  "Acompanhar a evolução antes de substituir o equipamento",
+                ],
               }
             : {
                 problem: "Nenhuma evidência atual de crescimento de erros ou descartes",
-                evidence: ["A coleta atual não reportou taxa positiva para os contadores selecionados"],
+                evidence: ["A leitura atual não apresentou taxa positiva", `Foram analisadas ${trend.length} amostras no intervalo`],
                 hypotheses: [],
-                confidence: "baixa",
+                confidence: trend.length >= 2 ? "moderada" : "baixa",
                 recommendations: ["Manter o acompanhamento histórico", "Não concluir causalidade somente por contador acumulado"],
               };
           return {
@@ -486,6 +560,9 @@ export const appRouter = router({
             current,
             history: points,
             resets,
+            trend: trend.slice(-24),
+            counters: [...counterTotals.values()],
+            neighbors,
             topology: "topology" in result ? result.topology?.lldp?.filter((link: { localPort?: number | null }) => link.localPort === input.ifIndex) ?? [] : [],
             diagnosis,
           };

@@ -919,19 +919,56 @@ function AlertRow({
                           </div>
                         ))}
                       </div>
+                      {investigation.counters.length > 0 && (
+                        <div className="mt-3 rounded-md border border-border/70 p-3">
+                          <p className="font-semibold">Evolução dos contadores no intervalo</p>
+                          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                            {investigation.counters.map(counter => (
+                              <div key={counter.label} className="rounded-md bg-muted/40 px-2.5 py-2 text-xs">
+                                <p className="text-muted-foreground">{counter.label}</p>
+                                <p className="mt-1 font-medium">{counter.first ?? "—"} → {counter.latest ?? "—"} · +{counter.increase}</p>
+                                <p className="text-muted-foreground">Pico: {counter.peakRate.toFixed(2)} /min</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {investigation.trend.length > 0 && (
+                        <div className="mt-3 rounded-md border border-border/70 p-3">
+                          <p className="font-semibold">Tendência recente</p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {investigation.trend.slice(-12).map((sample, index) => <div key={`${sample.observedAt}-${index}`} title={`${formatDate(sample.observedAt)} · ${sample.errorDelta} erros · ${sample.discardDelta} descartes`} className="flex min-w-[54px] flex-col items-center rounded bg-muted/40 px-1.5 py-1 text-[10px]"><span className="font-semibold text-amber-700">{sample.errorDelta}</span><span className="text-blue-700">{sample.discardDelta}</span><span className="text-muted-foreground">{new Date(sample.observedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span></div>)}
+                          </div>
+                          <p className="mt-1 text-[11px] text-muted-foreground">Cada bloco mostra novos erros (âmbar) e descartes (azul) por amostra.</p>
+                        </div>
+                      )}
+                      {investigation.neighbors.length > 0 && (
+                        <div className="mt-3 rounded-md border border-border/70 p-3">
+                          <p className="font-semibold">Comparação com interfaces vizinhas</p>
+                          <div className="mt-2 overflow-x-auto">
+                            <table className="w-full min-w-[620px] text-xs">
+                              <thead className="text-left text-muted-foreground"><tr><th className="py-1 pr-3">Interface</th><th className="py-1 pr-3">Estado</th><th className="py-1 pr-3">Velocidade</th><th className="py-1 pr-3">Utilização</th><th className="py-1">Erros / descartes</th></tr></thead>
+                              <tbody>{investigation.neighbors.map(neighbor => <tr key={neighbor.ifIndex} className="border-t border-border/60"><td className="py-1.5 pr-3 font-medium">{neighbor.name} <span className="text-muted-foreground">(ifIndex {neighbor.ifIndex})</span></td><td className="py-1.5 pr-3">{neighbor.status ?? "—"}</td><td className="py-1.5 pr-3">{neighbor.speed === null ? "—" : `${neighbor.speed} Mbps`}</td><td className="py-1.5 pr-3">{neighbor.utilization === null ? "—" : `${neighbor.utilization.toFixed(1)}%`}</td><td className="py-1.5">{neighbor.errorRatePerMinute?.toFixed(2) ?? "0.00"} /min · {neighbor.discardRatePerMinute?.toFixed(2) ?? "0.00"} /min</td></tr>)}</tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
                       <div className="mt-3 grid gap-2 md:grid-cols-2">
                         <div>
                           <p className="font-semibold">Diagnóstico baseado em evidências</p>
                           <p className="mt-1">{investigation.diagnosis.problem}</p>
                           <p className="mt-1 text-muted-foreground">Confiança: {investigation.diagnosis.confidence}</p>
+                          <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
+                            {investigation.diagnosis.evidence.map(evidence => <li key={evidence}>{evidence}</li>)}
+                          </ul>
                           <ul className="mt-1 list-disc pl-5 text-muted-foreground">
                             {investigation.diagnosis.recommendations.map(recommendation => <li key={recommendation}>{recommendation}</li>)}
                           </ul>
                         </div>
                         <div>
                           <p className="font-semibold">Histórico no intervalo</p>
-                          <p className="mt-1 text-muted-foreground">{investigation.history.length} leituras armazenadas · {investigation.resets.length} possível(is) reset(s) de contador</p>
-                          {investigation.topology.length > 0 && <p className="mt-1 text-muted-foreground">Vizinhança LLDP disponível para esta porta.</p>}
+                          <p className="mt-1 text-muted-foreground">{investigation.history.length} leituras armazenadas · {investigation.trend.length} amostras comparáveis · {investigation.resets.length} possível(is) reset(s) de contador</p>
+                          {investigation.topology.length > 0 ? investigation.topology.map(link => <p key={`${link.localPort}-${link.remoteSystemName ?? link.remotePortId}`} className="mt-1 text-muted-foreground">LLDP: {link.remoteSystemName ?? "vizinho não identificado"}{link.remotePortId ? ` · porta ${link.remotePortId}` : ""}{link.remoteManagementAddress ? ` · ${link.remoteManagementAddress}` : ""}</p>) : <p className="mt-1 text-muted-foreground">Nenhuma vizinhança LLDP foi retornada para esta porta.</p>}
                         </div>
                       </div>
                     </div>
