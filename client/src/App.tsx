@@ -4,7 +4,6 @@ import NotFound from "@/pages/NotFound";
 import Devices from "@/pages/Devices";
 import Home from "@/pages/Home";
 import Groups from "@/pages/Groups";
-import ModulePage from "@/pages/ModulePage";
 import NetworkRanges from "@/pages/NetworkRanges";
 import Discovery from "@/pages/Discovery";
 import Settings from "@/pages/Settings";
@@ -51,13 +50,6 @@ function Router() {
       </Route>
       <Route path="/computadores/:id" component={WindowsComputerDetail} />
       <Route path="/computadores" component={WindowsComputers} />
-      <Route path="/active-directory">
-        <ModulePage
-          eyebrow="Diretório corporativo"
-          title="Active Directory"
-          description="A organização por domínio, grupos e unidades organizacionais será vinculada aos computadores importados do GLPI na próxima etapa."
-        />
-      </Route>
       <Route path="/facial">
         <Devices deviceTypeFilter="facial" />
       </Route>
@@ -72,20 +64,6 @@ function Router() {
       </Route>
       <Route path="/alertas">
         <Alertas />
-      </Route>
-      <Route path="/historico">
-        <ModulePage
-          eyebrow="Linha do tempo"
-          title="Histórico"
-          description="A retenção de disponibilidade, falhas, suprimentos, contadores e tráfego será habilitada junto ao serviço de coleta."
-        />
-      </Route>
-      <Route path="/relatorios">
-        <ModulePage
-          eyebrow="Análise operacional"
-          title="Relatórios"
-          description="Filtros e exportação em PDF e Excel serão adicionados sobre os dados históricos persistidos."
-        />
       </Route>
       <Route path="/grupos">
         <Groups />

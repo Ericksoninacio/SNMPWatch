@@ -16,6 +16,30 @@ Central web para descobrir e acompanhar impressoras, switches, roteadores, acces
 - Node.js 22+ e pnpm 10.18+
 - Acesso de rede (UDP 161) aos equipamentos monitorados
 
+## Instalação rápida no Windows
+
+No Prompt de Comando, execute a sequência abaixo dentro da pasta do projeto:
+
+```bat
+cd C:\Projetos\snmpwatch
+git pull origin main
+pnpm install
+pnpm check
+pnpm db:migrate
+pnpm dev
+```
+
+Abra [http://localhost:3000](http://localhost:3000) no navegador. O segundo `pnpm install` não é necessário quando a instalação inicial terminou com sucesso.
+
+Se o `git pull` informar que existem alterações locais que seriam sobrescritas, preserve-as com `git stash` ou faça commit antes de atualizar:
+
+```bat
+git status
+git add .
+git commit -m "salva alteracoes locais"
+git pull origin main
+```
+
 ## Execução local (Windows, Linux ou macOS)
 
 ```bash
@@ -24,7 +48,7 @@ cp .env.example .env      # no Windows: copy .env.example .env
 pnpm dev                  # http://localhost:3000
 ```
 
-As migrações são aplicadas automaticamente quando o servidor inicia. O banco é criado em `./data/snmpwatch.sqlite` (ajustável por `SQLITE_DATABASE_PATH`).
+As migrações também são aplicadas automaticamente quando o servidor inicia; `pnpm db:migrate` permite aplicá-las explicitamente antes de iniciar. O banco é criado em `./data/snmpwatch.sqlite` (ajustável por `SQLITE_DATABASE_PATH`).
 
 Primeiro acesso: usuário `admin`, senha `admin`. **Troque a senha logo após entrar** na tela Usuários.
 
