@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
+import { useStableOrder } from "@/lib/stableOrder";
 import {
   ChevronDown,
   ChevronUp,
@@ -484,43 +485,11 @@ export default function Devices({
       ),
     [trafficQuery.data]
   );
-  const latestTrafficAt = (trafficQuery.data ?? [])
-    .map(summary => summary.observedAt)
-    .filter(Boolean)
-    .sort(
-      (left, right) =>
-        new Date(right ?? 0).getTime() - new Date(left ?? 0).getTime()
-    )[0];
-  const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
-  const searchedDevices = moduleDevices.filter(device => {
-    if (!normalizedSearch) return true;
-    const searchableText = [
-      device.ipAddress,
-      device.name,
-      device.manufacturer,
-      device.model,
-      device.location,
-      device.department,
-      device.groupName,
-      device.lastError,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLocaleLowerCase();
-    return searchableText.includes(normalizedSearch);
-  });
-  const devices = [...searchedDevices]
-    .filter(device => {
-      const summary = trafficByDevice.get(device.id);
-      const isAlert =
-        summary?.hasRate === true &&
-        isTrafficAlert(summary, trafficThresholdMbps);
-      return (
-        (statusFilter === "all" || device.status === statusFilter) &&
-        (!isNetworkModule || trafficFilter === "all" || isAlert)
-      );
-    })
-    .sort((left, right) => {
+  const stableModuleDevices = useStableOrder(
+    moduleDevices,
+    device => device.id,
+    `${deviceTypeFilter}:${sortDirection}:${trafficSort}`,
+    (left, right) => {
       const priorityDifference =
         getDevicePriority(
           left,
@@ -543,6 +512,43 @@ export default function Devices({
       const comparison = compareIpv4(left.ipAddress, right.ipAddress);
       if (comparison !== 0) return sortDirection === "asc" ? comparison : -comparison;
       return left.name.localeCompare(right.name, "pt-BR");
+    }
+  );
+  const latestTrafficAt = (trafficQuery.data ?? [])
+    .map(summary => summary.observedAt)
+    .filter(Boolean)
+    .sort(
+      (left, right) =>
+        new Date(right ?? 0).getTime() - new Date(left ?? 0).getTime()
+    )[0];
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
+  const searchedDevices = stableModuleDevices.filter(device => {
+    if (!normalizedSearch) return true;
+    const searchableText = [
+      device.ipAddress,
+      device.name,
+      device.manufacturer,
+      device.model,
+      device.location,
+      device.department,
+      device.groupName,
+      device.lastError,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLocaleLowerCase();
+    return searchableText.includes(normalizedSearch);
+  });
+  const devices = searchedDevices
+    .filter(device => {
+      const summary = trafficByDevice.get(device.id);
+      const isAlert =
+        summary?.hasRate === true &&
+        isTrafficAlert(summary, trafficThresholdMbps);
+      return (
+        (statusFilter === "all" || device.status === statusFilter) &&
+        (!isNetworkModule || trafficFilter === "all" || isAlert)
+      );
     });
   useEffect(() => {
     const rawDeviceId = new URLSearchParams(window.location.search).get("deviceId");

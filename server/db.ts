@@ -181,7 +181,7 @@ export async function listUsers() {
       lastSignedIn: users.lastSignedIn,
     })
     .from(users)
-    .orderBy(desc(users.lastSignedIn));
+    .orderBy(asc(users.id));
 }
 
 export async function updateUserRole(userId: number, role: "user" | "admin") {
@@ -291,7 +291,7 @@ export async function listDevices() {
       updatedAt: devices.updatedAt,
     })
     .from(devices)
-    .orderBy(desc(devices.updatedAt));
+    .orderBy(asc(devices.id));
 }
 
 export async function getWindowsComputerOverview() {
@@ -351,13 +351,13 @@ export async function getWindowsComputerOverview() {
 export async function listDevicesForPolling() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(devices).orderBy(desc(devices.updatedAt));
+  return db.select().from(devices).orderBy(asc(devices.id));
 }
 
 export async function listNetworkRanges() {
   const db = await getDb();
   if (!db) return null;
-  return db.select().from(networkRanges).orderBy(desc(networkRanges.updatedAt));
+  return db.select().from(networkRanges).orderBy(asc(networkRanges.id));
 }
 
 export async function createNetworkRange(input: InsertNetworkRange) {
@@ -730,7 +730,7 @@ export async function listAlerts() {
     })
     .from(alerts)
     .leftJoin(devices, eq(devices.id, alerts.deviceId))
-    .orderBy(desc(alerts.lastSeenAt), desc(alerts.id));
+    .orderBy(asc(alerts.id));
 }
 
 export async function listAlertOccurrences(alertId: number) {
@@ -740,7 +740,7 @@ export async function listAlertOccurrences(alertId: number) {
     .select()
     .from(alertOccurrences)
     .where(eq(alertOccurrences.alertId, alertId))
-    .orderBy(desc(alertOccurrences.observedAt));
+    .orderBy(asc(alertOccurrences.id));
 }
 
 export async function openOperationalAlert(input: {

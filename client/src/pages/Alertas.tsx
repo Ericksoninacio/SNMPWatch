@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
 import { countActiveCriticalAlerts } from "@/lib/alerts";
+import { useStableOrder } from "@/lib/stableOrder";
 import {
   AlertCircle,
   AlertTriangle,
@@ -261,6 +262,22 @@ export default function Alertas() {
     () => (alertsQuery.data ?? []) as unknown as AlertItem[],
     [alertsQuery.data]
   );
+  const stableAlerts = useStableOrder(
+    alerts,
+    item => item.id,
+    sort,
+    (a, b) => {
+      if (sort === "recent") return toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
+      if (sort === "oldest") return toTime(a.openedAt) - toTime(b.openedAt);
+      if (sort === "recurrence")
+        return b.occurrenceCount - a.occurrenceCount || toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
+      return (
+        statusConfig[a.status].rank - statusConfig[b.status].rank ||
+        severityConfig[a.severity].rank - severityConfig[b.severity].rank ||
+        toTime(b.lastSeenAt) - toTime(a.lastSeenAt)
+      );
+    }
+  );
 
   const counts = useMemo(() => {
     const active = alerts.filter(item => item.status !== "resolved");
@@ -291,7 +308,7 @@ export default function Alertas() {
 
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("pt-BR");
-    const list = alerts.filter(item => {
+    const list = stableAlerts.filter(item => {
       if (statusView === "active" && item.status === "resolved") return false;
       if (statusView !== "active" && statusView !== "all" && item.status !== statusView)
         return false;
@@ -309,22 +326,8 @@ export default function Alertas() {
         .filter(Boolean)
         .some(text => String(text).toLocaleLowerCase("pt-BR").includes(query));
     });
-    const bySeverity = (a: AlertItem, b: AlertItem) =>
-      severityConfig[a.severity].rank - severityConfig[b.severity].rank;
-    const byStatus = (a: AlertItem, b: AlertItem) =>
-      statusConfig[a.status].rank - statusConfig[b.status].rank;
-    return [...list].sort((a, b) => {
-      if (sort === "recent") return toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
-      if (sort === "oldest") return toTime(a.openedAt) - toTime(b.openedAt);
-      if (sort === "recurrence")
-        return b.occurrenceCount - a.occurrenceCount || toTime(b.lastSeenAt) - toTime(a.lastSeenAt);
-      return (
-        byStatus(a, b) ||
-        bySeverity(a, b) ||
-        toTime(b.lastSeenAt) - toTime(a.lastSeenAt)
-      );
-    });
-  }, [alerts, statusView, severityFilter, typeFilter, search, sort]);
+    return list;
+  }, [search, severityFilter, stableAlerts, statusView, typeFilter]);
 
   // Mudar um filtro volta a paginação ao início; a atualização automática
   // dos dados (a cada 15 s) não mexe nela.

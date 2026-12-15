@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
+import { useStableOrder } from "@/lib/stableOrder";
 import { Globe2, Monitor, Search, ShieldCheck, Wifi } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
@@ -76,9 +77,24 @@ export default function WindowsComputers() {
   const [, setLocation] = useLocation();
   const overviewQuery = trpc.devices.windowsOverview.useQuery(undefined, { refetchInterval: 30_000 });
   const allComputers = overviewQuery.data?.computers ?? [];
+  const stableComputers = useStableOrder(
+    allComputers,
+    computer => computer.id,
+    sortBy,
+    (left, right) => {
+      if (sortBy === "name") return compareComputerNames(left.name, right.name);
+      const leftValue = left.resourceMetrics[sortBy];
+      const rightValue = right.resourceMetrics[sortBy];
+      if (leftValue === null && rightValue === null)
+        return compareComputerNames(left.name, right.name);
+      if (leftValue === null) return 1;
+      if (rightValue === null) return -1;
+      return rightValue - leftValue || compareComputerNames(left.name, right.name);
+    }
+  );
   const computers = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
-    const filtered = allComputers.filter(device => {
+    return stableComputers.filter(device => {
       if (device.source !== "glpi") return false;
       const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
       if (activeFilter === "online" && !isOnline) return false;
@@ -107,17 +123,7 @@ export default function WindowsComputers() {
         device.model,
       ].some(value => value?.toLocaleLowerCase().includes(needle));
     });
-    return [...filtered].sort((left, right) => {
-      if (sortBy === "name") return compareComputerNames(left.name, right.name);
-      const leftValue = left.resourceMetrics[sortBy];
-      const rightValue = right.resourceMetrics[sortBy];
-      if (leftValue === null && rightValue === null)
-        return compareComputerNames(left.name, right.name);
-      if (leftValue === null) return 1;
-      if (rightValue === null) return -1;
-      return rightValue - leftValue || compareComputerNames(left.name, right.name);
-    });
-  }, [activeFilter, allComputers, healthFilter, search, sortBy]);
+  }, [activeFilter, healthFilter, search, stableComputers]);
   const summary = overviewQuery.data?.summary ?? { imported: allComputers.length, online: 0, offlineOrPending: allComputers.length, localNetwork: 0, vpn: 0 };
   const summaryCards = [
     { key: "all" as const, label: "Computadores importados", value: summary.imported, icon: Monitor, color: "text-primary", valueColor: "text-foreground" },

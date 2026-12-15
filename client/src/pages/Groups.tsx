@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
+import { useStableOrder } from "@/lib/stableOrder";
 import {
   ChevronDown,
   ChevronUp,
@@ -61,6 +62,7 @@ export default function Groups() {
   });
   const utils = trpc.useUtils();
   const devices = devicesQuery.data ?? [];
+  const stableDevices = useStableOrder(devices, device => device.id, "devices");
   const [search, setSearch] = useState("");
   const [offlineOnly, setOfflineOnly] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -87,7 +89,7 @@ export default function Groups() {
     );
   }, [devices, addedLocations]);
   const normalizedSearch = search.trim().toLocaleLowerCase();
-  const filteredDevices = devices.filter(device => {
+  const filteredDevices = stableDevices.filter(device => {
     const text = [
       device.name,
       device.ipAddress,
@@ -112,11 +114,7 @@ export default function Groups() {
       items.push(device);
       grouped.set(location, items);
     }
-    return [...grouped.entries()].sort(([left], [right]) => {
-      if (left === "Sem localização") return 1;
-      if (right === "Sem localização") return -1;
-      return left.localeCompare(right, "pt-BR");
-    });
+    return [...grouped.entries()];
   }, [filteredDevices]);
 
   const addLocation = () => {
