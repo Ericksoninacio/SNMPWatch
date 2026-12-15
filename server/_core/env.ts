@@ -29,6 +29,14 @@ export const ENV = {
       ""
     );
   },
+  get aiEncryptionKey() {
+    return (
+      process.env.SNMPWATCH_AI_ENCRYPTION_KEY ??
+      process.env.SNMPWATCH_SMTP_ENCRYPTION_KEY ??
+      process.env.MANUS_JWT_SECRET ??
+      ""
+    );
+  },
   get idfaceApiUsername() {
     return process.env.IDFACE_API_USERNAME ?? "admin";
   },

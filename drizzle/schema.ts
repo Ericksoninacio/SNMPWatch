@@ -334,6 +334,25 @@ export const glpiSettings = sqliteTable("glpiSettings", {
     .$onUpdate(() => new Date()),
 });
 
+export const groqAiSettings = sqliteTable("groqAiSettings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  enabled: integer("enabled", { mode: "boolean" }).default(false).notNull(),
+  provider: text("provider").default("groq").notNull(),
+  apiBaseUrl: text("apiBaseUrl").default("https://api.groq.com/openai/v1/chat/completions").notNull(),
+  model: text("model").default("openai/gpt-oss-120b").notNull(),
+  apiTokenEncrypted: text("apiTokenEncrypted"),
+  temperature: real("temperature").default(0.3).notNull(),
+  maxCompletionTokens: integer("maxCompletionTokens").default(2048).notNull(),
+  requestCount: integer("requestCount").default(0).notNull(),
+  lastRequestAt: timestamp("lastRequestAt"),
+  lastError: text("lastError"),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
 export const glpiComputerTypes = sqliteTable(
   "glpiComputerTypes",
   {

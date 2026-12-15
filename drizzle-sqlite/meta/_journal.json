@@ -92,6 +92,13 @@
       "when": 1797323227880,
       "tag": "0012_faithful_shatterstar",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797324000000,
+      "tag": "0013_groq_ai_settings",
+      "breakpoints": true
     }
   ]
 }

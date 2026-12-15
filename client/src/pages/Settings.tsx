@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
 import {
   ArchiveRestore,
+  BrainCircuit,
   Database,
   Download,
   LocateFixed,
@@ -27,6 +28,7 @@ export default function Settings() {
   const query = trpc.emailNotifications.config.useQuery();
   const weatherQuery = trpc.weather.config.useQuery();
   const glpiQuery = trpc.glpi.config.useQuery();
+  const aiQuery = trpc.ai.config.useQuery();
   const backupQuery = trpc.backup.export.useQuery(undefined, {
     enabled: false,
   });
@@ -51,6 +53,13 @@ export default function Settings() {
   const [glpiUserToken, setGlpiUserToken] = useState("");
   const [glpiEnabled, setGlpiEnabled] = useState(false);
   const [glpiRefreshMinutes, setGlpiRefreshMinutes] = useState<15 | 30 | 60>(30);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiBaseUrl, setAiBaseUrl] = useState("https://api.groq.com/openai/v1/chat/completions");
+  const [aiModel, setAiModel] = useState("openai/gpt-oss-120b");
+  const [aiToken, setAiToken] = useState("");
+  const [aiTemperature, setAiTemperature] = useState("0.3");
+  const [aiMaxTokens, setAiMaxTokens] = useState("2048");
+  const [aiTestResult, setAiTestResult] = useState<{ provider: string; model: string; durationMs: number; response: string } | null>(null);
 
   useEffect(() => {
     if (!query.data) return;
@@ -77,6 +86,15 @@ export default function Settings() {
     setGlpiEnabled(glpiQuery.data.enabled);
     setGlpiRefreshMinutes(glpiQuery.data.syncIntervalMinutes as 15 | 30 | 60);
   }, [glpiQuery.data]);
+
+  useEffect(() => {
+    if (!aiQuery.data) return;
+    setAiEnabled(aiQuery.data.enabled);
+    setAiBaseUrl(aiQuery.data.apiBaseUrl);
+    setAiModel(aiQuery.data.model);
+    setAiTemperature(String(aiQuery.data.temperature));
+    setAiMaxTokens(String(aiQuery.data.maxCompletionTokens));
+  }, [aiQuery.data]);
 
   const save = trpc.emailNotifications.save.useMutation({
     onSuccess: async () => {
@@ -135,6 +153,26 @@ export default function Settings() {
       );
     },
     onError: error => toast.error(`Falha na sincronização: ${error.message}`),
+  });
+  const aiSave = trpc.ai.save.useMutation({
+    onSuccess: async () => {
+      setAiToken("");
+      await aiQuery.refetch();
+      toast.success("Configuração de IA salva com segurança");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const aiTest = trpc.ai.test.useMutation({
+    onSuccess: result => { setAiTestResult(result); toast.success(`Conexão Groq aprovada · ${result.model} · ${result.durationMs} ms`); },
+    onError: error => toast.error(`Falha na conexão Groq: ${error.message}`),
+  });
+  const aiRemoveToken = trpc.ai.removeToken.useMutation({
+    onSuccess: async () => {
+      await aiQuery.refetch();
+      setAiEnabled(false);
+      toast.success("Credencial Groq removida");
+    },
+    onError: error => toast.error(error.message),
   });
   const restore = trpc.backup.restore.useMutation({
     onSuccess: () => {
@@ -242,6 +280,9 @@ export default function Settings() {
             </TabsTrigger>
             <TabsTrigger value="glpi" className="rounded-lg">
               GLPI e computadores
+            </TabsTrigger>
+            <TabsTrigger value="ai" className="rounded-lg">
+              Inteligência Artificial
             </TabsTrigger>
           </TabsList>
           <TabsContent value="general">
@@ -704,6 +745,35 @@ export default function Settings() {
                     {glpiQuery.data?.lastSyncAt ? `Última sincronização: ${new Date(glpiQuery.data.lastSyncAt).toLocaleString("pt-BR")}` : "Nenhuma sincronização realizada ainda."}
                     {glpiQuery.data?.lastError ? ` · Erro: ${glpiQuery.data.lastError}` : ""}
                   </div>
+                </form>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="ai">
+            <Card className="rounded-2xl border-border bg-card">
+              <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-lg"><BrainCircuit className="h-5 w-5 text-primary" /> Inteligência Artificial</CardTitle>
+                  <p className="mt-2 text-sm text-muted-foreground">Use a Groq apenas para explicar alertas e diagnósticos já coletados pelo SNMPWatch. O monitoramento SNMP continua funcionando sem IA.</p>
+                </div>
+                <div className="flex items-center gap-3"><Badge variant="outline">{aiEnabled ? "Ativo" : "Desativado"}</Badge><Switch checked={aiEnabled} onCheckedChange={setAiEnabled} aria-label="Habilitar integração de inteligência artificial" /></div>
+              </CardHeader>
+              <CardContent className="p-6">
+                <form className="grid gap-5 md:grid-cols-2" onSubmit={event => { event.preventDefault(); aiSave.mutate({ enabled: aiEnabled, apiBaseUrl: aiBaseUrl, model: aiModel, token: aiToken || undefined, temperature: Number(aiTemperature), maxCompletionTokens: Number(aiMaxTokens) }); }}>
+                  <div className="space-y-2 md:col-span-2"><Label>Provedor</Label><Input value="Groq" readOnly /></div>
+                  <div className="space-y-2 md:col-span-2"><Label>Endereço da API</Label><Input value={aiBaseUrl} onChange={event => setAiBaseUrl(event.target.value)} required /></div>
+                  <div className="space-y-2 md:col-span-2"><Label>Modelo</Label><Input value={aiModel} onChange={event => setAiModel(event.target.value)} placeholder="openai/gpt-oss-120b" required /></div>
+                  <div className="space-y-2"><Label>Token de autenticação {aiQuery.data?.hasToken ? "(deixe em branco para manter)" : "*"}</Label><Input type="password" value={aiToken} onChange={event => setAiToken(event.target.value)} placeholder={aiQuery.data?.hasToken ? "Token armazenado com segurança" : "gsk_…"} autoComplete="new-password" /></div>
+                  <div className="space-y-2"><Label>Temperatura</Label><Input type="number" min="0" max="2" step="0.1" value={aiTemperature} onChange={event => setAiTemperature(event.target.value)} /></div>
+                  <div className="space-y-2"><Label>Limite de tokens de resposta</Label><Input type="number" min="128" max="8192" step="1" value={aiMaxTokens} onChange={event => setAiMaxTokens(event.target.value)} /></div>
+                  <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
+                    <Button type="submit" disabled={aiSave.isPending} className="rounded-xl">{aiSave.isPending ? "Salvando…" : "Salvar configuração"}</Button>
+                    <Button type="button" variant="outline" disabled={aiTest.isPending || (!aiToken && !aiQuery.data?.hasToken)} onClick={() => aiTest.mutate({ apiBaseUrl: aiBaseUrl, model: aiModel, token: aiToken || undefined, temperature: Number(aiTemperature), maxCompletionTokens: Number(aiMaxTokens) })}>{aiTest.isPending ? "Testando…" : "Testar conexão"}</Button>
+                    <Button type="button" variant="outline" disabled={aiRemoveToken.isPending || !aiQuery.data?.hasToken} onClick={() => aiRemoveToken.mutate()}>{aiRemoveToken.isPending ? "Removendo…" : "Remover credencial"}</Button>
+                    <span className="text-xs text-muted-foreground">O token nunca é exibido, enviado ao navegador após salvar ou registrado nos logs.</span>
+                  </div>
+                  {aiTestResult && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 md:col-span-2"><p className="font-semibold">Conexão estabelecida</p><p className="mt-1">Provedor: {aiTestResult.provider} · Modelo: {aiTestResult.model} · Tempo: {aiTestResult.durationMs} ms</p><p className="mt-2 whitespace-pre-line">Resposta recebida: {aiTestResult.response}</p></div>}
+                  <div className="rounded-xl border border-muted bg-muted/20 p-4 text-xs text-muted-foreground md:col-span-2">{aiQuery.data?.requestCount ? `${aiQuery.data.requestCount} requisição(ões) registrada(s)` : "Nenhuma requisição de IA registrada ainda."}{aiQuery.data?.lastRequestAt ? ` · última: ${new Date(aiQuery.data.lastRequestAt).toLocaleString("pt-BR")}` : ""}{aiQuery.data?.lastError ? ` · último erro: ${aiQuery.data.lastError}` : ""}</div>
                 </form>
               </CardContent>
             </Card>

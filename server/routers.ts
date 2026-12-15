@@ -15,6 +15,7 @@ import {
   createNetworkRange,
   addEmailNotificationRecipient,
   getDeviceById,
+  getAlertById,
   getEmailNotificationConfig,
   getOverview,
   acknowledgeAlert,
@@ -48,6 +49,9 @@ import {
   updateLocalUser,
   updateUserRole,
   createLocalUser,
+  getGroqAiSettings,
+  removeGroqAiToken,
+  saveGroqAiSettings,
 } from "./db";
 import { getComputerAnalytics, listDeviceAuditSnapshots, listDeviceMetricSnapshots } from "./agentDb";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
@@ -75,6 +79,7 @@ import {
   testGlpiConnection,
 } from "./glpi";
 import { syncConfiguredGlpi } from "./glpiSync";
+import { decryptGroqToken, encryptGroqToken, explainWithGroq, getGroqAiConfigForClient, GROQ_DEFAULTS, testGroqConnection } from "./groqAi";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -243,6 +248,72 @@ export const appRouter = router({
     resolve: localAdminProcedure
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(({ input }) => resolveAlertById(input.id)),
+    explain: localProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        const alert = await getAlertById(input.id);
+        if (!alert) throw new TRPCError({ code: "NOT_FOUND", message: "Alerta não encontrado" });
+        const explanation = await explainWithGroq({
+          alerta: {
+            id: alert.id,
+            tipo: alert.type,
+            severidade: alert.severity,
+            descricaoOriginal: alert.description,
+            status: alert.status,
+            abertoEm: alert.openedAt,
+            ultimaOcorrencia: alert.lastSeenAt,
+            ocorrencias: alert.occurrenceCount,
+            detalhes: alert.detailsJson ? JSON.parse(alert.detailsJson) : null,
+          },
+        });
+        if (!explanation) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A integração de IA está desabilitada" });
+        return explanation;
+      }),
+  }),
+
+  ai: router({
+    config: localAdminProcedure.query(() => getGroqAiConfigForClient()),
+    save: localAdminProcedure
+      .input(z.object({
+        enabled: z.boolean(),
+        apiBaseUrl: z.string().trim().url().max(300),
+        model: z.string().trim().min(1).max(160),
+        token: z.string().trim().max(1000).optional(),
+        temperature: z.number().min(0).max(2),
+        maxCompletionTokens: z.number().int().min(128).max(8192),
+      }))
+      .mutation(async ({ input }) => {
+        const current = await getGroqAiSettings();
+        if (input.enabled && !input.token && !current?.apiTokenEncrypted)
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Informe um token válido antes de habilitar a integração" });
+        await saveGroqAiSettings({
+          enabled: input.enabled,
+          apiBaseUrl: input.apiBaseUrl,
+          model: input.model,
+          apiTokenEncrypted: input.token ? encryptGroqToken(input.token) : undefined,
+          temperature: input.temperature,
+          maxCompletionTokens: input.maxCompletionTokens,
+        });
+        return { success: true as const };
+      }),
+    removeToken: localAdminProcedure.mutation(async () => {
+      await removeGroqAiToken();
+      return { success: true as const };
+    }),
+    test: localAdminProcedure
+      .input(z.object({
+        apiBaseUrl: z.string().trim().url().max(300).default(GROQ_DEFAULTS.endpoint),
+        model: z.string().trim().min(1).max(160).default(GROQ_DEFAULTS.model),
+        token: z.string().trim().max(1000).optional(),
+        temperature: z.number().min(0).max(2).default(GROQ_DEFAULTS.temperature),
+        maxCompletionTokens: z.number().int().min(128).max(8192).default(GROQ_DEFAULTS.maxCompletionTokens),
+      }))
+      .mutation(async ({ input }) => {
+        const current = await getGroqAiSettings();
+        const token = input.token || (current?.apiTokenEncrypted ? decryptGroqToken(current.apiTokenEncrypted) : "");
+        if (!token) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o token da Groq para testar a conexão" });
+        return testGroqConnection({ endpoint: input.apiBaseUrl, model: input.model, token, temperature: input.temperature, maxCompletionTokens: input.maxCompletionTokens });
+      }),
   }),
 
   weather: router({

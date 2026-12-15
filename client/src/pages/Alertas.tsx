@@ -9,6 +9,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Activity,
+  BrainCircuit,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
@@ -792,6 +793,8 @@ function AlertRow({
   );
   const investigate = trpc.devices.investigateInterface.useMutation();
   const [investigation, setInvestigation] = useState<Awaited<ReturnType<typeof investigate.mutateAsync>> | null>(null);
+  const aiExplain = trpc.alerts.explain.useMutation();
+  const [aiExplanation, setAiExplanation] = useState<Awaited<ReturnType<typeof aiExplain.mutateAsync>> | null>(null);
   const targets = useMemo(() => interfaceTargets(item.detailsJson), [item.detailsJson]);
   const dim = item.status === "resolved" ? "opacity-70" : "";
 
@@ -886,6 +889,17 @@ function AlertRow({
                 Aberto em {formatDate(item.openedAt)}
                 {item.resolvedAt ? ` · Resolvido em ${formatDate(item.resolvedAt)}` : ""}
               </p>
+              <div className="mt-3 border-t border-border pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" className="h-8 rounded-lg" disabled={aiExplain.isPending} onClick={() => void aiExplain.mutateAsync({ id: item.id }).then(setAiExplanation).catch(() => undefined)}>
+                    {aiExplain.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <BrainCircuit className="mr-1 h-3.5 w-3.5" />}
+                    {aiExplain.isPending ? "Interpretando…" : "Explicar com IA"}
+                  </Button>
+                  <span className="text-muted-foreground">A mensagem técnica original permanece preservada.</span>
+                </div>
+                {aiExplain.error && <p className="mt-2 text-red-600">{aiExplain.error.message}</p>}
+                {aiExplanation && <div className="mt-2 rounded-lg border border-primary/20 bg-primary/5 p-3 whitespace-pre-line text-foreground"><div className="mb-1 flex flex-wrap justify-between gap-2 font-semibold"><span>Explicação aprimorada</span><span className="font-normal text-muted-foreground">{aiExplanation.model} · {aiExplanation.durationMs} ms{aiExplanation.cached ? " · cache" : ""}</span></div>{aiExplanation.text}</div>}
+              </div>
               {targets.length > 0 && (
                 <div className="mt-3 border-t border-border pt-3">
                   <p className="mb-2 font-semibold uppercase tracking-wide text-muted-foreground">Investigação de interface</p>
