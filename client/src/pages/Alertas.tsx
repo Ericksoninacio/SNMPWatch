@@ -202,11 +202,11 @@ function formatDetailValue(value: unknown): string {
     return value
       .slice(0, 8)
       .map(item => formatDetailValue(item))
-      .join(" · ");
+      .join("\n");
   if (typeof value === "object")
     return Object.entries(value as Record<string, unknown>)
       .map(([key, item]) => `${key}: ${formatDetailValue(item)}`)
-      .join(", ");
+      .join("\n");
   return String(value);
 }
 
@@ -855,9 +855,9 @@ function AlertRow({
               ) : (
                 <dl className="space-y-1">
                   {details.map(([label, value]) => (
-                    <div key={label} className="flex gap-2">
-                      <dt className="shrink-0 text-muted-foreground">{label}:</dt>
-                      <dd className="min-w-0 break-words text-foreground">{value}</dd>
+                    <div key={label} className="space-y-0.5">
+                      <dt className="text-muted-foreground">{label}:</dt>
+                      <dd className="min-w-0 whitespace-pre-line break-words text-foreground">{value}</dd>
                     </div>
                   ))}
                 </dl>
