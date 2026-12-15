@@ -1633,27 +1633,43 @@ function DeviceRow({
                       </MetricGroup>
                     )}
                     {mikrotikNeighbors.length > 0 && (
-                      <MetricGroup title="MikroTik · vizinhos" columns="three">
-                        {mikrotikNeighbors.map(item => (
-                          <MetricTile key={item.metricKey} metric={item} />
-                        ))}
+                      <MetricGroup
+                        title="MikroTik · vizinhos"
+                        columns="three"
+                        defaultOpen={false}
+                      >
+                        <MetricEntityGroups
+                          metrics={mikrotikNeighbors}
+                          prefix="mikrotik_neighbor"
+                          emptyLabel="Vizinho"
+                          preferNetworkIdentity
+                        />
                       </MetricGroup>
                     )}
                     {mikrotikQueues.length > 0 && (
-                      <MetricGroup title="MikroTik · filas" columns="four">
-                        {mikrotikQueues.map(item => (
-                          <MetricTile key={item.metricKey} metric={item} />
-                        ))}
+                      <MetricGroup
+                        title="MikroTik · filas"
+                        columns="four"
+                        defaultOpen={false}
+                      >
+                        <MetricEntityGroups
+                          metrics={mikrotikQueues}
+                          prefix="mikrotik_(?:simple_queue|queue_tree)"
+                          emptyLabel="Fila"
+                        />
                       </MetricGroup>
                     )}
                     {mikrotikInterfaceStats.length > 0 && (
                       <MetricGroup
                         title="MikroTik · estatísticas de interfaces"
                         columns="four"
+                        defaultOpen={false}
                       >
-                        {mikrotikInterfaceStats.map(item => (
-                          <MetricTile key={item.metricKey} metric={item} />
-                        ))}
+                        <MetricEntityGroups
+                          metrics={mikrotikInterfaceStats}
+                          prefix="mikrotik_interface_stats"
+                          emptyLabel="Interface"
+                        />
                       </MetricGroup>
                     )}
                     <NetworkInterfaceMetrics
@@ -2737,12 +2753,15 @@ function ExecutiveNetworkSummary({
 function MetricGroup({
   title,
   columns = "four",
+  defaultOpen = true,
   children,
 }: {
   title: string;
   columns?: "two" | "three" | "four" | "five";
+  defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
   const gridColumns = {
     two: "sm:grid-cols-2",
     three: "sm:grid-cols-2 lg:grid-cols-3",
@@ -2750,11 +2769,134 @@ function MetricGroup({
     five: "sm:grid-cols-2 lg:grid-cols-5",
   }[columns];
   return (
-    <div>
-      <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-        {title}
-      </p>
-      <div className={`grid gap-1.5 ${gridColumns}`}>{children}</div>
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-card">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/40"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`}
+          />
+          <span className="truncate font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+            {title}
+          </span>
+        </span>
+        <span className="shrink-0 text-[10px] text-muted-foreground">
+          {open ? "recolher" : "abrir"}
+        </span>
+      </button>
+      {open && (
+        <div
+          className={`grid gap-1.5 border-t border-border/60 p-2 ${gridColumns}`}
+        >
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
+type MetricTileData = {
+  metricKey: string;
+  label: string;
+  valueNumeric: number | null;
+  valueText: string | null;
+  unit: string | null;
+};
+
+function metricDisplayValue(metric: MetricTileData) {
+  return (
+    metric.valueText ||
+    (metric.valueNumeric === null
+      ? "Não informado"
+      : `${metric.valueNumeric}${metric.unit ?? ""}`)
+  );
+}
+
+function MetricEntityGroups({
+  metrics,
+  prefix,
+  emptyLabel,
+  preferNetworkIdentity = false,
+}: {
+  metrics: MetricTileData[];
+  prefix: string;
+  emptyLabel: string;
+  preferNetworkIdentity?: boolean;
+}) {
+  const groups = new Map<string, MetricTileData[]>();
+  const pattern = new RegExp(`^${prefix}_(\\d+)_`);
+  for (const metric of metrics) {
+    const index = metric.metricKey.match(pattern)?.[1] ?? metric.metricKey;
+    groups.set(index, [...(groups.get(index) ?? []), metric]);
+  }
+
+  return (
+    <div className="col-span-full grid gap-1.5">
+      {[...groups.entries()].map(([index, group]) => {
+        const ip = group.find(item => /_ip$/.test(item.metricKey));
+        const mac = group.find(item => /_mac$/.test(item.metricKey));
+        const identity = group.find(item => /_identity$/.test(item.metricKey));
+        const fallback =
+          group[0]?.label.split(" · ")[0] || `${emptyLabel} ${index}`;
+        const networkTitle = [ip, mac]
+          .filter(item => item && metricDisplayValue(item) !== "0.0.0.0")
+          .map(item => metricDisplayValue(item!))
+          .filter(value => value !== "Não informado")
+          .join(" · ");
+        const title = preferNetworkIdentity
+          ? networkTitle || metricDisplayValue(mac ?? identity ?? group[0])
+          : fallback;
+        return (
+          <MetricEntityGroup
+            key={index}
+            title={title || `${emptyLabel} ${index}`}
+            metrics={group}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function MetricEntityGroup({
+  title,
+  metrics,
+}: {
+  title: string;
+  metrics: MetricTileData[];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="overflow-hidden rounded-lg border border-border/60 bg-background">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted/30"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`}
+          />
+          <span className="truncate text-xs font-semibold text-foreground">
+            {title}
+          </span>
+        </span>
+        <span className="shrink-0 text-[10px] text-muted-foreground">
+          {metrics.length} {metrics.length === 1 ? "métrica" : "métricas"}
+        </span>
+      </button>
+      {open && (
+        <div className="grid gap-1.5 border-t border-border/60 p-2 sm:grid-cols-2 lg:grid-cols-4">
+          {metrics.map(item => (
+            <MetricTile key={item.metricKey} metric={item} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -2763,13 +2905,7 @@ function MetricTile({
   metric,
   percent = false,
 }: {
-  metric: {
-    metricKey: string;
-    label: string;
-    valueNumeric: number | null;
-    valueText: string | null;
-    unit: string | null;
-  };
+  metric: MetricTileData;
   percent?: boolean;
 }) {
   const label = translatePrinterText(metric.label);
