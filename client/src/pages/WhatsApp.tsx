@@ -301,21 +301,20 @@ function WhatsAppInbox({
 
   const markMessagesSeen = (ids: number[]) => {
     if (!ids.length) return;
-    setSeenMessageIds(previous => {
-      if (ids.every(id => previous.has(id))) return previous;
-      const next = new Set(previous);
-      ids.forEach(id => next.add(id));
-      const compacted = Array.from(next).slice(-1500);
-      try {
-        localStorage.setItem(
-          seenMessagesStorageKey(userId),
-          JSON.stringify(compacted)
-        );
-      } catch {
-        // A leitura local continua funcionando nesta sessão sem armazenamento persistente.
-      }
-      return new Set(compacted);
-    });
+    if (ids.every(id => seenMessageIds.has(id))) return;
+    const next = new Set(seenMessageIds);
+    ids.forEach(id => next.add(id));
+    const compacted = Array.from(next).slice(-1500);
+    setSeenMessageIds(new Set(compacted));
+    try {
+      localStorage.setItem(
+        seenMessagesStorageKey(userId),
+        JSON.stringify(compacted)
+      );
+    } catch {
+      // A leitura local continua funcionando nesta sessão sem armazenamento persistente.
+    }
+    window.dispatchEvent(new Event("snmpwatch:whatsapp-seen-updated"));
   };
 
   useEffect(() => {

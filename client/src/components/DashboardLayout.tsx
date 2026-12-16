@@ -51,7 +51,7 @@ import {
   MessageCircle,
   Linkedin,
 } from "lucide-react";
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useTheme } from "@/contexts/ThemeContext";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
@@ -85,6 +85,24 @@ const MIN_WIDTH = 220;
 const MAX_WIDTH = 420;
 const OPERATIONAL_ALERT_EVENTS_STORAGE_KEY =
   "snmpwatch-operational-alert-events";
+const WHATSAPP_SEEN_EVENT_NAME = "snmpwatch:whatsapp-seen-updated";
+
+function readWhatsAppSeenMessageIds(userId?: number): Set<number> {
+  if (!userId) return new Set();
+  try {
+    const raw = localStorage.getItem(`snmpwatch:whatsapp:seen:${userId}`);
+    const value: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(
+      Array.isArray(value)
+        ? value.filter(
+            (id): id is number => Number.isInteger(id) && id > 0
+          )
+        : []
+    );
+  } catch {
+    return new Set();
+  }
+}
 
 function parseOperationalEvents(signature: string) {
   try {
@@ -231,8 +249,10 @@ function DashboardLayoutContent({
     }
   });
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [whatsappSeenRevision, setWhatsAppSeenRevision] = useState(0);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const previousOperationalEvents = useRef<string | null>(null);
+  const previousWhatsAppNotification = useRef<string | null>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
   const alertsQuery = trpc.alerts.list.useQuery(undefined, {
@@ -241,6 +261,31 @@ function DashboardLayoutContent({
     refetchOnWindowFocus: true,
   });
   const criticalAlertsCount = countActiveCriticalAlerts(alertsQuery.data ?? []);
+  const whatsappMessagesQuery = trpc.whatsapp.listMessages.useQuery(
+    { limit: 200 },
+    {
+      refetchInterval: 5_000,
+      refetchIntervalInBackground: false,
+      refetchOnReconnect: "always",
+      refetchOnWindowFocus: "always",
+      retry: 2,
+      enabled: Boolean(user?.id),
+    }
+  );
+  const seenWhatsAppMessageIds = useMemo(
+    () => readWhatsAppSeenMessageIds(user?.id),
+    [user?.id, whatsappSeenRevision]
+  );
+  const unreadWhatsAppMessages = (whatsappMessagesQuery.data ?? []).filter(
+    item =>
+      item.direction === "inbound" && !seenWhatsAppMessageIds.has(item.id)
+  );
+  const unreadWhatsAppCount = unreadWhatsAppMessages.length;
+  const whatsappMessageEventSignature = JSON.stringify(
+    unreadWhatsAppMessages
+      .map(item => `whatsapp-message:${item.id}`)
+      .sort()
+  );
   const environmentDevicesQuery = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
@@ -291,6 +336,20 @@ function DashboardLayoutContent({
   const environmentLoading =
     environmentDevicesQuery.isLoading ||
     environmentQueries.some(query => query.isLoading);
+
+  useEffect(() => {
+    const refreshSeenMessages = () =>
+      setWhatsAppSeenRevision(revision => revision + 1);
+    window.addEventListener(WHATSAPP_SEEN_EVENT_NAME, refreshSeenMessages);
+    window.addEventListener("storage", refreshSeenMessages);
+    return () => {
+      window.removeEventListener(
+        WHATSAPP_SEEN_EVENT_NAME,
+        refreshSeenMessages
+      );
+      window.removeEventListener("storage", refreshSeenMessages);
+    };
+  }, []);
   const operationalEventSignature = JSON.stringify(
     [
       ...allDevices
@@ -386,6 +445,41 @@ function DashboardLayoutContent({
   }, [operationalEventSignature, operationalEventsReady, alertsMuted]);
 
   useEffect(() => {
+    if (!user?.id || !whatsappMessagesQuery.isFetched) return;
+
+    const storageKey = `snmpwatch:whatsapp:notification-events:${user.id}`;
+    let previousSignature = previousWhatsAppNotification.current;
+    if (previousSignature === null) {
+      try {
+        previousSignature = sessionStorage.getItem(storageKey);
+      } catch {
+        // A assinatura em memória continua válida sem sessionStorage.
+      }
+    }
+
+    if (previousSignature !== null) {
+      const previousEvents = parseOperationalEvents(previousSignature);
+      const currentEvents = parseOperationalEvents(
+        whatsappMessageEventSignature
+      );
+      if ([...currentEvents].some(event => !previousEvents.has(event)))
+        playOperationalAlert();
+    }
+
+    previousWhatsAppNotification.current = whatsappMessageEventSignature;
+    try {
+      sessionStorage.setItem(storageKey, whatsappMessageEventSignature);
+    } catch {
+      // A assinatura em memória continua válida sem sessionStorage.
+    }
+  }, [
+    alertsMuted,
+    user?.id,
+    whatsappMessageEventSignature,
+    whatsappMessagesQuery.isFetched,
+  ]);
+
+  useEffect(() => {
     try {
       localStorage.setItem("snmpwatch-alert-sound-muted", String(alertsMuted));
     } catch {
@@ -457,6 +551,16 @@ function DashboardLayoutContent({
                 )
                 .map(item => {
                   const isActive = location === item.path;
+                  const badgeCount =
+                    item.path === "/alertas"
+                      ? criticalAlertsCount
+                      : item.path === "/whatsapp"
+                        ? unreadWhatsAppCount
+                        : 0;
+                  const badgeLabel =
+                    item.path === "/alertas"
+                      ? `${badgeCount} alertas críticos ativos`
+                      : `${badgeCount} mensagens novas`;
                   return (
                     <SidebarMenuItem key={item.path}>
                       <SidebarMenuButton
@@ -466,13 +570,18 @@ function DashboardLayoutContent({
                         className={`mb-1 h-10 rounded-xl font-normal transition ${isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`}
                       >
                         <item.icon
-                          className={`h-[17px] w-[17px] ${item.path === "/alertas" && criticalAlertsCount > 0 ? "text-amber-500" : isActive ? "text-sidebar-primary" : ""}`}
+                          className={`h-[17px] w-[17px] ${badgeCount > 0 ? "text-amber-500" : isActive ? "text-sidebar-primary" : ""}`}
                         />
                         <span>{item.label}</span>
                       </SidebarMenuButton>
-                      {item.path === "/alertas" && criticalAlertsCount > 0 && (
-                        <SidebarMenuBadge className="bg-amber-500 text-white dark:bg-amber-400 dark:text-amber-950" aria-label={`${criticalAlertsCount} alertas críticos ativos`}>
-                          {criticalAlertsCount}
+                      {badgeCount > 0 && (
+                        <SidebarMenuBadge
+                          className="bg-amber-500 text-white dark:bg-amber-400 dark:text-amber-950"
+                          aria-label={badgeLabel}
+                        >
+                          {item.path === "/whatsapp" && badgeCount > 99
+                            ? "99+"
+                            : badgeCount}
                         </SidebarMenuBadge>
                       )}
                     </SidebarMenuItem>
