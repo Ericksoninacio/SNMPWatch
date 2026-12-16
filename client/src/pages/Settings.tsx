@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import WhatsAppSettingsPanel from "@/components/WhatsAppSettingsPanel";
 import { trpc } from "@/lib/trpc";
 import {
   ArchiveRestore,
@@ -25,6 +26,10 @@ import { useRef, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 export default function Settings() {
+  const defaultTab =
+    new URLSearchParams(window.location.search).get("tab") === "whatsapp"
+      ? "whatsapp"
+      : "email";
   const query = trpc.emailNotifications.config.useQuery();
   const weatherQuery = trpc.weather.config.useQuery();
   const glpiQuery = trpc.glpi.config.useQuery();
@@ -267,8 +272,8 @@ export default function Settings() {
           </p>
         </header>
 
-        <Tabs defaultValue="email" className="space-y-6">
-          <TabsList className="rounded-xl bg-muted/60 p-1">
+        <Tabs defaultValue={defaultTab} className="space-y-6">
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-muted/60 p-1">
             <TabsTrigger value="general" className="rounded-lg">
               Geral
             </TabsTrigger>
@@ -283,6 +288,9 @@ export default function Settings() {
             </TabsTrigger>
             <TabsTrigger value="ai" className="rounded-lg">
               Inteligência Artificial
+            </TabsTrigger>
+            <TabsTrigger value="whatsapp" className="rounded-lg">
+              WhatsApp
             </TabsTrigger>
           </TabsList>
           <TabsContent value="general">
@@ -777,6 +785,9 @@ export default function Settings() {
                 </form>
               </CardContent>
             </Card>
+          </TabsContent>
+          <TabsContent value="whatsapp">
+            <WhatsAppSettingsPanel />
           </TabsContent>
         </Tabs>
       </div>
