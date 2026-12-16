@@ -373,9 +373,9 @@ function DashboardLayoutContent({
     environmentDevicesQuery.isFetched &&
     upsQueries.every(query => query.isFetched);
 
-  const playOperationalAlert = () => {
+  const playAlertSound = (soundUrl: string) => {
     if (alertsMuted) return;
-    const audio = new Audio("/sounds/mgs-alert-sound.mp3");
+    const audio = new Audio(soundUrl);
     audio.volume = 0.72;
     void audio.play().catch(() => {
       try {
@@ -409,6 +409,10 @@ function DashboardLayoutContent({
       }
     });
   };
+  const playOperationalAlert = () =>
+    playAlertSound("/sounds/mgs-alert-sound.mp3");
+  const playWhatsAppNotification = () =>
+    playAlertSound("/sounds/dragon-studio-new-notification-3-398649.mp3");
 
   useEffect(() => {
     if (!operationalEventsReady) return;
@@ -463,7 +467,7 @@ function DashboardLayoutContent({
         whatsappMessageEventSignature
       );
       if ([...currentEvents].some(event => !previousEvents.has(event)))
-        playOperationalAlert();
+        playWhatsAppNotification();
     }
 
     previousWhatsAppNotification.current = whatsappMessageEventSignature;
