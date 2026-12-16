@@ -7,6 +7,7 @@ import {
   extractWhatsAppText,
   formatSignedWhatsAppMessage,
   normalizeWhatsAppNumber,
+  shouldDelegateWhatsAppReconnectToBaileys,
 } from "./whatsapp/service";
 
 describe("WhatsApp formatting and validation", () => {
@@ -64,6 +65,20 @@ describe("WhatsApp incoming message text extraction", () => {
     expect(extractWhatsAppText({ audioMessage: {} } as never)).toBe(
       "[Mídia recebida]"
     );
+  });
+});
+
+describe("WhatsApp reconnection policy", () => {
+  it("keeps the auth store open for restart-required and logged-in transient failures", () => {
+    expect(shouldDelegateWhatsAppReconnectToBaileys(515, false)).toBe(true);
+    expect(shouldDelegateWhatsAppReconnectToBaileys(408, true)).toBe(true);
+    expect(shouldDelegateWhatsAppReconnectToBaileys(503, true)).toBe(true);
+  });
+
+  it("leaves QR expiry retries to the service and never retries fatal sessions", () => {
+    expect(shouldDelegateWhatsAppReconnectToBaileys(408, false)).toBe(false);
+    expect(shouldDelegateWhatsAppReconnectToBaileys(401, true)).toBe(false);
+    expect(shouldDelegateWhatsAppReconnectToBaileys(440, true)).toBe(false);
   });
 });
 

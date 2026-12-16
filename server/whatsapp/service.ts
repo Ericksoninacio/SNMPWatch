@@ -157,6 +157,16 @@ function getDisconnectCode(error: unknown): number | null {
   return typeof code === "number" ? code : null;
 }
 
+export function shouldDelegateWhatsAppReconnectToBaileys(
+  code: number | null,
+  isLoggedIn: boolean
+): boolean {
+  return (
+    code === DisconnectReason.restartRequired ||
+    (isLoggedIn && code !== null && RETRYABLE_DISCONNECT_CODES.has(code))
+  );
+}
+
 function sessionDatabasePath(): string {
   return resolve(
     process.env.WHATSAPP_AUTH_DATABASE_PATH ??
@@ -338,6 +348,8 @@ class WhatsAppService {
     this.setState("connecting");
     this.qr = null;
     this.lastError = null;
+    let authStore: AuthStore | null = null;
+    let socket: Socket | null = null;
 
     try {
       const dbPath = sessionDatabasePath();
@@ -349,12 +361,13 @@ class WhatsAppService {
           // Filesystem ACLs may not support POSIX modes.
         }
       }
-      const authStore = await useSqliteAuthState({ dbPath });
+      const openedAuthStore = await useSqliteAuthState({ dbPath });
+      authStore = openedAuthStore;
       if (this.stopping || generation !== this.generation) {
-        authStore.close();
+        openedAuthStore.close();
         return;
       }
-      this.authStore = authStore;
+      this.authStore = openedAuthStore;
       if (process.platform !== "win32") {
         try {
           chmodSync(dbPath, 0o600);
@@ -363,29 +376,30 @@ class WhatsAppService {
         }
       }
 
-      const socket = makeWASocket({
+      const currentSocket = makeWASocket({
         auth: {
-          creds: authStore.state.creds,
-          keys: makeCacheableSignalKeyStore(authStore.state.keys, logger),
+          creds: openedAuthStore.state.creds,
+          keys: makeCacheableSignalKeyStore(openedAuthStore.state.keys, logger),
         },
         logger,
         autoConnect: false,
       });
-      this.socket = socket;
-      socket.ev.on("creds.update", () => {
+      socket = currentSocket;
+      this.socket = currentSocket;
+      currentSocket.ev.on("creds.update", () => {
         this.pendingCredSave = this.pendingCredSave
           .catch(() => undefined)
-          .then(() => authStore.saveCreds())
+          .then(() => openedAuthStore.saveCreds())
           .catch(() => {
             console.warn(
               "[WhatsApp] Não foi possível persistir a sessão local"
             );
           });
       });
-      socket.ev.on("connection.update", update => {
-        void this.handleConnectionUpdate(socket, generation, update);
+      currentSocket.ev.on("connection.update", update => {
+        void this.handleConnectionUpdate(currentSocket, generation, update);
       });
-      socket.ev.on("messages.upsert", event => {
+      currentSocket.ev.on("messages.upsert", event => {
         if (event.type !== "notify") return;
         void Promise.all(
           event.messages.map(message => this.persistIncomingMessage(message))
@@ -393,7 +407,7 @@ class WhatsAppService {
           console.warn("[WhatsApp] Falha ao persistir uma mensagem recebida");
         });
       });
-      socket.ev.on("messages.update", updates => {
+      currentSocket.ev.on("messages.update", updates => {
         for (const item of updates) {
           const id = item.key.id;
           const messageStatus = item.update.status;
@@ -406,15 +420,45 @@ class WhatsAppService {
           }
         }
       });
-      await socket.connect();
+      await currentSocket.connect();
     } catch (error) {
-      await this.closeAuthStore();
+      if (socket && this.socket === socket) this.socket = null;
+      if (socket) {
+        try {
+          await socket.end(
+            error instanceof Error
+              ? error
+              : new Error("Falha ao conectar ao WhatsApp")
+          );
+        } catch {
+          // O socket pode já ter sido encerrado pelo próprio Baileys.
+        }
+      }
+      if (authStore) await this.closeAuthStore(authStore);
       if (this.stopping || generation !== this.generation) return;
+
+      const code = getDisconnectCode(error);
+      if (code === DisconnectReason.loggedOut) {
+        this.lastError =
+          "A sessão foi removida no telefone principal. Um administrador precisa iniciar novo pareamento.";
+        this.setState("logged_out");
+        return;
+      }
+      if (code !== null && OPERATOR_REQUIRED_CODES.has(code)) {
+        this.lastError =
+          code === DisconnectReason.connectionReplaced
+            ? "A sessão foi substituída por outra conexão. Verifique se há outro SNMPWatch ativo para este número."
+            : `O WhatsApp exige atenção do administrador (código ${code}).`;
+        this.setState("attention_required");
+        return;
+      }
+
       console.warn(
         "[WhatsApp] Falha ao inicializar ou conectar; nova tentativa com backoff"
       );
-      this.lastError =
-        "Não foi possível conectar ao WhatsApp. O serviço tentará novamente.";
+      this.lastError = code
+        ? `Conexão interrompida (código ${code}); o serviço tentará novamente.`
+        : "Não foi possível conectar ao WhatsApp. O serviço tentará novamente.";
       this.setState("reconnecting");
       this.scheduleReconnect(this.nextBackoffDelay());
     }
@@ -452,19 +496,30 @@ class WhatsAppService {
     }
   }
 
-  private async handleDisconnect(
+  private handleDisconnect(
     socket: Socket,
     generation: number,
     error: unknown
-  ): Promise<void> {
+  ): void {
     if (generation !== this.generation || socket !== this.socket) return;
-    this.socket = null;
     this.qr = null;
     this.accountPhone = null;
-    await this.closeAuthStore();
-    if (this.stopping || generation !== this.generation) return;
 
     const code = getDisconnectCode(error) ?? DisconnectReason.connectionLost;
+    const isLoggedIn = Boolean(
+      this.authStore?.state.creds.me?.id || socket.user?.id
+    );
+    // With autoConnect:false, Baileys owns retries; closing this store interrupts them.
+    if (shouldDelegateWhatsAppReconnectToBaileys(code, isLoggedIn)) {
+      this.lastError =
+        code === DisconnectReason.restartRequired
+          ? "O WhatsApp reiniciou a conexão. Reconexão automática em andamento."
+          : `Conexão interrompida (código ${code}); reconexão automática em andamento.`;
+      this.reconnectAttempt += 1;
+      this.setState("reconnecting");
+      return;
+    }
+
     if (code === DisconnectReason.loggedOut) {
       this.lastError =
         "A sessão foi removida no telefone principal. Um administrador precisa iniciar novo pareamento.";
@@ -479,16 +534,9 @@ class WhatsAppService {
       this.setState("attention_required");
       return;
     }
-    if (code === DisconnectReason.restartRequired) {
-      this.lastError = "Reiniciando a conexão exigido pelo WhatsApp.";
+    if (RETRYABLE_DISCONNECT_CODES.has(code)) {
+      this.lastError = `Conexão interrompida (código ${code}); o serviço tentará novamente.`;
       this.setState("reconnecting");
-      this.scheduleReconnect(500);
-      return;
-    }
-    if (code !== null && RETRYABLE_DISCONNECT_CODES.has(code)) {
-      this.lastError = `Conexão interrompida (código ${code}); reconectando automaticamente.`;
-      this.setState("reconnecting");
-      this.scheduleReconnect(this.nextBackoffDelay());
       return;
     }
     this.lastError = code
@@ -553,8 +601,9 @@ class WhatsAppService {
     this.retryTimer.unref?.();
   }
 
-  private async closeAuthStore(): Promise<void> {
+  private async closeAuthStore(expectedStore?: AuthStore): Promise<void> {
     const authStore = this.authStore;
+    if (expectedStore && authStore !== expectedStore) return;
     this.authStore = null;
     await this.pendingCredSave.catch(() => undefined);
     if (!authStore) return;
