@@ -1426,10 +1426,19 @@ export async function replaceTopology(deviceId: number, topology: {
     })));
 }
 
+function normalizeTopologyValue(value: string | null | undefined) {
+  return (value ?? "")
+    .trim()
+    .toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9.:_-]/g, "");
+}
+
 export async function listTopologyGraph() {
   const db = await getDb();
   if (!db) return { devices: [], stp: [], ports: [], links: [] };
-  const [deviceRows, stpRows, portRows, linkRows] = await Promise.all([
+  const [deviceRows, stpRows, portRows, linkRows, metricRows] = await Promise.all([
     db.select({
       id: devices.id,
       name: devices.name,
@@ -1444,8 +1453,62 @@ export async function listTopologyGraph() {
     db.select().from(stpSnapshots),
     db.select().from(stpPorts),
     db.select().from(topologyLinks),
+    db.select({
+      deviceId: deviceMetrics.deviceId,
+      category: deviceMetrics.category,
+      metricKey: deviceMetrics.metricKey,
+      valueNumeric: deviceMetrics.valueNumeric,
+      valueText: deviceMetrics.valueText,
+    }).from(deviceMetrics),
   ]);
-  return { devices: deviceRows, stp: stpRows, ports: portRows, links: linkRows };
+  const devicesByIp = new Map(deviceRows.map(device => [normalizeTopologyValue(device.ipAddress), device]));
+  const devicesByName = new Map(deviceRows.map(device => [normalizeTopologyValue(device.name), device]));
+  const devicesByMac = new Map<string, (typeof deviceRows)[number]>();
+  for (const row of metricRows) {
+    if (row.category !== "identification" || row.metricKey !== "network_mac") continue;
+    const device = deviceRows.find(item => item.id === row.deviceId);
+    const mac = normalizeTopologyValue(row.valueText);
+    if (device && mac) devicesByMac.set(mac, device);
+  }
+
+  const neighborMetrics = new Map<string, Map<string, { valueNumeric: number | null; valueText: string | null }>>();
+  for (const row of metricRows) {
+    if (row.category !== "mikrotik_neighbors") continue;
+    const match = /^mikrotik_neighbor_(\d+)_(ip|mac|identity|interface)$/.exec(row.metricKey);
+    if (!match) continue;
+    const groupKey = `${row.deviceId}:${match[1]}`;
+    const fields = neighborMetrics.get(groupKey) ?? new Map();
+    fields.set(match[2], { valueNumeric: row.valueNumeric, valueText: row.valueText });
+    neighborMetrics.set(groupKey, fields);
+  }
+
+  const syntheticLinks = [];
+  let syntheticId = -1;
+  for (const [groupKey, fields] of neighborMetrics) {
+    const deviceId = Number(groupKey.split(":")[0]);
+    const localDevice = deviceRows.find(device => device.id === deviceId);
+    if (!localDevice) continue;
+    const remoteIp = normalizeTopologyValue(fields.get("ip")?.valueText);
+    const remoteMac = normalizeTopologyValue(fields.get("mac")?.valueText);
+    const remoteIdentity = normalizeTopologyValue(fields.get("identity")?.valueText);
+    const remote = (remoteIp && remoteIp !== "0.0.0.0" ? devicesByIp.get(remoteIp) : undefined) ?? devicesByMac.get(remoteMac) ?? devicesByName.get(remoteIdentity);
+    if (!remote || remote.id === localDevice.id) continue;
+    const interfaceValue = fields.get("interface")?.valueNumeric;
+    syntheticLinks.push({
+      id: syntheticId--,
+      deviceId: localDevice.id,
+      localPort: interfaceValue !== null && interfaceValue !== undefined ? Math.max(0, Math.trunc(interfaceValue)) : 0,
+      localPortName: fields.get("interface")?.valueText ?? null,
+      remoteChassisId: remoteMac || null,
+      remotePortId: null,
+      remoteSystemName: remote.name,
+      remoteManagementAddress: remote.ipAddress,
+      capabilities: null,
+      source: "mikrotik-neighbor",
+      observedAt: new Date(),
+    });
+  }
+  return { devices: deviceRows, stp: stpRows, ports: portRows, links: [...linkRows, ...syntheticLinks] };
 }
 
 export async function recordDeviceCheck(

@@ -30,6 +30,15 @@ function ipSortKey(ip: string | null) {
   return parts.length === 4 && parts.every(Number.isFinite) ? parts.reduce((value, part) => value * 256 + part, 0) : Number.MAX_SAFE_INTEGER;
 }
 
+function normalizeTopologyIdentity(value: string | null | undefined) {
+  return (value ?? "")
+    .trim()
+    .toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9.:_-]/g, "");
+}
+
 const TOPOLOGY_DEVICE_TYPES = ["network", "router", "access_point"] as const;
 
 function isTopologyDevice(deviceType: string) {
@@ -103,13 +112,13 @@ export default function Topology() {
   const towerAnchorId = coreDevice?.id;
 
   const topologyLevels = useMemo(() => {
-    const deviceByName = new Map(networkDevices.map(device => [device.name, device.id]));
-    const deviceByIp = new Map(networkDevices.map(device => [device.ipAddress, device.id]));
+    const deviceByName = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.name), device.id]));
+    const deviceByIp = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.ipAddress), device.id]));
     const neighbors = new Map<number, Set<number>>();
     networkDevices.forEach(device => neighbors.set(device.id, new Set()));
     (graph?.links ?? []).forEach(link => {
       if (!topologyIds.has(link.deviceId)) return;
-      const remoteId = (link.remoteSystemName ? deviceByName.get(link.remoteSystemName) : undefined) ?? deviceByIp.get(link.remoteManagementAddress ?? "");
+      const remoteId = (link.remoteSystemName ? deviceByName.get(normalizeTopologyIdentity(link.remoteSystemName)) : undefined) ?? deviceByIp.get(normalizeTopologyIdentity(link.remoteManagementAddress));
       if (remoteId === undefined || remoteId === link.deviceId) return;
       neighbors.get(link.deviceId)?.add(remoteId);
       neighbors.get(remoteId)?.add(link.deviceId);
@@ -230,9 +239,11 @@ export default function Topology() {
 
   const linksForRender = useMemo(() => {
     const seen = new Set<string>();
+    const deviceByName = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.name), device]));
+    const deviceByIp = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.ipAddress), device]));
     return (graph?.links ?? []).flatMap(link => {
       if (!topologyIds.has(link.deviceId)) return [];
-      const remote = networkDevices.find(device => device.name === link.remoteSystemName || device.ipAddress === link.remoteManagementAddress);
+      const remote = (link.remoteSystemName ? deviceByName.get(normalizeTopologyIdentity(link.remoteSystemName)) : undefined) ?? deviceByIp.get(normalizeTopologyIdentity(link.remoteManagementAddress));
       if (!remote || remote.id === link.deviceId) return [];
       const key = [link.deviceId, remote.id].sort((a, b) => a - b).join(":");
       if (seen.has(key)) return [];
