@@ -494,7 +494,7 @@ function DashboardLayoutContent({
                       {user?.name || "Usuário"}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-sidebar-foreground/70">
-                      {user?.email || "Sessão ativa"}
+                      {user?.role === "admin" ? "Administrador" : "Operador"}
                     </p>
                   </div>
                 </button>

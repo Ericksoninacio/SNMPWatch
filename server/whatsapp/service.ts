@@ -327,11 +327,21 @@ class WhatsAppService {
     }
   }
 
-  listMessages(input: { phoneNumber?: string }) {
+  listMessages(input: {
+    phoneNumber?: string;
+    limit?: number;
+    beforeId?: number;
+    beforeCreatedAt?: Date;
+  }) {
     const phoneNumber = input.phoneNumber
       ? normalizeWhatsAppNumber(input.phoneNumber)
       : undefined;
-    return listWhatsAppMessages({ phoneNumber, limit: 100 });
+    return listWhatsAppMessages({
+      phoneNumber,
+      limit: input.limit ?? 100,
+      beforeId: input.beforeId,
+      beforeCreatedAt: input.beforeCreatedAt,
+    });
   }
 
   private connectOnce(): Promise<void> {

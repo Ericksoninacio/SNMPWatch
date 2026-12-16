@@ -1002,6 +1002,9 @@ export const appRouter = router({
       .input(
         z.object({
           phoneNumber: z.string().trim().max(32).optional(),
+          limit: z.number().int().min(1).max(200).optional(),
+          beforeId: z.number().int().positive().optional(),
+          beforeCreatedAt: z.date().optional(),
         })
       )
       .query(({ ctx, input }) => {

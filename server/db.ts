@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -1735,17 +1735,34 @@ export async function updateWhatsAppMessageStatusById(
 export async function listWhatsAppMessages(input: {
   phoneNumber?: string;
   limit?: number;
+  beforeId?: number;
+  beforeCreatedAt?: Date;
 }) {
   const db = await getDb();
   if (!db) return [];
   const limit = Math.max(1, Math.min(input.limit ?? 100, 200));
+  const beforeCursor =
+    input.beforeId && input.beforeCreatedAt
+      ? or(
+          lt(whatsappMessages.createdAt, input.beforeCreatedAt),
+          and(
+            eq(whatsappMessages.createdAt, input.beforeCreatedAt),
+            lt(whatsappMessages.id, input.beforeId)
+          )
+        )
+      : input.beforeId
+        ? lt(whatsappMessages.id, input.beforeId)
+        : undefined;
   return db
     .select()
     .from(whatsappMessages)
     .where(
-      input.phoneNumber
-        ? eq(whatsappMessages.remotePhone, input.phoneNumber)
-        : undefined
+      and(
+        input.phoneNumber
+          ? eq(whatsappMessages.remotePhone, input.phoneNumber)
+          : undefined,
+        beforeCursor
+      )
     )
     .orderBy(desc(whatsappMessages.createdAt), desc(whatsappMessages.id))
     .limit(limit);

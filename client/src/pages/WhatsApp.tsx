@@ -1,7 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { useTheme } from "@/contexts/ThemeContext";
 import {
   AlertCircle,
   ArrowLeft,
@@ -15,12 +14,11 @@ import {
   Paperclip,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Settings2,
   Smile,
-  Sun,
-  Moon,
   Wifi,
   WifiOff,
   X,
@@ -45,6 +43,17 @@ type ConnectionStatus =
   | "logged_out"
   | "attention_required"
   | "reconnecting";
+
+const INBOX_PAGE_SIZE = 200;
+const HISTORY_PAGE_SIZE = 100;
+const resilientPollingOptions = {
+  refetchInterval: 5_000,
+  refetchIntervalInBackground: false,
+  refetchOnReconnect: "always" as const,
+  refetchOnWindowFocus: "always" as const,
+  retry: 2,
+  retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 5_000),
+};
 
 const seenMessagesStorageKey = (userId: number) =>
   `snmpwatch:whatsapp:seen:${userId}`;
@@ -139,26 +148,13 @@ function connectionLabel(status: ConnectionStatus) {
 export default function WhatsApp() {
   const { loading, user } = useAuth();
 
-  if (loading) {
-    return (
-      <div className="grid h-dvh place-items-center bg-[#f0f2f5] text-[#54656f] dark:bg-[#111b21] dark:text-[#aebac1]">
-        <div className="flex items-center gap-3 text-sm">
-          <LoaderCircle className="h-5 w-5 animate-spin" />
-          Carregando conversas…
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <DashboardLayout>
-        <div className="min-h-[70vh]" />
-      </DashboardLayout>
-    );
-  }
-
-  return <WhatsAppInbox userId={user.id} userName={user.name || "Operador"} />;
+  return (
+    <DashboardLayout>
+      {!loading && user ? (
+        <WhatsAppInbox userId={user.id} userName={user.name || "Operador"} />
+      ) : null}
+    </DashboardLayout>
+  );
 }
 
 function WhatsAppInbox({
@@ -169,14 +165,12 @@ function WhatsAppInbox({
   userName: string;
 }) {
   const [, setLocation] = useLocation();
-  const { resolvedTheme, toggleTheme } = useTheme();
   const statusQuery = trpc.whatsapp.getStatus.useQuery(undefined, {
-    refetchInterval: 5_000,
-    refetchIntervalInBackground: false,
+    ...resilientPollingOptions,
   });
   const messagesQuery = trpc.whatsapp.listMessages.useQuery(
-    {},
-    { refetchInterval: 5_000, refetchIntervalInBackground: false }
+    { limit: INBOX_PAGE_SIZE },
+    { ...resilientPollingOptions }
   );
   const utils = trpc.useUtils();
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
@@ -192,10 +186,41 @@ function WhatsAppInbox({
   const [seenMessageIds, setSeenMessageIds] = useState(() =>
     readSeenMessages(userId)
   );
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const selectedMessagesQuery = trpc.whatsapp.listMessages.useQuery(
+    {
+      phoneNumber: selectedPhone ?? undefined,
+      limit: HISTORY_PAGE_SIZE,
+    },
+    {
+      ...resilientPollingOptions,
+      enabled: Boolean(selectedPhone),
+    }
+  );
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const messages = messagesQuery.data ?? [];
-  const status = (statusQuery.data?.status ?? "disabled") as ConnectionStatus;
+  const [olderHistory, setOlderHistory] = useState<{
+    phone: string | null;
+    messages: typeof messages;
+  }>({ phone: null, messages: [] });
+  const olderMessages =
+    olderHistory.phone === selectedPhone ? olderHistory.messages : [];
+  const [olderPagesAvailable, setOlderPagesAvailable] = useState(true);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const [newMessagesAvailable, setNewMessagesAvailable] = useState(false);
+  const loadingOlderRef = useRef(false);
+  const shouldStickToBottomRef = useRef(true);
+  const previousNewestMessageIdRef = useRef<number | null>(null);
+  const pendingScrollRestoreRef = useRef<{
+    scrollTop: number;
+    scrollHeight: number;
+  } | null>(null);
+  const status = (statusQuery.data?.status ??
+    (statusQuery.isError
+      ? "reconnecting"
+      : statusQuery.isLoading
+        ? "connecting"
+        : "disabled")) as ConnectionStatus;
   const isConnected = status === "connected";
 
   const conversations = useMemo(() => {
@@ -211,7 +236,7 @@ function WhatsAppInbox({
         const sorted = [...items].sort(
           (left, right) =>
             new Date(left.createdAt).getTime() -
-            new Date(right.createdAt).getTime()
+              new Date(right.createdAt).getTime() || left.id - right.id
         );
         const lastMessage = sorted[sorted.length - 1] ?? null;
         const contactName = [...sorted]
@@ -231,18 +256,47 @@ function WhatsAppInbox({
       .sort(
         (left, right) =>
           new Date(right.lastMessage?.createdAt ?? 0).getTime() -
-          new Date(left.lastMessage?.createdAt ?? 0).getTime()
+            new Date(left.lastMessage?.createdAt ?? 0).getTime() ||
+          (right.lastMessage?.id ?? 0) - (left.lastMessage?.id ?? 0) ||
+          left.phone.localeCompare(right.phone)
       );
   }, [messages, seenMessageIds]);
 
+  const selectedThreadMessages = useMemo(() => {
+    if (!selectedPhone) return [];
+    const latestMessages = [
+      ...messages.filter(item => item.remotePhone === selectedPhone),
+      ...(selectedMessagesQuery.data ?? []),
+    ];
+    const byId = new Map<number, (typeof messages)[number]>();
+    [...olderMessages, ...latestMessages].forEach(item =>
+      byId.set(item.id, item)
+    );
+    return Array.from(byId.values()).sort(
+      (left, right) =>
+        new Date(left.createdAt).getTime() -
+          new Date(right.createdAt).getTime() || left.id - right.id
+    );
+  }, [selectedPhone, selectedMessagesQuery.data, messages, olderMessages]);
+
   const selectedConversation = selectedPhone
-    ? (conversations.find(item => item.phone === selectedPhone) ?? {
-        phone: selectedPhone,
-        name: formatPhone(selectedPhone),
-        messages: [] as typeof messages,
-        lastMessage: null,
-        unreadCount: 0,
-      })
+    ? (() => {
+        const summary = conversations.find(
+          item => item.phone === selectedPhone
+        );
+        return {
+          phone: selectedPhone,
+          name: summary?.name ?? formatPhone(selectedPhone),
+          messages: selectedThreadMessages,
+          lastMessage:
+            selectedThreadMessages[selectedThreadMessages.length - 1] ??
+            summary?.lastMessage ??
+            null,
+          unreadCount: selectedThreadMessages.filter(
+            item => item.direction === "inbound" && !seenMessageIds.has(item.id)
+          ).length,
+        };
+      })()
     : null;
 
   const markMessagesSeen = (ids: number[]) => {
@@ -265,15 +319,22 @@ function WhatsAppInbox({
   };
 
   useEffect(() => {
-    if (selectedPhone) {
-      const unreadIds =
-        conversations
-          .find(item => item.phone === selectedPhone)
-          ?.messages.filter(item => item.direction === "inbound")
-          .map(item => item.id) ?? [];
-      markMessagesSeen(unreadIds);
-    }
-  }, [selectedPhone, conversations]);
+    if (!selectedPhone) return;
+    const unreadIds = selectedThreadMessages
+      .filter(item => item.direction === "inbound")
+      .map(item => item.id);
+    markMessagesSeen(unreadIds);
+  }, [selectedPhone, selectedThreadMessages]);
+
+  useEffect(() => {
+    setOlderHistory({ phone: selectedPhone, messages: [] });
+    setOlderPagesAvailable(true);
+    setNewMessagesAvailable(false);
+    shouldStickToBottomRef.current = true;
+    previousNewestMessageIdRef.current = null;
+    pendingScrollRestoreRef.current = null;
+    loadingOlderRef.current = false;
+  }, [selectedPhone]);
 
   useEffect(() => {
     if (selectedPhone || !conversations.length) return;
@@ -282,13 +343,43 @@ function WhatsAppInbox({
     }
   }, [selectedPhone, conversations]);
 
+  const newestMessageId =
+    selectedThreadMessages[selectedThreadMessages.length - 1]?.id ?? null;
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [selectedPhone, selectedConversation?.messages.length]);
+    if (
+      previousNewestMessageIdRef.current !== null &&
+      newestMessageId !== null &&
+      newestMessageId !== previousNewestMessageIdRef.current &&
+      !shouldStickToBottomRef.current
+    ) {
+      setNewMessagesAvailable(true);
+    }
+    previousNewestMessageIdRef.current = newestMessageId;
+  }, [newestMessageId]);
+
+  useEffect(() => {
+    const scroller = messagesScrollRef.current;
+    if (!scroller) return;
+    const previousScroll = pendingScrollRestoreRef.current;
+    if (previousScroll) {
+      scroller.scrollTop =
+        previousScroll.scrollTop +
+        scroller.scrollHeight -
+        previousScroll.scrollHeight;
+      pendingScrollRestoreRef.current = null;
+      return;
+    }
+    if (shouldStickToBottomRef.current) {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+  }, [selectedPhone, selectedThreadMessages.length, newestMessageId]);
 
   const sendMessage = trpc.whatsapp.send.useMutation({
     onSuccess: async () => {
       setMessage("");
+      shouldStickToBottomRef.current = true;
+      setNewMessagesAvailable(false);
       await utils.whatsapp.listMessages.invalidate();
       await messagesQuery.refetch();
       messageInputRef.current?.focus();
@@ -313,6 +404,8 @@ function WhatsAppInbox({
     : [];
 
   const openConversation = (phone: string) => {
+    shouldStickToBottomRef.current = true;
+    setNewMessagesAvailable(false);
     setSelectedPhone(phone);
     setMobileView("chat");
     setMessageSearch("");
@@ -332,6 +425,8 @@ function WhatsAppInbox({
       toast.error("Informe o telefone com +, DDI e número do destinatário");
       return;
     }
+    shouldStickToBottomRef.current = true;
+    setNewMessagesAvailable(false);
     setSelectedPhone(digits);
     setMobileView("chat");
     setNewChatPhone("");
@@ -359,12 +454,166 @@ function WhatsAppInbox({
     }
   };
 
+  const hasOlderMessages =
+    selectedMessagesQuery.data?.length === HISTORY_PAGE_SIZE &&
+    olderPagesAvailable;
+
+  const loadOlderMessages = async () => {
+    if (
+      !selectedPhone ||
+      !selectedMessagesQuery.data ||
+      !hasOlderMessages ||
+      loadingOlderRef.current
+    ) {
+      return;
+    }
+    const oldestMessage = selectedThreadMessages[0];
+    if (!oldestMessage) return;
+
+    loadingOlderRef.current = true;
+    setIsLoadingOlder(true);
+    try {
+      const page = await utils.whatsapp.listMessages.fetch({
+        phoneNumber: selectedPhone,
+        beforeId: oldestMessage.id,
+        beforeCreatedAt: new Date(oldestMessage.createdAt),
+        limit: HISTORY_PAGE_SIZE,
+      });
+      const scroller = messagesScrollRef.current;
+      if (scroller && page.length) {
+        pendingScrollRestoreRef.current = {
+          scrollTop: scroller.scrollTop,
+          scrollHeight: scroller.scrollHeight,
+        };
+      }
+      setOlderHistory(current => {
+        const existing =
+          current.phone === selectedPhone ? current.messages : [];
+        const byId = new Map<number, (typeof messages)[number]>();
+        [...page, ...existing].forEach(item => byId.set(item.id, item));
+        return { phone: selectedPhone, messages: Array.from(byId.values()) };
+      });
+      if (page.length < HISTORY_PAGE_SIZE) setOlderPagesAvailable(false);
+    } catch {
+      toast.error(
+        "Não foi possível carregar mensagens anteriores. Tentando novamente em instantes."
+      );
+    } finally {
+      loadingOlderRef.current = false;
+      setIsLoadingOlder(false);
+    }
+  };
+
+  const handleMessagesScroll = () => {
+    const scroller = messagesScrollRef.current;
+    if (!scroller) return;
+    const distanceFromBottom =
+      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+    shouldStickToBottomRef.current = distanceFromBottom < 100;
+    if (shouldStickToBottomRef.current) setNewMessagesAvailable(false);
+    if (scroller.scrollTop < 60) void loadOlderMessages();
+  };
+
+  const apiUnavailable =
+    statusQuery.isError ||
+    messagesQuery.isError ||
+    (Boolean(selectedPhone) && selectedMessagesQuery.isError);
+  const initialHistoryLoading =
+    (messagesQuery.isLoading && !messagesQuery.data) ||
+    (Boolean(selectedPhone) &&
+      selectedMessagesQuery.isLoading &&
+      !selectedMessagesQuery.data);
+  const historyIsFetching =
+    messagesQuery.isFetching || selectedMessagesQuery.isFetching;
+
+  const refreshHistory = async () => {
+    await Promise.all([
+      statusQuery.refetch(),
+      messagesQuery.refetch(),
+      selectedPhone ? selectedMessagesQuery.refetch() : Promise.resolve(),
+    ]);
+  };
+
   return (
-    <main className="fixed inset-0 z-[60] flex min-h-0 flex-col overflow-hidden bg-[#f0f2f5] text-[#111b21] dark:bg-[#111b21] dark:text-[#e9edef]">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-[#00a884] dark:bg-[#00a884]" />
-      <div className="relative flex min-h-0 flex-1 overflow-hidden lg:m-5 lg:shadow-[0_8px_40px_rgba(11,20,26,0.24)]">
+    <div className="mx-auto flex max-w-[1600px] flex-col px-5 py-7 pb-28 lg:px-9 lg:py-9">
+      <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+            Atendimento operacional
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
+            WhatsApp
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            Histórico persistido e conversas da equipe em um só lugar.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium ${isConnected ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${isConnected ? "bg-emerald-500" : "bg-amber-500"}`}
+            />
+            WhatsApp · {connectionLabel(status)}
+          </span>
+          <span
+            role="status"
+            className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium ${apiUnavailable ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "border-border bg-card text-muted-foreground"}`}
+          >
+            {apiUnavailable ? (
+              <WifiOff className="h-3.5 w-3.5" />
+            ) : historyIsFetching ? (
+              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Wifi className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            )}
+            {apiUnavailable
+              ? "API indisponível · reconectando"
+              : initialHistoryLoading
+                ? "Carregando histórico"
+                : historyIsFetching
+                  ? "Sincronizando histórico"
+                  : "Histórico sincronizado"}
+          </span>
+          <button
+            type="button"
+            onClick={() => void refreshHistory()}
+            disabled={historyIsFetching}
+            className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground transition hover:bg-muted disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${historyIsFetching ? "animate-spin" : ""}`}
+            />
+            Atualizar
+          </button>
+        </div>
+      </header>
+
+      {apiUnavailable && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <span>
+            A API está temporariamente indisponível. O histórico carregado e o
+            rascunho foram mantidos; novas tentativas e sincronização automática
+            continuam em andamento.
+          </span>
+          <button
+            type="button"
+            onClick={() => void refreshHistory()}
+            className="font-semibold underline underline-offset-2"
+          >
+            Tentar agora
+          </button>
+        </div>
+      )}
+
+      <div className="flex h-[calc(100dvh-19rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(28,46,49,0.05)] lg:flex-row">
         <aside
-          className={`min-h-0 w-full flex-col border-r border-[#e9edef] bg-white dark:border-[#2a3942] dark:bg-[#202c33] lg:flex lg:w-[390px] lg:shrink-0 xl:w-[430px] ${mobileView === "list" ? "flex" : "hidden"}`}
+          className={`min-h-0 w-full flex-1 flex-col border-r border-[#e9edef] bg-white dark:border-[#2a3942] dark:bg-[#202c33] lg:flex lg:w-[390px] lg:flex-none xl:w-[430px] ${mobileView === "list" ? "flex" : "hidden"}`}
         >
           <header className="flex h-[60px] shrink-0 items-center justify-between bg-[#f0f2f5] px-4 dark:bg-[#202c33]">
             <div className="flex min-w-0 items-center gap-3">
@@ -398,21 +647,6 @@ function WhatsAppInbox({
                 title="Configurações do WhatsApp"
               >
                 <Settings2 className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="rounded-full p-2.5 transition hover:bg-black/5 dark:hover:bg-white/10"
-                aria-label={
-                  resolvedTheme === "dark" ? "Tema claro" : "Tema escuro"
-                }
-                title={resolvedTheme === "dark" ? "Tema claro" : "Tema escuro"}
-              >
-                {resolvedTheme === "dark" ? (
-                  <Sun className="h-5 w-5" />
-                ) : (
-                  <Moon className="h-5 w-5" />
-                )}
               </button>
               <button
                 type="button"
@@ -496,15 +730,15 @@ function WhatsAppInbox({
           )}
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {messagesQuery.isLoading ? (
+            {messagesQuery.isLoading && !messagesQuery.data ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-[#667781] dark:text-[#8696a0]">
                 <LoaderCircle className="h-4 w-4 animate-spin" />
                 Carregando conversas…
               </div>
-            ) : messagesQuery.isError ? (
+            ) : messagesQuery.isError && !messages.length ? (
               <div className="m-4 rounded-lg bg-[#fff0f0] p-4 text-sm text-[#a33d3d] dark:bg-[#402b2b] dark:text-[#ffb4ab]">
-                Não foi possível carregar o histórico:{" "}
-                {messagesQuery.error.message}
+                Não foi possível obter o histórico agora. O sistema continuará
+                tentando sincronizar automaticamente.
               </div>
             ) : filteredConversations.length ? (
               filteredConversations.map(conversation => {
@@ -735,87 +969,134 @@ function WhatsAppInbox({
                 </div>
               )}
 
-              <div
-                className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-8 sm:py-7"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(circle, rgba(84,101,111,0.12) 0.8px, transparent 0.8px)",
-                  backgroundSize: "20px 20px",
-                }}
-              >
-                <div className="mx-auto flex min-h-full max-w-[1000px] flex-col justify-end gap-2">
-                  {visibleMessages.length ? (
-                    visibleMessages.map((item, index) => {
-                      const previous = visibleMessages[index - 1];
-                      const day = formatDayLabel(item.createdAt);
-                      const showDay =
-                        !previous || formatDayLabel(previous.createdAt) !== day;
-                      const outbound = item.direction === "outbound";
-                      return (
-                        <Fragment key={item.id}>
-                          {showDay && (
-                            <div className="my-4 flex justify-center">
-                              <span className="rounded-lg bg-white/90 px-3 py-1.5 text-[10px] font-medium tracking-wide text-[#54656f] shadow-sm dark:bg-[#182229]/95 dark:text-[#aebac1]">
-                                {day}
-                              </span>
-                            </div>
-                          )}
-                          <div
-                            className={`flex ${outbound ? "justify-end" : "justify-start"}`}
-                          >
-                            <article
-                              className={`max-w-[88%] rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] sm:max-w-[75%] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`}
-                            >
-                              <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.45]">
-                                {item.content}
-                              </p>
-                              <div
-                                className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${outbound ? "text-[#35675b] dark:text-[#a9dacc]" : "text-[#667781] dark:text-[#8696a0]"}`}
-                              >
-                                <time
-                                  dateTime={new Date(
-                                    item.createdAt
-                                  ).toISOString()}
-                                >
-                                  {formatClock(item.createdAt)}
-                                </time>
-                                {outbound && (
-                                  <MessageDelivery status={item.status} />
-                                )}
+              <div className="relative min-h-0 flex-1">
+                <div
+                  ref={messagesScrollRef}
+                  onScroll={handleMessagesScroll}
+                  className="h-full overflow-y-auto px-3 py-5 sm:px-8 sm:py-7"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(circle, rgba(84,101,111,0.12) 0.8px, transparent 0.8px)",
+                    backgroundSize: "20px 20px",
+                  }}
+                >
+                  <div className="mx-auto flex min-h-full max-w-[1000px] flex-col justify-end gap-2">
+                    {hasOlderMessages && !isLoadingOlder && (
+                      <button
+                        type="button"
+                        onClick={() => void loadOlderMessages()}
+                        className="mx-auto mb-2 rounded-full border border-border bg-card/90 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm hover:text-foreground"
+                      >
+                        Carregar mensagens anteriores
+                      </button>
+                    )}
+                    {isLoadingOlder && (
+                      <div className="flex items-center justify-center gap-2 py-2 text-xs text-[#667781] dark:text-[#8696a0]">
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        Carregando mensagens anteriores…
+                      </div>
+                    )}
+                    {selectedMessagesQuery.isLoading &&
+                    !selectedThreadMessages.length ? (
+                      <div className="my-auto flex items-center justify-center gap-2 py-12 text-sm text-[#667781] dark:text-[#8696a0]">
+                        <LoaderCircle className="h-4 w-4 animate-spin" />
+                        Carregando histórico da conversa…
+                      </div>
+                    ) : selectedMessagesQuery.isError &&
+                      !selectedThreadMessages.length ? (
+                      <div className="my-auto rounded-xl border border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200">
+                        O histórico está temporariamente indisponível. A tela
+                        continuará tentando sincronizar.
+                      </div>
+                    ) : visibleMessages.length ? (
+                      visibleMessages.map((item, index) => {
+                        const previous = visibleMessages[index - 1];
+                        const day = formatDayLabel(item.createdAt);
+                        const showDay =
+                          !previous ||
+                          formatDayLabel(previous.createdAt) !== day;
+                        const outbound = item.direction === "outbound";
+                        return (
+                          <Fragment key={item.id}>
+                            {showDay && (
+                              <div className="my-4 flex justify-center">
+                                <span className="rounded-lg bg-white/90 px-3 py-1.5 text-[10px] font-medium tracking-wide text-[#54656f] shadow-sm dark:bg-[#182229]/95 dark:text-[#aebac1]">
+                                  {day}
+                                </span>
                               </div>
-                              {item.failureReason && (
-                                <p className="mt-1 text-[10px] text-[#a33d3d] dark:text-[#ffb4ab]">
-                                  Falha no envio: {item.failureReason}
+                            )}
+                            <div
+                              className={`flex ${outbound ? "justify-end" : "justify-start"}`}
+                            >
+                              <article
+                                className={`max-w-[88%] rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] sm:max-w-[75%] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`}
+                              >
+                                <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.45]">
+                                  {item.content}
                                 </p>
-                              )}
-                            </article>
-                          </div>
-                        </Fragment>
-                      );
-                    })
-                  ) : (
-                    <div className="my-auto flex flex-col items-center justify-center py-12 text-center">
-                      <div className="rounded-lg bg-[#fff7e6] px-4 py-2 text-[11px] leading-5 text-[#54656f] shadow-sm dark:bg-[#202c33] dark:text-[#aebac1]">
-                        As mensagens desta conversa são protegidas. Envie apenas
-                        conteúdo esperado pelo destinatário.
-                      </div>
-                      <div className="mt-8 flex h-16 w-16 items-center justify-center rounded-full bg-white/75 text-[#00a884] shadow-sm dark:bg-[#202c33]">
-                        <MessageCircle className="h-8 w-8" />
-                      </div>
-                      <p className="mt-4 text-sm font-medium text-[#54656f] dark:text-[#aebac1]">
-                        {messageSearch
-                          ? "Nenhuma mensagem encontrada"
-                          : "Esta conversa está pronta"}
-                      </p>
-                      {!messageSearch && (
-                        <p className="mt-1 text-xs text-[#667781] dark:text-[#8696a0]">
-                          Envie uma mensagem para {selectedConversation.name}.
+                                <div
+                                  className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${outbound ? "text-[#35675b] dark:text-[#a9dacc]" : "text-[#667781] dark:text-[#8696a0]"}`}
+                                >
+                                  <time
+                                    dateTime={new Date(
+                                      item.createdAt
+                                    ).toISOString()}
+                                  >
+                                    {formatClock(item.createdAt)}
+                                  </time>
+                                  {outbound && (
+                                    <MessageDelivery status={item.status} />
+                                  )}
+                                </div>
+                                {item.failureReason && (
+                                  <p className="mt-1 text-[10px] text-[#a33d3d] dark:text-[#ffb4ab]">
+                                    Falha no envio: {item.failureReason}
+                                  </p>
+                                )}
+                              </article>
+                            </div>
+                          </Fragment>
+                        );
+                      })
+                    ) : (
+                      <div className="my-auto flex flex-col items-center justify-center py-12 text-center">
+                        <div className="rounded-lg bg-[#fff7e6] px-4 py-2 text-[11px] leading-5 text-[#54656f] shadow-sm dark:bg-[#202c33] dark:text-[#aebac1]">
+                          As mensagens desta conversa são protegidas. Envie
+                          apenas conteúdo esperado pelo destinatário.
+                        </div>
+                        <div className="mt-8 flex h-16 w-16 items-center justify-center rounded-full bg-white/75 text-[#00a884] shadow-sm dark:bg-[#202c33]">
+                          <MessageCircle className="h-8 w-8" />
+                        </div>
+                        <p className="mt-4 text-sm font-medium text-[#54656f] dark:text-[#aebac1]">
+                          {messageSearch
+                            ? "Nenhuma mensagem encontrada"
+                            : "Esta conversa está pronta"}
                         </p>
-                      )}
-                    </div>
-                  )}
-                  <div ref={messagesEndRef} />
+                        {!messageSearch && (
+                          <p className="mt-1 text-xs text-[#667781] dark:text-[#8696a0]">
+                            Envie uma mensagem para {selectedConversation.name}.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
+                {newMessagesAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      shouldStickToBottomRef.current = true;
+                      setNewMessagesAvailable(false);
+                      messagesScrollRef.current?.scrollTo({
+                        top: messagesScrollRef.current.scrollHeight,
+                        behavior: "smooth",
+                      });
+                    }}
+                    className="absolute bottom-4 right-5 z-20 rounded-full bg-[#00a884] px-4 py-2 text-xs font-semibold text-white shadow-lg hover:bg-[#008f72]"
+                  >
+                    Novas mensagens · ir ao fim
+                  </button>
+                )}
               </div>
 
               <form
@@ -961,7 +1242,7 @@ function WhatsAppInbox({
           </form>
         </div>
       )}
-    </main>
+    </div>
   );
 }
 
