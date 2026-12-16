@@ -174,17 +174,26 @@ export default function Topology() {
     if (!anchor) return next;
     const childrenByParent = new Map<number, typeof ordered>();
     const knownIds = new Set(networkDevices.map(device => device.id));
+    const isolatedDevices: typeof ordered = [];
     for (const device of ordered) {
       if (device.id === anchor.id) continue;
       const parentId = topologyLevels.parentById.get(device.id);
-      const effectiveParent = parentId !== undefined && knownIds.has(parentId) ? parentId : anchor.id;
-      const children = childrenByParent.get(effectiveParent) ?? [];
+      if (parentId === undefined || !knownIds.has(parentId)) {
+        isolatedDevices.push(device);
+        continue;
+      }
+      const children = childrenByParent.get(parentId) ?? [];
       children.push(device);
-      childrenByParent.set(effectiveParent, children);
+      childrenByParent.set(parentId, children);
     }
-    childrenByParent.forEach(children =>
-      children.sort((left, right) => topologyRank(left) - topologyRank(right) || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress))
-    );
+    childrenByParent.forEach((children, parentId) => {
+      const neighborOrder = [...(topologyLevels.neighbors.get(parentId) ?? [])];
+      const orderOf = (deviceId: number) => {
+        const index = neighborOrder.indexOf(deviceId);
+        return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+      };
+      children.sort((left, right) => orderOf(left.id) - orderOf(right.id) || topologyRank(left) - topologyRank(right));
+    });
     const leafGap = 185;
     const leafCount = (deviceId: number): number => {
       const children = childrenByParent.get(deviceId) ?? [];
@@ -211,6 +220,11 @@ export default function Topology() {
     };
     const treeWidth = Math.max(leafGap, leafCount(anchor.id) * leafGap);
     placeSubtree(anchor, WIDTH / 2 - treeWidth / 2, 0);
+    const isolatedY = 95 + (Math.max(...topologyLevels.levels.values(), 0) + 1) * 185;
+    const isolatedStart = WIDTH / 2 - ((isolatedDevices.length - 1) * leafGap) / 2;
+    isolatedDevices.forEach((device, index) => {
+      next.set(device.id, { x: isolatedStart + index * leafGap, y: isolatedY });
+    });
     return next;
   }, [layoutMode, networkDevices, positions, topologyLevels, towerAnchorId]);
 
