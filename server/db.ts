@@ -1432,7 +1432,21 @@ function normalizeTopologyValue(value: string | null | undefined) {
     .toLocaleLowerCase("pt-BR")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9.:_-]/g, "");
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function topologyIdentityKeys(value: string | null | undefined) {
+  const raw = (value ?? "")
+    .trim()
+    .toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9._-]/g, "");
+  if (!raw) return [];
+  const keys = new Set([normalizeTopologyValue(raw)]);
+  const hostname = raw.split(".")[0];
+  if (hostname) keys.add(normalizeTopologyValue(hostname));
+  return [...keys].filter(Boolean);
 }
 
 export async function listTopologyGraph() {
@@ -1461,15 +1475,42 @@ export async function listTopologyGraph() {
       valueText: deviceMetrics.valueText,
     }).from(deviceMetrics),
   ]);
-  const devicesByIp = new Map(deviceRows.map(device => [normalizeTopologyValue(device.ipAddress), device]));
-  const devicesByName = new Map(deviceRows.map(device => [normalizeTopologyValue(device.name), device]));
+  const devicesByIp = new Map<string, (typeof deviceRows)[number]>();
+  const devicesByName = new Map<string, (typeof deviceRows)[number]>();
+  for (const device of deviceRows) {
+    for (const key of topologyIdentityKeys(device.ipAddress)) devicesByIp.set(key, device);
+    for (const key of topologyIdentityKeys(device.name)) devicesByName.set(key, device);
+  }
   const devicesByMac = new Map<string, (typeof deviceRows)[number]>();
   for (const row of metricRows) {
     if (row.category !== "identification" || row.metricKey !== "network_mac") continue;
     const device = deviceRows.find(item => item.id === row.deviceId);
-    const mac = normalizeTopologyValue(row.valueText);
-    if (device && mac) devicesByMac.set(mac, device);
+    if (device) {
+      for (const key of topologyIdentityKeys(row.valueText)) devicesByMac.set(key, device);
+    }
   }
+  for (const row of stpRows) {
+    const device = deviceRows.find(item => item.id === row.deviceId);
+    if (device) {
+      for (const key of topologyIdentityKeys(row.bridgeMac)) devicesByMac.set(key, device);
+    }
+  }
+
+  const resolveTopologyRemote = (link: typeof linkRows[number]) => {
+    for (const key of topologyIdentityKeys(link.remoteSystemName)) {
+      const remote = devicesByName.get(key);
+      if (remote) return { remote, matchMethod: "system-name" as const };
+    }
+    for (const key of topologyIdentityKeys(link.remoteManagementAddress)) {
+      const remote = devicesByIp.get(key);
+      if (remote) return { remote, matchMethod: "management-ip" as const };
+    }
+    for (const key of topologyIdentityKeys(link.remoteChassisId)) {
+      const remote = devicesByMac.get(key);
+      if (remote) return { remote, matchMethod: "chassis-mac" as const };
+    }
+    return { remote: undefined, matchMethod: null };
+  };
 
   const neighborMetrics = new Map<string, Map<string, { valueNumeric: number | null; valueText: string | null }>>();
   for (const row of metricRows) {
@@ -1488,10 +1529,12 @@ export async function listTopologyGraph() {
     const deviceId = Number(groupKey.split(":")[0]);
     const localDevice = deviceRows.find(device => device.id === deviceId);
     if (!localDevice) continue;
-    const remoteIp = normalizeTopologyValue(fields.get("ip")?.valueText);
-    const remoteMac = normalizeTopologyValue(fields.get("mac")?.valueText);
-    const remoteIdentity = normalizeTopologyValue(fields.get("identity")?.valueText);
-    const remote = (remoteIp && remoteIp !== "0.0.0.0" ? devicesByIp.get(remoteIp) : undefined) ?? devicesByMac.get(remoteMac) ?? devicesByName.get(remoteIdentity);
+    const remoteIp = fields.get("ip")?.valueText;
+    const remoteMac = fields.get("mac")?.valueText;
+    const remoteIdentity = fields.get("identity")?.valueText;
+    const remote = topologyIdentityKeys(remoteIp).map(key => devicesByIp.get(key)).find(Boolean)
+      ?? topologyIdentityKeys(remoteMac).map(key => devicesByMac.get(key)).find(Boolean)
+      ?? topologyIdentityKeys(remoteIdentity).map(key => devicesByName.get(key)).find(Boolean);
     if (!remote || remote.id === localDevice.id) continue;
     const interfaceValue = fields.get("interface")?.valueNumeric;
     syntheticLinks.push({
@@ -1506,8 +1549,18 @@ export async function listTopologyGraph() {
       capabilities: null,
       source: "mikrotik-neighbor",
       observedAt: new Date(),
+      remoteDeviceId: remote.id,
+      matchMethod: "mikrotik-neighbor",
     });
   }
+  const resolvedLinks = linkRows.map(link => {
+    const resolved = resolveTopologyRemote(link);
+    return {
+      ...link,
+      remoteDeviceId: resolved.remote?.id ?? null,
+      matchMethod: resolved.matchMethod,
+    };
+  });
   const latencyByDevice = new Map(
     metricRows
       .filter(row => row.metricKey === "device_snmp_latency")
@@ -1520,7 +1573,7 @@ export async function listTopologyGraph() {
     })),
     stp: stpRows,
     ports: portRows,
-    links: [...linkRows, ...syntheticLinks],
+    links: [...resolvedLinks, ...syntheticLinks],
   };
 }
 

@@ -8,6 +8,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent, WheelEvent } from "react";
 
 type Point = { x: number; y: number };
+type LinkHoverDetails = {
+  x: number;
+  y: number;
+  originName: string;
+  originIp: string;
+  localPort: string;
+  remoteName: string;
+  remoteIp: string;
+  remotePort: string;
+  systemName: string;
+  chassisId: string;
+  matchMethod: string;
+  status: string;
+};
 const WIDTH = 1800;
 const HEIGHT = 920;
 const NODE_W = 150;
@@ -36,7 +50,19 @@ function normalizeTopologyIdentity(value: string | null | undefined) {
     .toLocaleLowerCase("pt-BR")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9.:_-]/g, "");
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function topologyIdentityKeys(value: string | null | undefined) {
+  const raw = (value ?? "")
+    .trim()
+    .toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9._-]/g, "");
+  if (!raw) return [];
+  const keys = new Set([normalizeTopologyIdentity(raw), normalizeTopologyIdentity(raw.split(".")[0])]);
+  return [...keys].filter(Boolean);
 }
 
 const TOPOLOGY_DEVICE_TYPES = ["network", "router", "access_point"] as const;
@@ -82,6 +108,7 @@ export default function Topology() {
   const [zoom, setZoom] = useState(0.82);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [layoutMode, setLayoutMode] = useState<"map" | "tower">("tower");
+  const [hoveredLink, setHoveredLink] = useState<LinkHoverDetails | null>(null);
   const dragRef = useRef<{ kind: "node" | "canvas"; id?: number; start: Point; origin?: Point } | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -112,13 +139,17 @@ export default function Topology() {
   const towerAnchorId = coreDevice?.id;
 
   const topologyLevels = useMemo(() => {
-    const deviceByName = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.name), device.id]));
-    const deviceByIp = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.ipAddress), device.id]));
+    const deviceByName = new Map<string, number>();
+    const deviceByIp = new Map<string, number>();
+    networkDevices.forEach(device => {
+      topologyIdentityKeys(device.name).forEach(key => deviceByName.set(key, device.id));
+      topologyIdentityKeys(device.ipAddress).forEach(key => deviceByIp.set(key, device.id));
+    });
     const neighbors = new Map<number, Set<number>>();
     networkDevices.forEach(device => neighbors.set(device.id, new Set()));
     (graph?.links ?? []).forEach(link => {
       if (!topologyIds.has(link.deviceId)) return;
-      const remoteId = (link.remoteSystemName ? deviceByName.get(normalizeTopologyIdentity(link.remoteSystemName)) : undefined) ?? deviceByIp.get(normalizeTopologyIdentity(link.remoteManagementAddress));
+      const remoteId = link.remoteDeviceId ?? topologyIdentityKeys(link.remoteSystemName).map(key => deviceByName.get(key)).find(Boolean) ?? topologyIdentityKeys(link.remoteManagementAddress).map(key => deviceByIp.get(key)).find(Boolean);
       if (remoteId === undefined || remoteId === link.deviceId) return;
       neighbors.get(link.deviceId)?.add(remoteId);
       neighbors.get(remoteId)?.add(link.deviceId);
@@ -230,11 +261,17 @@ export default function Topology() {
 
   const linksForRender = useMemo(() => {
     const seen = new Set<string>();
-    const deviceByName = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.name), device]));
-    const deviceByIp = new Map(networkDevices.map(device => [normalizeTopologyIdentity(device.ipAddress), device]));
+    const deviceByName = new Map<string, (typeof networkDevices)[number]>();
+    const deviceByIp = new Map<string, (typeof networkDevices)[number]>();
+    networkDevices.forEach(device => {
+      topologyIdentityKeys(device.name).forEach(key => deviceByName.set(key, device));
+      topologyIdentityKeys(device.ipAddress).forEach(key => deviceByIp.set(key, device));
+    });
     return (graph?.links ?? []).flatMap(link => {
       if (!topologyIds.has(link.deviceId)) return [];
-      const remote = (link.remoteSystemName ? deviceByName.get(normalizeTopologyIdentity(link.remoteSystemName)) : undefined) ?? deviceByIp.get(normalizeTopologyIdentity(link.remoteManagementAddress));
+      const remote = (link.remoteDeviceId ? networkDevices.find(device => device.id === link.remoteDeviceId) : undefined)
+        ?? topologyIdentityKeys(link.remoteSystemName).map(key => deviceByName.get(key)).find(Boolean)
+        ?? topologyIdentityKeys(link.remoteManagementAddress).map(key => deviceByIp.get(key)).find(Boolean);
       if (!remote || remote.id === link.deviceId) return [];
       const key = [link.deviceId, remote.id].sort((a, b) => a - b).join(":");
       if (seen.has(key)) return [];
@@ -364,10 +401,10 @@ export default function Topology() {
         <div ref={mapContainerRef} className="bg-[#202522]"><Card className="overflow-hidden rounded-2xl border-[#26322d] bg-[#202522] text-white shadow-2xl"><CardHeader className="flex-row items-center justify-between border-b border-white/10"><CardTitle className="flex items-center gap-2"><Cable className="h-5 w-5 text-[#58c878]" />Mapa dinâmico</CardTitle><div className="flex flex-wrap items-center justify-end gap-2 text-xs"><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title={isFullscreen ? "Sair da tela cheia" : "Expandir mapa para tela cheia"} aria-label={isFullscreen ? "Sair da tela cheia" : "Expandir mapa para tela cheia"} onClick={toggleMapFullscreen}>{isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button><Badge variant="outline" className="gap-1 border-white/20 text-white"><ShieldCheck className="h-3 w-3 text-[#58c878]" />Root Bridge</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Router className="h-3 w-3 text-[#4ade80]" />Switch</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Router className="h-3 w-3 text-[#fb923c]" />Roteador</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Wifi className="h-3 w-3 text-[#38bdf8]" />AP</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Radio className="h-3 w-3 text-[#c084fc]" />Cliente</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><span className="h-2 w-2 rounded-full bg-[#21c968]" />Ativo</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><span className="h-2 w-2 rounded-full bg-[#d8a63a]" />Bloqueado</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><span className="h-2 w-2 rounded-full bg-[#ef4444]" />Problema</Badge></div></CardHeader><CardContent className="overflow-hidden p-0">          {networkDevices.length === 0 ? <div className="flex min-h-[520px] items-center justify-center px-6 text-sm text-white/60">Nenhum switch, roteador ou access point cadastrado para a topologia.</div> : <div className="relative"><svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-[min(72vh,820px)] min-h-[520px] w-full touch-none select-none bg-[#202522]" role="img" aria-label="Mapa dinâmico da topologia de rede" onPointerDown={beginCanvasDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onWheel={handleMapWheel}>
             <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
               <g opacity="0.12">{Array.from({ length: 40 }, (_, index) => <line key={`grid-${index}`} x1={index * 50} y1="0" x2={index * 50} y2={HEIGHT} stroke="#9db3a4" />)}{Array.from({ length: 20 }, (_, index) => <line key={`grid-y-${index}`} x1="0" y1={index * 50} x2={WIDTH} y2={index * 50} stroke="#9db3a4" />)}</g>
-              {linksForRender.map(({ link, remote, port }, linkIndex) => { const source = computedPositions.get(link.deviceId); const target = computedPositions.get(remote.id); if (!source || !target) return null; const blocked = port?.state.includes("Blocking") || port?.role === "Alternate"; const down = graph?.devices.find(device => device.id === link.deviceId)?.status === "offline" || remote.status === "offline"; const color = down ? "#ef4444" : blocked ? "#d8a63a" : LINK_COLORS[linkIndex % LINK_COLORS.length]; const label = labelForPort(link.localPort, link.remotePortId); return <g key={link.id}>{down ? <line x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke="#ef4444" strokeWidth="10" opacity="0.22" /> : null}<line x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke={color} strokeWidth={down ? 5.5 : 1.8} strokeDasharray={blocked && !down ? "8 6" : undefined} opacity="0.95" /><title>{`${label}${down ? " · Caminho rompido" : blocked ? " · Blocking/Alternate" : " · Enlace ativo"}`}</title></g>; })}
+              {linksForRender.map(({ link, remote, port }, linkIndex) => { const source = computedPositions.get(link.deviceId); const target = computedPositions.get(remote.id); const origin = graph?.devices.find(device => device.id === link.deviceId); if (!source || !target || !origin) return null; const blocked = port?.state.includes("Blocking") || port?.role === "Alternate"; const down = origin.status === "offline" || remote.status === "offline"; const color = down ? "#ef4444" : blocked ? "#d8a63a" : LINK_COLORS[linkIndex % LINK_COLORS.length]; const label = labelForPort(link.localPort, link.remotePortId); const status = !link.matchMethod ? "Vizinho não encontrado no inventário" : !port ? "Ancorado via LLDP · porta não mapeada" : "Ancorado via LLDP"; const details: LinkHoverDetails = { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2, originName: origin.name, originIp: origin.ipAddress, localPort: link.localPortName || String(link.localPort), remoteName: remote.name, remoteIp: remote.ipAddress, remotePort: link.remotePortId || "não informado", systemName: link.remoteSystemName || "não informado", chassisId: link.remoteChassisId || "não informado", matchMethod: link.matchMethod === "chassis-mac" ? "Chassis ID / MAC" : link.matchMethod === "management-ip" ? "IP de gerência" : link.matchMethod === "system-name" ? "System Name" : "LLDP", status }; return <g key={link.id} onMouseEnter={() => setHoveredLink(details)} onMouseLeave={() => setHoveredLink(null)}>{down ? <line x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke="#ef4444" strokeWidth="10" opacity="0.22" /> : null}<line x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke={color} strokeWidth={down ? 5.5 : 1.8} strokeDasharray={blocked && !down ? "8 6" : undefined} opacity="0.95" /><line x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke="transparent" strokeWidth="16" /><title>{`${label} · ${status}${down ? " · Caminho rompido" : blocked ? " · Blocking/Alternate" : " · Enlace ativo"}`}</title></g>; })}
               {networkDevices.map(device => { const position = computedPositions.get(device.id) ?? { x: 100, y: 100 }; const snapshot = stpByDevice.get(device.id); const isRoot = rootId === device.id; const isOffline = device.status === "offline"; const hasTopologyPath = topologyLevels.levels.has(device.id); const visual = visualForDevice(device); const latency = device.snmpLatencyMs; const latencyColor = latency === null ? "#a9b8ac" : latency >= 1500 ? "#ef4444" : latency >= 500 ? "#fbbf24" : "#58c878"; const border = isRoot ? "#58c878" : isOffline ? "#ef4444" : visual.color; const NodeIcon = visual.Icon; return <g key={device.id} transform={`translate(${position.x} ${position.y})`} onPointerDown={event => beginNodeDrag(event, device.id)} className="cursor-grab active:cursor-grabbing"><rect x={-NODE_W / 2} y={-NODE_H / 2} width={NODE_W} height={NODE_H} rx="8" fill="#2b312e" stroke={border} strokeWidth={isRoot || isOffline ? 3 : 1.5} /><circle cx={-58} cy={-39} r="5" fill={statusColor(device.status)} /><NodeIcon x={-12} y={-46} width="24" height="24" stroke={visual.color} /><text x="0" y="10" textAnchor="middle" fill="#f0f6f0" fontSize="12" fontWeight="600">{device.name.slice(0, 22)}</text><text x="0" y="25" textAnchor="middle" fill="#a9b8ac" fontSize="10" fontFamily="ui-monospace, SFMono-Regular, monospace">{device.ipAddress}</text><text x="0" y="41" textAnchor="middle" fill={latencyColor} fontSize="9" fontFamily="ui-monospace, SFMono-Regular, monospace">{latency === null ? "SNMP —" : `SNMP ${Math.round(latency)} ms`}</text><text x="0" y="55" textAnchor="middle" fill={isOffline ? "#ef4444" : isRoot ? "#58c878" : visual.color} fontSize="9">{isOffline ? `${visual.label} · OFFLINE` : isRoot ? "ROOT BRIDGE" : visual.label}</text><title>{`${device.name} · ${visual.label}${device.model ? ` · ${device.model}` : ""}${latency === null ? "" : ` · Latência SNMP ${Math.round(latency)} ms`}`}</title></g>; })}
             </g>
-          </svg><div className="flex h-12 w-full shrink-0 items-center justify-center gap-3 border-t border-white/10 bg-[#1a201d] px-3"><span className="[writing-mode:horizontal-tb] font-mono text-[9px] uppercase tracking-[0.2em] text-white/35">Navegação</span><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Mover o mapa para a esquerda" onClick={() => setPan(value => ({ ...value, x: value.x - 120 }))}><ArrowLeft className="h-4 w-4" /></button><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Mover o mapa para a direita" onClick={() => setPan(value => ({ ...value, x: value.x + 120 }))}><ArrowRight className="h-4 w-4" /></button></div></div>}
+          </svg>{hoveredLink ? <div className="pointer-events-none absolute z-10 w-80 -translate-x-1/2 -translate-y-full rounded-xl border border-white/20 bg-[#111613]/95 p-3 text-xs text-white shadow-2xl" style={{ left: `${(hoveredLink.x / WIDTH) * 100}%`, top: `${(hoveredLink.y / HEIGHT) * 100}%` }}><p className="mb-2 font-semibold text-[#58c878]">Diagnóstico do vínculo LLDP</p><p><strong>Origem:</strong> {hoveredLink.originName} ({hoveredLink.originIp}) · porta {hoveredLink.localPort}</p><p><strong>Destino:</strong> {hoveredLink.remoteName} ({hoveredLink.remoteIp}) · porta {hoveredLink.remotePort}</p><div className="mt-2 space-y-0.5 border-t border-white/10 pt-2 text-white/70"><p>System Name: <span className="text-white">{hoveredLink.systemName}</span></p><p>Chassis ID / MAC: <span className="font-mono text-white">{hoveredLink.chassisId}</span></p><p>Match utilizado: <span className="text-white">{hoveredLink.matchMethod}</span></p><p className="mt-1 font-medium text-[#58c878]">Status: {hoveredLink.status}</p></div></div> : null}<div className="flex h-12 w-full shrink-0 items-center justify-center gap-3 border-t border-white/10 bg-[#1a201d] px-3"><span className="[writing-mode:horizontal-tb] font-mono text-[9px] uppercase tracking-[0.2em] text-white/35">Navegação</span><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Mover o mapa para a esquerda" onClick={() => setPan(value => ({ ...value, x: value.x - 120 }))}><ArrowLeft className="h-4 w-4" /></button><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Mover o mapa para a direita" onClick={() => setPan(value => ({ ...value, x: value.x + 120 }))}><ArrowRight className="h-4 w-4" /></button></div></div>}
         </CardContent></Card></div>
 
         <Card className="mb-6 rounded-2xl"><CardHeader className="flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Dispositivos para exportar e visualizar</CardTitle><p className="mt-1 text-sm text-muted-foreground">Marque os equipamentos de rede que deseja compartilhar e visualizar no mapa.</p></div><div className="flex items-center gap-2"><Button variant="outline" size="sm" onClick={selectAllDevices}>Selecionar todos</Button><Button variant="ghost" size="sm" onClick={clearDeviceSelection}>Limpar seleção</Button><Badge variant="secondary">{selectedTopologyIds.size} de {allNetworkDevices.length}</Badge></div></CardHeader><CardContent><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{allNetworkDevices.map(device => { const visual = visualForDevice(device); const NodeIcon = visual.Icon; return <label key={device.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-3 transition hover:bg-muted/60"><input type="checkbox" checked={selectedTopologyIds.has(device.id)} onChange={() => toggleDeviceSelection(device.id)} className="h-4 w-4 accent-primary" /><NodeIcon className="h-4 w-4 shrink-0" style={{ color: visual.color }} /><span className="min-w-0"><span className="block truncate text-sm font-medium">{device.name}</span><span className="block truncate text-xs text-muted-foreground">{visual.label} · <span className="font-mono">{device.ipAddress}</span></span></span></label>; })}</div>{allNetworkDevices.length > 0 && selectedTopologyIds.size === 0 ? <p className="mt-3 text-sm text-amber-600">Nenhum equipamento selecionado. O mapa ficará vazio e a exportação ficará vazia até você marcar um equipamento.</p> : null}</CardContent></Card>
