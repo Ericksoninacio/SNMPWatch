@@ -38,6 +38,7 @@ import { ENV } from "./_core/env";
 import { hashPassword } from "./passwords";
 
 let _db: ReturnType<typeof drizzle> | null = null;
+let _sqlite: Database.Database | null = null;
 const deletingDeviceIds = new Set<number>();
 
 export async function getDb() {
@@ -50,13 +51,23 @@ export async function getDb() {
       const sqlite = new Database(databasePath);
       sqlite.pragma("journal_mode = WAL");
       sqlite.pragma("busy_timeout = 5000");
+      _sqlite = sqlite;
       _db = drizzle(sqlite);
     } catch (error) {
       console.warn("[Database] Falha ao abrir o SQLite:", error);
+      _sqlite = null;
       _db = null;
     }
   }
   return _db;
+}
+
+export function closeDb() {
+  if (_sqlite) {
+    _sqlite.close();
+    _sqlite = null;
+  }
+  _db = null;
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {
@@ -1376,18 +1387,21 @@ export async function replaceDeviceMetrics(
 ) {
   const db = await getDb();
   if (!db) return;
-  await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, deviceId));
-  if (metrics.length > 0) {
-    // Alguns equipamentos devolvem a mesma métrica por mais de uma MIB.
-    // A tabela possui uma chave única por dispositivo e metricKey; mantenha
-    // a última leitura do lote para evitar falha na coleta inteira.
-    const uniqueMetrics = [
-      ...new Map(metrics.map(metric => [metric.metricKey, metric])).values(),
-    ];
-    await db
-      .insert(deviceMetrics)
-      .values(uniqueMetrics.map(metric => ({ ...metric, deviceId })));
-  }
+  // Alguns equipamentos devolvem a mesma métrica por mais de uma MIB.
+  // A tabela possui uma chave única por dispositivo e metricKey; mantenha
+  // a última leitura do lote para evitar falha na coleta inteira.
+  const uniqueMetrics =
+    metrics.length > 0
+      ? [...new Map(metrics.map(metric => [metric.metricKey, metric])).values()]
+      : [];
+  db.transaction(tx => {
+    tx.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, deviceId)).run();
+    if (uniqueMetrics.length > 0) {
+      tx.insert(deviceMetrics)
+        .values(uniqueMetrics.map(metric => ({ ...metric, deviceId })))
+        .run();
+    }
+  });
 }
 
 export async function getStpSnapshot(deviceId: number) {
@@ -1699,6 +1713,46 @@ export async function createIncomingWhatsAppMessage(
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await db.insert(whatsappMessages).values(input).onConflictDoNothing();
+}
+
+export async function getWhatsAppMessageById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(whatsappMessages)
+    .where(eq(whatsappMessages.id, id))
+    .limit(1);
+  return rows[0];
+}
+
+export async function findWhatsAppMessageByWaId(waMessageId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(whatsappMessages)
+    .where(eq(whatsappMessages.waMessageId, waMessageId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function updateWhatsAppMessageMediaByWaId(
+  waMessageId: string,
+  media: {
+    mediaType: "image" | "sticker" | "audio" | "document" | "video";
+    mediaMimeType: string;
+    mediaFileName: string;
+    mediaOriginalName?: string | null;
+    mediaSizeBytes?: number | null;
+  }
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(whatsappMessages)
+    .set(media)
+    .where(eq(whatsappMessages.waMessageId, waMessageId));
 }
 
 export async function updateWhatsAppMessage(

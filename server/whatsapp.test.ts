@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import Database from "better-sqlite3";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { useSqliteAuthState } from "@whiskeysockets/baileys";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  extractWhatsAppMedia,
   extractWhatsAppText,
   formatSignedWhatsAppMessage,
   normalizeWhatsAppConversationId,
@@ -74,15 +76,92 @@ describe("WhatsApp incoming message text extraction", () => {
     ).toBe("resposta");
   });
 
-  it("uses media captions and records unsupported media without downloading it", () => {
+  it("uses media captions and labels images/stickers for unsupported or missing media", () => {
     expect(
       extractWhatsAppText({
         imageMessage: { caption: "foto do equipamento" },
       } as never)
     ).toBe("foto do equipamento");
+    expect(extractWhatsAppText({ imageMessage: {} } as never)).toBe("[Imagem]");
+    expect(extractWhatsAppText({ stickerMessage: {} } as never)).toBe(
+      "[Figurinha]"
+    );
     expect(extractWhatsAppText({ audioMessage: {} } as never)).toBe(
       "[Mídia recebida]"
     );
+  });
+
+  it("extracts image and sticker descriptors including wrapped messages and sanitizes mime types", () => {
+    expect(
+      extractWhatsAppMedia({
+        imageMessage: { mimetype: "image/png" },
+      } as never)
+    ).toEqual({ mediaType: "image", mimeType: "image/png", ext: "png" });
+
+    expect(
+      extractWhatsAppMedia({
+        ephemeralMessage: {
+          message: {
+            stickerMessage: { mimetype: "image/webp; codecs=vp8" },
+          },
+        },
+      } as never)
+    ).toEqual({ mediaType: "sticker", mimeType: "image/webp", ext: "webp" });
+
+    expect(
+      extractWhatsAppMedia({
+        imageMessage: { mimetype: "image/svg+xml" },
+      } as never)
+    ).toEqual({ mediaType: "image", mimeType: "image/jpeg", ext: "jpg" });
+  });
+
+  it("persists image and sticker metadata for both direct user chats and groups", () => {
+    const userImage = toPersistedWhatsAppMessage({
+      key: {
+        remoteJid: "5511999990000@s.whatsapp.net",
+        fromMe: false,
+        id: "user-img-1",
+      },
+      messageTimestamp: 1_765_800_000,
+      pushName: "Carlos",
+      message: {
+        imageMessage: {
+          mimetype: "image/jpeg",
+          caption: "Painel do nobreak",
+        },
+      },
+    } as never);
+    expect(userImage).toMatchObject({
+      conversationId: "5511999990000",
+      mediaType: "image",
+      mediaMimeType: "image/jpeg",
+      content: "Painel do nobreak",
+    });
+
+    const groupSticker = toPersistedWhatsAppMessage(
+      {
+        key: {
+          remoteJid: "120363123456789012-1700000000@g.us",
+          participant: "5511999990000@s.whatsapp.net",
+          fromMe: false,
+          id: "group-sticker-1",
+        },
+        messageTimestamp: 1_765_800_000,
+        pushName: "Ana",
+        message: {
+          stickerMessage: { mimetype: "image/webp" },
+        },
+      } as never,
+      "Equipe TI"
+    );
+    expect(groupSticker).toMatchObject({
+      conversationId: "120363123456789012-1700000000@g.us",
+      contactName: "Equipe TI",
+      senderName: "Ana",
+      mediaType: "sticker",
+      mediaMimeType: "image/webp",
+      content: "[Figurinha]",
+    });
   });
 
   it("persists messages sent from the linked phone as outbound messages", () => {
@@ -197,5 +276,104 @@ describe("Baileys SQLite auth state", () => {
     } finally {
       rmSync(temporaryDirectory, { recursive: true, force: true });
     }
+  });
+});
+
+describe("WhatsApp safe media file resolution", () => {
+  let temporaryDirectory: string;
+  let mediaDirectory: string;
+  let resolveSafeWhatsAppMediaFile: typeof import("./whatsapp/service").resolveSafeWhatsAppMediaFile;
+  let createWhatsAppMessage: typeof import("./db").createWhatsAppMessage;
+  let closeDb: typeof import("./db").closeDb;
+
+  beforeAll(async () => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), "snmpwatch-wa-media-test-"));
+    mediaDirectory = join(temporaryDirectory, "media");
+    mkdirSync(mediaDirectory, { recursive: true });
+    const dbPath = join(temporaryDirectory, "whatsapp.sqlite");
+    process.env.SQLITE_DATABASE_PATH = dbPath;
+    process.env.WHATSAPP_MEDIA_DIR = mediaDirectory;
+
+    const fixture = new Database(dbPath);
+    fixture.exec(`
+      CREATE TABLE whatsappMessages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        waMessageId TEXT,
+        direction TEXT NOT NULL,
+        remotePhone TEXT NOT NULL,
+        conversationId TEXT NOT NULL DEFAULT '',
+        snmpUserId INTEGER,
+        snmpUserName TEXT,
+        contactName TEXT,
+        senderName TEXT,
+        content TEXT NOT NULL,
+        mediaType TEXT,
+        mediaMimeType TEXT,
+        mediaFileName TEXT,
+        status TEXT NOT NULL,
+        failureReason TEXT,
+        createdAt INTEGER NOT NULL DEFAULT 0
+      );
+    `);
+    fixture.close();
+
+    vi.resetModules();
+    ({ createWhatsAppMessage, closeDb } = await import("./db"));
+    ({ resolveSafeWhatsAppMediaFile } = await import("./whatsapp/service"));
+  });
+
+  afterAll(() => {
+    closeDb();
+    delete process.env.SQLITE_DATABASE_PATH;
+    delete process.env.WHATSAPP_MEDIA_DIR;
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  });
+
+  it("serves valid image and sticker files and rejects unsafe paths", async () => {
+    const stickerFile = "sticker-1.webp";
+    writeFileSync(join(mediaDirectory, stickerFile), Buffer.from("RIFFWEBP"));
+
+    const validId = await createWhatsAppMessage({
+      waMessageId: "wa-sticker-1",
+      direction: "inbound",
+      remotePhone: "5511999990000",
+      conversationId: "120363123456789012-1700000000@g.us",
+      snmpUserId: null,
+      snmpUserName: null,
+      contactName: "Equipe TI",
+      senderName: "Ana",
+      content: "[Figurinha]",
+      mediaType: "sticker",
+      mediaMimeType: "image/webp",
+      mediaFileName: stickerFile,
+      status: "received",
+      failureReason: null,
+      createdAt: new Date(),
+    });
+
+    const traversalId = await createWhatsAppMessage({
+      waMessageId: "wa-traversal-1",
+      direction: "inbound",
+      remotePhone: "5511999990000",
+      conversationId: "5511999990000",
+      snmpUserId: null,
+      snmpUserName: null,
+      contactName: null,
+      senderName: null,
+      content: "[Imagem]",
+      mediaType: "image",
+      mediaMimeType: "image/jpeg",
+      mediaFileName: "../secret.jpg",
+      status: "received",
+      failureReason: null,
+      createdAt: new Date(),
+    });
+
+    expect(await resolveSafeWhatsAppMediaFile(validId)).toEqual({
+      filePath: join(mediaDirectory, stickerFile),
+      mimeType: "image/webp",
+    });
+    expect(await resolveSafeWhatsAppMediaFile(traversalId)).toBeNull();
+    expect(await resolveSafeWhatsAppMediaFile(99999)).toBeNull();
   });
 });

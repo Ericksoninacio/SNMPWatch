@@ -459,6 +459,13 @@ export const whatsappMessages = sqliteTable(
     contactName: text("contactName"),
     senderName: text("senderName"),
     content: text("content").notNull(),
+    mediaType: text("mediaType", {
+      enum: ["image", "sticker", "audio", "document", "video"],
+    }),
+    mediaMimeType: text("mediaMimeType"),
+    mediaFileName: text("mediaFileName"),
+    mediaOriginalName: text("mediaOriginalName"),
+    mediaSizeBytes: integer("mediaSizeBytes"),
     status: text("status", {
       enum: ["received", "pending", "sent", "failed", "delivered", "read"],
     }).notNull(),

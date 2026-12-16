@@ -14,7 +14,8 @@ import { startPollingWorker } from "../polling";
 import { startGlpiSyncWorker } from "../glpiSync";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../agent";
-import { whatsappService } from "../whatsapp/service";
+import { sdk } from "./sdk";
+import { resolveSafeWhatsAppMediaFile, whatsappService } from "../whatsapp/service";
 
 async function runDatabaseMigrations() {
   const db = await getDb();
@@ -56,6 +57,32 @@ async function startServer() {
   });
   registerAgentRoutes(app);
   registerOAuthRoutes(app);
+  app.get("/api/whatsapp/media/:id", async (req, res) => {
+    try {
+      await sdk.authenticateRequest(req);
+    } catch {
+      res.status(401).json({ error: "Não autenticado" });
+      return;
+    }
+    const forceDownload = req.query.download === "1";
+    const media = await resolveSafeWhatsAppMediaFile(
+      Number(req.params.id),
+      forceDownload
+    );
+    if (!media) {
+      res.status(404).json({ error: "Mídia não encontrada" });
+      return;
+    }
+    const asciiName = media.downloadName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
+    res.setHeader("Content-Type", media.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `${media.disposition}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(media.downloadName)}`
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=86400");
+    res.sendFile(media.filePath);
+  });
   // tRPC API
   app.use(
     "/api/trpc",

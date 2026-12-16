@@ -7,10 +7,14 @@ import {
   Check,
   CheckCheck,
   Clock3,
+  Download,
+  FileText,
+  Image as ImageIcon,
   LayoutDashboard,
   LoaderCircle,
   MessageCircle,
   MoreVertical,
+  Music,
   Paperclip,
   Phone,
   Plus,
@@ -19,11 +23,15 @@ import {
   Send,
   Settings2,
   Smile,
+  Sticker,
+  Video,
   Wifi,
   WifiOff,
   X,
 } from "lucide-react";
 import {
+  ClipboardEvent,
+  DragEvent,
   Fragment,
   FormEvent,
   KeyboardEvent,
@@ -46,6 +54,60 @@ type ConnectionStatus =
 
 const INBOX_PAGE_SIZE = 200;
 const HISTORY_PAGE_SIZE = 100;
+const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+type AttachmentKind = "image" | "audio" | "document" | "video";
+
+function formatFileSize(bytes?: number | null) {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function classifyAttachmentFile(
+  file: File,
+  requested: "image" | "audio" | "document" | "auto"
+): AttachmentKind {
+  if (requested === "document") return "document";
+  const mime = (file.type || "").toLowerCase();
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (
+    requested === "image" ||
+    (mime.startsWith("image/") && mime !== "image/svg+xml") ||
+    ["jpg", "jpeg", "png", "webp", "gif"].includes(ext)
+  ) {
+    return mime === "image/svg+xml" || ext === "svg" ? "document" : "image";
+  }
+  if (
+    requested === "audio" ||
+    mime.startsWith("audio/") ||
+    ["mp3", "ogg", "opus", "wav", "m4a", "aac", "amr"].includes(ext)
+  ) {
+    return "audio";
+  }
+  if (mime.startsWith("video/") || ["mp4", "webm", "3gp"].includes(ext)) {
+    return "video";
+  }
+  return "document";
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const base64 = result.includes(",") ? result.split(",").pop() ?? "" : result;
+      if (!base64) {
+        reject(new Error("Não foi possível ler o arquivo selecionado"));
+        return;
+      }
+      resolve(base64);
+    };
+    reader.onerror = () =>
+      reject(new Error("Não foi possível ler o arquivo selecionado"));
+    reader.readAsDataURL(file);
+  });
+}
 const resilientPollingOptions = {
   refetchInterval: 5_000,
   refetchIntervalInBackground: false,
@@ -211,6 +273,27 @@ function WhatsAppInbox({
   const [seenMessageIds, setSeenMessageIds] = useState(() =>
     readSeenMessages(userId)
   );
+  const [failedMediaIds, setFailedMediaIds] = useState<Set<number>>(
+    () => new Set()
+  );
+  const [lightboxImage, setLightboxImage] = useState<{
+    id: number;
+    src: string;
+    caption?: string | null;
+    sender?: string | null;
+  } | null>(null);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    kind: AttachmentKind;
+    file: File;
+    previewUrl: string | null;
+    ptt: boolean;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachContainerRef = useRef<HTMLDivElement>(null);
+  const pendingAttachModeRef = useRef<"image" | "audio" | "document" | "auto">(
+    "auto"
+  );
   const messageDraftsRef = useRef(new Map<string, string>());
   const selectedMessagesQuery = trpc.whatsapp.listMessages.useQuery(
     {
@@ -361,6 +444,37 @@ function WhatsAppInbox({
     loadingOlderRef.current = false;
   }, [selectedPhone]);
 
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setLightboxImage(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxImage]);
+
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        attachContainerRef.current &&
+        !attachContainerRef.current.contains(event.target as Node)
+      ) {
+        setAttachMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [attachMenuOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingAttachment?.previewUrl) {
+        URL.revokeObjectURL(pendingAttachment.previewUrl);
+      }
+    };
+  }, [pendingAttachment]);
+
   const newestMessageId =
     selectedThreadMessages[selectedThreadMessages.length - 1]?.id ?? null;
 
@@ -408,6 +522,26 @@ function WhatsAppInbox({
     },
     onError: error => toast.error(error.message || "Não foi possível enviar"),
   });
+
+  const sendAttachment = trpc.whatsapp.sendAttachment.useMutation({
+    onSuccess: (_result, variables) => {
+      const sentConversationId = conversationIdFromAddress(
+        variables.phoneNumber
+      );
+      messageDraftsRef.current.delete(sentConversationId);
+      if (selectedPhone === sentConversationId) setMessage("");
+      setPendingAttachment(null);
+      shouldStickToBottomRef.current = true;
+      setNewMessagesAvailable(false);
+      void utils.whatsapp.listMessages.invalidate();
+      void messagesQuery.refetch();
+      toast.success("Anexo enviado");
+    },
+    onError: error =>
+      toast.error(error.message || "Não foi possível enviar o anexo"),
+  });
+
+  const isSending = sendMessage.isPending || sendAttachment.isPending;
 
   useEffect(() => {
     if (
@@ -491,19 +625,112 @@ function WhatsAppInbox({
     setTimeout(() => messageInputRef.current?.focus(), 50);
   };
 
-  const submitMessage = (event: FormEvent<HTMLFormElement>) => {
+  const clearPendingAttachment = () => {
+    setPendingAttachment(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const selectAttachmentFile = (
+    file: File,
+    requested: "image" | "audio" | "document" | "auto"
+  ) => {
+    if (file.size <= 0) {
+      toast.error("O arquivo selecionado está vazio");
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      toast.error("O anexo deve ter no máximo 15 MB");
+      return;
+    }
+    const kind = classifyAttachmentFile(file, requested);
+    const previewUrl =
+      kind === "image" || kind === "audio" || kind === "video"
+        ? URL.createObjectURL(file)
+        : null;
+    setPendingAttachment({
+      kind,
+      file,
+      previewUrl,
+      ptt: kind === "audio" && file.type.includes("ogg"),
+    });
+    setAttachMenuOpen(false);
+    setTimeout(() => messageInputRef.current?.focus(), 30);
+  };
+
+  const openFilePicker = (mode: "image" | "audio" | "document") => {
+    pendingAttachModeRef.current = mode;
+    const input = fileInputRef.current;
+    if (!input) return;
+    input.accept =
+      mode === "image"
+        ? "image/jpeg,image/png,image/webp,image/gif"
+        : mode === "audio"
+          ? "audio/*,.mp3,.ogg,.opus,.wav,.m4a,.aac,.amr,.webm"
+          : "*/*";
+    input.value = "";
+    input.click();
+  };
+
+  const submitMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedConversation) {
       toast.error("Escolha ou inicie uma conversa primeiro");
       return;
     }
+    const targetPhone = isGroupConversationId(selectedConversation.phone)
+      ? selectedConversation.phone
+      : formatPhone(selectedConversation.phone);
+
+    if (pendingAttachment) {
+      try {
+        const dataBase64 = await readFileAsBase64(pendingAttachment.file);
+        await sendAttachment.mutateAsync({
+          phoneNumber: targetPhone,
+          kind: pendingAttachment.kind,
+          fileName: pendingAttachment.file.name || "anexo",
+          mimeType: pendingAttachment.file.type || undefined,
+          dataBase64,
+          caption:
+            pendingAttachment.kind !== "audio" && message.trim()
+              ? message.trim()
+              : undefined,
+          ptt:
+            pendingAttachment.kind === "audio"
+              ? pendingAttachment.ptt
+              : undefined,
+        });
+      } catch (error) {
+        if (error instanceof Error && !sendAttachment.isError) {
+          toast.error(error.message);
+        }
+      }
+      return;
+    }
+
     if (!message.trim()) return;
     sendMessage.mutate({
-      phoneNumber: isGroupConversationId(selectedConversation.phone)
-        ? selectedConversation.phone
-        : formatPhone(selectedConversation.phone),
+      phoneNumber: targetPhone,
       message: message.trim(),
     });
+  };
+
+  const handleComposerPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (!files.length) return;
+    const imageFile = files.find(file => file.type.startsWith("image/"));
+    const targetFile = imageFile ?? files[0];
+    if (targetFile) {
+      event.preventDefault();
+      selectAttachmentFile(targetFile, "auto");
+    }
+  };
+
+  const handleConversationDrop = (event: DragEvent<HTMLElement>) => {
+    if (!selectedConversation || !isConnected) return;
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    event.preventDefault();
+    selectAttachmentFile(file, "auto");
   };
 
   const handleComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -836,7 +1063,19 @@ function WhatsAppInbox({
                           className={`min-w-0 flex-1 truncate text-[13px] ${conversation.unreadCount ? "font-medium text-[#111b21] dark:text-[#e9edef]" : "text-[#667781] dark:text-[#8696a0]"}`}
                         >
                           {last
-                            ? `${last.direction === "outbound" ? "Você: " : ""}${last.content}`
+                            ? `${last.direction === "outbound" ? "Você: " : ""}${
+                                last.mediaType === "image"
+                                  ? `📷 ${last.content === "[Imagem]" ? "Imagem" : last.content}`
+                                  : last.mediaType === "sticker"
+                                    ? "Figurinha"
+                                    : last.mediaType === "audio"
+                                      ? "🎵 Áudio"
+                                      : last.mediaType === "video"
+                                        ? `🎬 ${last.content === "[Vídeo]" ? "Vídeo" : last.content}`
+                                        : last.mediaType === "document"
+                                          ? `📄 ${last.mediaOriginalName || last.content}`
+                                          : last.content
+                              }`
                             : "Nova conversa"}
                         </span>
                         {conversation.unreadCount > 0 && (
@@ -903,6 +1142,12 @@ function WhatsAppInbox({
 
         <section
           className={`min-h-0 min-w-0 flex-1 flex-col bg-[#efeae2] dark:bg-[#0b141a] ${mobileView === "chat" ? "flex" : "hidden lg:flex"}`}
+          onDragOver={event => {
+            if (event.dataTransfer?.types?.includes("Files")) {
+              event.preventDefault();
+            }
+          }}
+          onDrop={handleConversationDrop}
         >
           {selectedConversation ? (
             <>
@@ -1085,6 +1330,51 @@ function WhatsAppInbox({
                           !previous ||
                           formatDayLabel(previous.createdAt) !== day;
                         const outbound = item.direction === "outbound";
+                        const isSticker = item.mediaType === "sticker";
+                        const isImage = item.mediaType === "image";
+                        const isAudio = item.mediaType === "audio";
+                        const isVideo = item.mediaType === "video";
+                        const isDocument = item.mediaType === "document";
+                        const hasRenderableMedia =
+                          Boolean(item.mediaFileName) &&
+                          !failedMediaIds.has(item.id);
+                        const mediaSrc = `/api/whatsapp/media/${item.id}`;
+                        const isStickerRendered =
+                          isSticker && hasRenderableMedia;
+                        const documentDisplayName =
+                          item.mediaOriginalName ||
+                          (item.content !== "[Documento]"
+                            ? item.content
+                            : "Documento");
+                        const documentSizeLabel = formatFileSize(
+                          item.mediaSizeBytes
+                        );
+                        const showText =
+                          !isSticker &&
+                          !isAudio &&
+                          !(
+                            isImage &&
+                            hasRenderableMedia &&
+                            item.content === "[Imagem]"
+                          ) &&
+                          !(
+                            isVideo &&
+                            hasRenderableMedia &&
+                            item.content === "[Vídeo]"
+                          ) &&
+                          !(
+                            isDocument &&
+                            (item.content === "[Documento]" ||
+                              item.content === documentDisplayName)
+                          );
+                        const markMediaFailed = () => {
+                          setFailedMediaIds(current => {
+                            if (current.has(item.id)) return current;
+                            const next = new Set(current);
+                            next.add(item.id);
+                            return next;
+                          });
+                        };
                         return (
                           <Fragment key={item.id}>
                             {showDay && (
@@ -1098,18 +1388,155 @@ function WhatsAppInbox({
                               className={`flex ${outbound ? "justify-end" : "justify-start"}`}
                             >
                               <article
-                                className={`max-w-[88%] rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] sm:max-w-[75%] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`}
+                                className={
+                                  isStickerRendered
+                                    ? "max-w-[88%] p-1 sm:max-w-[75%]"
+                                    : `max-w-[88%] rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] sm:max-w-[75%] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`
+                                }
                               >
                                 {item.senderName && !outbound && (
-                                  <p className="mb-1 text-[11px] font-semibold text-[#008f72] dark:text-[#8dd9c5]">
+                                  <p
+                                    className={`mb-1 text-[11px] font-semibold text-[#008f72] dark:text-[#8dd9c5] ${
+                                      isStickerRendered
+                                        ? "inline-block rounded-md bg-white/90 px-2 py-0.5 shadow-sm dark:bg-[#202c33]/95"
+                                        : ""
+                                    }`}
+                                  >
                                     {item.senderName}
                                   </p>
                                 )}
-                                <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.45]">
-                                  {item.content}
-                                </p>
+                                {isSticker &&
+                                  (hasRenderableMedia ? (
+                                    <img
+                                      src={mediaSrc}
+                                      alt="Figurinha do WhatsApp"
+                                      loading="lazy"
+                                      onError={markMediaFailed}
+                                      className="h-32 w-32 select-none object-contain drop-shadow-sm sm:h-36 sm:w-36"
+                                    />
+                                  ) : (
+                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                      <Sticker className="h-4 w-4 shrink-0" />
+                                      <span>Figurinha indisponível</span>
+                                    </div>
+                                  ))}
+                                {isImage &&
+                                  (hasRenderableMedia ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setLightboxImage({
+                                          id: item.id,
+                                          src: mediaSrc,
+                                          caption:
+                                            item.content !== "[Imagem]"
+                                              ? item.content
+                                              : null,
+                                          sender:
+                                            item.senderName ||
+                                            (outbound ? "Você" : null),
+                                        })
+                                      }
+                                      className="block overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
+                                      aria-label="Ampliar imagem"
+                                    >
+                                      <img
+                                        src={mediaSrc}
+                                        alt={
+                                          item.content !== "[Imagem]"
+                                            ? item.content
+                                            : "Imagem do WhatsApp"
+                                        }
+                                        loading="lazy"
+                                        onError={markMediaFailed}
+                                        className="max-h-72 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
+                                      />
+                                    </button>
+                                  ) : (
+                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                      <ImageIcon className="h-4 w-4 shrink-0" />
+                                      <span>Imagem indisponível</span>
+                                    </div>
+                                  ))}
+                                {isAudio &&
+                                  (hasRenderableMedia ? (
+                                    <div className="flex flex-col gap-1">
+                                      <audio
+                                        controls
+                                        preload="metadata"
+                                        src={mediaSrc}
+                                        onError={markMediaFailed}
+                                        className="h-10 w-64 max-w-full sm:w-72"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                      <Music className="h-4 w-4 shrink-0" />
+                                      <span>Áudio indisponível</span>
+                                    </div>
+                                  ))}
+                                {isVideo &&
+                                  (hasRenderableMedia ? (
+                                    <video
+                                      controls
+                                      preload="metadata"
+                                      src={mediaSrc}
+                                      onError={markMediaFailed}
+                                      className="max-h-72 w-full max-w-[320px] rounded-md bg-black"
+                                    />
+                                  ) : (
+                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                      <Video className="h-4 w-4 shrink-0" />
+                                      <span>Vídeo indisponível</span>
+                                    </div>
+                                  ))}
+                                {isDocument &&
+                                  (hasRenderableMedia ? (
+                                    <a
+                                      href={`${mediaSrc}?download=1`}
+                                      download={documentDisplayName}
+                                      className={`flex items-center gap-3 rounded-md border px-3 py-2.5 transition ${
+                                        outbound
+                                          ? "border-black/10 bg-black/10 hover:bg-black/15 dark:border-white/15 dark:bg-black/20 dark:hover:bg-black/30"
+                                          : "border-[#e9edef] bg-[#f7f8fa] hover:bg-[#eef1f4] dark:border-[#2a3942] dark:bg-[#182229] dark:hover:bg-[#1f2c34]"
+                                      }`}
+                                    >
+                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#00a884]/15 text-[#008f72] dark:text-[#8dd9c5]">
+                                        <FileText className="h-5 w-5" />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[13px] font-medium">
+                                          {documentDisplayName}
+                                        </p>
+                                        <p className="text-[11px] opacity-75">
+                                          {documentSizeLabel || "Documento"}
+                                        </p>
+                                      </div>
+                                      <Download className="h-4 w-4 shrink-0 opacity-75" />
+                                    </a>
+                                  ) : (
+                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                      <FileText className="h-4 w-4 shrink-0" />
+                                      <span>
+                                        Documento indisponível ({documentDisplayName})
+                                      </span>
+                                    </div>
+                                  ))}
+                                {showText && (
+                                  <p
+                                    className={`whitespace-pre-wrap break-words text-[14px] leading-[1.45] ${isImage || isVideo || isDocument ? "mt-1.5" : ""}`}
+                                  >
+                                    {item.content}
+                                  </p>
+                                )}
                                 <div
-                                  className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${outbound ? "text-[#35675b] dark:text-[#a9dacc]" : "text-[#667781] dark:text-[#8696a0]"}`}
+                                  className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                                    isStickerRendered
+                                      ? "ml-auto w-fit rounded-full bg-white/90 px-2 py-0.5 text-[#54656f] shadow-sm dark:bg-[#202c33]/95 dark:text-[#aebac1]"
+                                      : outbound
+                                        ? "text-[#35675b] dark:text-[#a9dacc]"
+                                        : "text-[#667781] dark:text-[#8696a0]"
+                                  }`}
                                 >
                                   <time
                                     dateTime={new Date(
@@ -1173,23 +1600,139 @@ function WhatsAppInbox({
                 )}
               </div>
 
+              {pendingAttachment && (
+                <div className="z-10 flex shrink-0 items-center gap-3 border-t border-[#e9edef] bg-[#f7f8fa] px-3 py-2.5 dark:border-[#2a3942] dark:bg-[#182229] sm:px-5">
+                  {pendingAttachment.kind === "image" &&
+                  pendingAttachment.previewUrl ? (
+                    <img
+                      src={pendingAttachment.previewUrl}
+                      alt={pendingAttachment.file.name}
+                      className="h-14 w-14 shrink-0 rounded-md object-cover shadow-sm"
+                    />
+                  ) : pendingAttachment.kind === "audio" ? (
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#00a884]/15 text-[#008f72] dark:text-[#8dd9c5]">
+                      <Music className="h-5 w-5" />
+                    </div>
+                  ) : pendingAttachment.kind === "video" ? (
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#00a884]/15 text-[#008f72] dark:text-[#8dd9c5]">
+                      <Video className="h-5 w-5" />
+                    </div>
+                  ) : (
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#00a884]/15 text-[#008f72] dark:text-[#8dd9c5]">
+                      <FileText className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-medium text-[#111b21] dark:text-[#e9edef]">
+                      {pendingAttachment.file.name}
+                    </p>
+                    <p className="text-[11px] text-[#667781] dark:text-[#8696a0]">
+                      {pendingAttachment.kind === "image"
+                        ? "Imagem"
+                        : pendingAttachment.kind === "audio"
+                          ? "Áudio"
+                          : pendingAttachment.kind === "video"
+                            ? "Vídeo"
+                            : "Documento"}
+                      {formatFileSize(pendingAttachment.file.size)
+                        ? ` · ${formatFileSize(pendingAttachment.file.size)}`
+                        : ""}
+                    </p>
+                    {pendingAttachment.kind === "audio" && (
+                      <div className="mt-1 flex flex-wrap items-center gap-3">
+                        {pendingAttachment.previewUrl && (
+                          <audio
+                            controls
+                            src={pendingAttachment.previewUrl}
+                            className="h-8 max-w-[240px]"
+                          />
+                        )}
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[#54656f] dark:text-[#aebac1]">
+                          <input
+                            type="checkbox"
+                            checked={pendingAttachment.ptt}
+                            onChange={event =>
+                              setPendingAttachment(current =>
+                                current
+                                  ? { ...current, ptt: event.target.checked }
+                                  : null
+                              )
+                            }
+                            className="accent-[#00a884]"
+                          />
+                          Enviar como mensagem de voz
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearPendingAttachment}
+                    disabled={isSending}
+                    className="rounded-full p-1.5 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
+                    aria-label="Remover anexo"
+                    title="Remover anexo"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
               <form
                 onSubmit={submitMessage}
                 className="z-10 flex shrink-0 items-end gap-2 border-t border-[#e9edef] bg-[#f0f2f5] px-2 py-2.5 dark:border-[#2a3942] dark:bg-[#202c33] sm:gap-3 sm:px-5 sm:py-3"
               >
-                <button
-                  type="button"
-                  onClick={() =>
-                    toast.info(
-                      "Anexos ainda não estão disponíveis nesta versão."
-                    )
-                  }
-                  className="mb-1 rounded-full p-2 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
-                  aria-label="Anexar arquivo"
-                  title="Anexar arquivo"
-                >
-                  <Paperclip className="h-5 w-5" />
-                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={event => {
+                    const file = event.target.files?.[0];
+                    if (file) {
+                      selectAttachmentFile(file, pendingAttachModeRef.current);
+                    }
+                  }}
+                />
+                <div ref={attachContainerRef} className="relative mb-1">
+                  <button
+                    type="button"
+                    disabled={!isConnected || isSending}
+                    onClick={() => setAttachMenuOpen(value => !value)}
+                    className="rounded-full p-2 text-[#54656f] hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50 dark:text-[#aebac1] dark:hover:bg-white/10"
+                    aria-label="Anexar arquivo"
+                    title="Anexar imagem, áudio ou documento"
+                  >
+                    <Paperclip className="h-5 w-5" />
+                  </button>
+                  {attachMenuOpen && (
+                    <div className="absolute bottom-12 left-0 z-30 w-48 rounded-xl border border-[#e9edef] bg-white py-1.5 shadow-xl dark:border-[#2a3942] dark:bg-[#233138]">
+                      <button
+                        type="button"
+                        onClick={() => openFilePicker("image")}
+                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-[#111b21] hover:bg-[#f5f6f6] dark:text-[#e9edef] dark:hover:bg-[#2a3942]"
+                      >
+                        <ImageIcon className="h-4 w-4 text-[#008f72]" />
+                        Imagem
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openFilePicker("audio")}
+                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-[#111b21] hover:bg-[#f5f6f6] dark:text-[#e9edef] dark:hover:bg-[#2a3942]"
+                      >
+                        <Music className="h-4 w-4 text-[#d97706]" />
+                        Áudio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openFilePicker("document")}
+                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-[#111b21] hover:bg-[#f5f6f6] dark:text-[#e9edef] dark:hover:bg-[#2a3942]"
+                      >
+                        <FileText className="h-4 w-4 text-[#2563eb]" />
+                        Documento
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -1214,25 +1757,38 @@ function WhatsAppInbox({
                       messageDraftsRef.current.set(selectedPhone, nextMessage);
                   }}
                   onKeyDown={handleComposerKeyDown}
-                  placeholder="Digite uma mensagem"
+                  onPaste={handleComposerPaste}
+                  placeholder={
+                    pendingAttachment
+                      ? pendingAttachment.kind === "audio"
+                        ? "Áudio pronto para envio (sem legenda)"
+                        : "Adicione uma legenda (opcional)"
+                      : "Digite uma mensagem"
+                  }
                   aria-label="Mensagem"
                   rows={1}
                   maxLength={4000}
-                  disabled={!isConnected || sendMessage.isPending}
-                  className="max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-lg border border-transparent bg-white px-4 py-3 text-[14px] leading-5 text-[#111b21] outline-none placeholder:text-[#667781] focus:border-[#00a884]/40 dark:bg-[#2a3942] dark:text-[#e9edef] dark:placeholder:text-[#8696a0]"
+                  disabled={
+                    !isConnected ||
+                    isSending ||
+                    pendingAttachment?.kind === "audio"
+                  }
+                  className="max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-lg border border-transparent bg-white px-4 py-3 text-[14px] leading-5 text-[#111b21] outline-none placeholder:text-[#667781] focus:border-[#00a884]/40 disabled:opacity-60 dark:bg-[#2a3942] dark:text-[#e9edef] dark:placeholder:text-[#8696a0]"
                 />
                 <button
                   type="submit"
                   disabled={
-                    !isConnected || sendMessage.isPending || !message.trim()
+                    !isConnected ||
+                    isSending ||
+                    (!pendingAttachment && !message.trim())
                   }
                   className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white transition hover:bg-[#008f72] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#00a884]"
                   aria-label="Enviar mensagem"
                   title="Enviar mensagem"
                 >
-                  {sendMessage.isPending ? (
+                  {isSending ? (
                     <LoaderCircle className="h-5 w-5 animate-spin" />
-                  ) : message.trim() ? (
+                  ) : pendingAttachment || message.trim() ? (
                     <Send className="h-[18px] w-[18px]" />
                   ) : (
                     <Clock3 className="h-[18px] w-[18px]" />
@@ -1322,6 +1878,63 @@ function WhatsAppInbox({
               Abrir conversa
             </button>
           </form>
+        </div>
+      )}
+
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[90] flex flex-col items-center justify-between bg-black/85 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Visualização da imagem"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) setLightboxImage(null);
+          }}
+        >
+          <div className="flex w-full max-w-5xl items-center justify-between gap-3 text-white">
+            <div className="min-w-0">
+              {lightboxImage.sender && (
+                <p className="truncate text-sm font-medium">
+                  {lightboxImage.sender}
+                </p>
+              )}
+              {lightboxImage.caption && (
+                <p className="truncate text-xs text-white/75">
+                  {lightboxImage.caption}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <a
+                href={lightboxImage.src}
+                download={`whatsapp-imagem-${lightboxImage.id}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/25"
+              >
+                <Download className="h-4 w-4" />
+                Baixar
+              </a>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                className="rounded-full bg-white/15 p-2 text-white transition hover:bg-white/25"
+                aria-label="Fechar visualização"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+          <div
+            className="flex min-h-0 flex-1 items-center justify-center py-4"
+            onMouseDown={event => {
+              if (event.target === event.currentTarget) setLightboxImage(null);
+            }}
+          >
+            <img
+              src={lightboxImage.src}
+              alt={lightboxImage.caption || "Imagem do WhatsApp"}
+              className="max-h-[82vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
+            />
+          </div>
         </div>
       )}
     </div>

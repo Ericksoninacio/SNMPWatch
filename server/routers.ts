@@ -1047,6 +1047,41 @@ export const appRouter = router({
           });
         }
       }),
+    sendAttachment: localProcedure
+      .input(
+        z.object({
+          phoneNumber: z.string().trim().min(1).max(64),
+          kind: z.enum(["image", "audio", "document", "video"]),
+          fileName: z.string().trim().min(1).max(200),
+          mimeType: z.string().trim().max(120).optional(),
+          dataBase64: z.string().min(1).max(24_000_000),
+          caption: z.string().trim().max(4000).optional(),
+          ptt: z.boolean().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await whatsappService.sendAttachment({
+            phoneNumber: input.phoneNumber,
+            kind: input.kind,
+            fileName: input.fileName,
+            mimeType: input.mimeType,
+            dataBase64: input.dataBase64,
+            caption: input.caption,
+            ptt: input.ptt,
+            userId: ctx.user.id,
+            userName: ctx.user.name,
+          });
+        } catch (error) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Não foi possível enviar o anexo",
+          });
+        }
+      }),
     resetSession: localAdminProcedure.mutation(async () => {
       try {
         await whatsappService.resetSession();

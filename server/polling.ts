@@ -21,8 +21,39 @@ const OFFLINE_RETRY_INTERVAL_SEC = 5;
 const NETWORK_TRAFFIC_INTERVAL_SEC = 10;
 const OFFLINE_CONFIRMATION_FAILURES = 3;
 const FLAPPING_WINDOW_MS = 10 * 60 * 1000;
+export const DEFAULT_POLLING_CONCURRENCY = 16;
+const MAX_POLLING_CONCURRENCY = 64;
 const interfaceSamples = new Map<number, Map<string, string>>();
 const interfaceTransitions = new Map<string, number[]>();
+let cycleInFlight: Promise<void> | null = null;
+
+export function getPollingConcurrency(raw = process.env.POLLING_CONCURRENCY) {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return DEFAULT_POLLING_CONCURRENCY;
+  }
+  return Math.min(MAX_POLLING_CONCURRENCY, Math.trunc(parsed));
+}
+
+export async function runWithConcurrencyLimit<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>
+) {
+  if (items.length === 0) return;
+  const limit = Math.max(
+    1,
+    Math.min(Math.trunc(concurrency) || 1, items.length)
+  );
+  let nextIndex = 0;
+  const runners = Array.from({ length: limit }, async () => {
+    while (nextIndex < items.length) {
+      const currentIndex = nextIndex++;
+      await worker(items[currentIndex]);
+    }
+  });
+  await Promise.all(runners);
+}
 
 function isNetworkDevice(device: {
   deviceType: string;
@@ -683,6 +714,17 @@ async function checkDevice(
         model: device.model ?? result.sysDescr?.slice(0, 160) ?? null,
       });
     }
+    const latencyMetric: CollectedMetric | null =
+      result.snmpLatencyMs !== undefined
+        ? {
+            category: "health",
+            metricKey: "device_snmp_latency",
+            label: "Latência SNMP",
+            valueNumeric: result.snmpLatencyMs,
+            valueText: `${result.snmpLatencyMs} ms`,
+            unit: " ms",
+          }
+        : null;
     if (device.deviceType === "printer") {
       const printerMetrics =
         "printerMetrics" in result ? (result.printerMetrics ?? []) : [];
@@ -705,14 +747,18 @@ async function checkDevice(
             : null,
         durationMs: Date.now() - collectionStartedAt,
       });
+      if (latencyMetric) collectedMetrics.push(latencyMetric);
     } else if (device.deviceType === "ups") {
       collectedMetrics = (result.upsMetrics ?? []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);
+      if (latencyMetric) collectedMetrics.push(latencyMetric);
     } else if (device.deviceType === "thermostat") {
       collectedMetrics = (result.environmentMetrics ?? []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);
+      if (latencyMetric) collectedMetrics.push(latencyMetric);
     } else if ("networkMetrics" in result) {
       collectedMetrics = (result.networkMetrics ?? []) as CollectedMetric[];
+      if (latencyMetric) collectedMetrics.push(latencyMetric);
       await replaceDeviceMetrics(device.id, collectedMetrics);
       await recordInterfaceMetricHistory(
         device.id,
@@ -722,19 +768,10 @@ async function checkDevice(
     } else if ("systemHealthMetrics" in result) {
       collectedMetrics = (result.systemHealthMetrics ??
         []) as CollectedMetric[];
+      if (latencyMetric) collectedMetrics.push(latencyMetric);
       await replaceDeviceMetrics(device.id, collectedMetrics);
-    }
-    if (result.snmpLatencyMs !== undefined) {
-      collectedMetrics.push({
-        category: "health",
-        metricKey: "device_snmp_latency",
-        label: "Latência SNMP",
-        valueNumeric: result.snmpLatencyMs,
-        valueText: `${result.snmpLatencyMs} ms`,
-        unit: " ms",
-      });
-      if ("networkMetrics" in result || "systemHealthMetrics" in result)
-        await replaceDeviceMetrics(device.id, collectedMetrics);
+    } else if (latencyMetric) {
+      collectedMetrics.push(latencyMetric);
     }
     await evaluateMetricAlerts(device, collectedMetrics);
     const previousStp =
@@ -804,26 +841,32 @@ async function checkDevice(
   }
 }
 
-export async function runPollingCycle() {
-  await expireStaleAgentDevices();
-  const devices = await listDevicesForPolling();
-  const now = Date.now();
-  await Promise.all(
-    devices
-      .filter(device => {
-        const intervalSec =
-          device.status === "offline"
-            ? OFFLINE_RETRY_INTERVAL_SEC
-            : isNetworkDevice(device)
-              ? NETWORK_TRAFFIC_INTERVAL_SEC
-              : device.monitoringIntervalSec;
-        return (
-          !device.lastCheckedAt ||
-          now - device.lastCheckedAt.getTime() >= intervalSec * 1000
-        );
-      })
-      .map(checkDevice)
-  );
+export async function runPollingCycle(options?: { concurrency?: number }) {
+  if (cycleInFlight) return cycleInFlight;
+  cycleInFlight = (async () => {
+    await expireStaleAgentDevices();
+    const devices = await listDevicesForPolling();
+    const now = Date.now();
+    const dueDevices = devices.filter(device => {
+      const intervalSec =
+        device.status === "offline"
+          ? OFFLINE_RETRY_INTERVAL_SEC
+          : isNetworkDevice(device)
+            ? NETWORK_TRAFFIC_INTERVAL_SEC
+            : device.monitoringIntervalSec;
+      return (
+        !device.lastCheckedAt ||
+        now - device.lastCheckedAt.getTime() >= intervalSec * 1000
+      );
+    });
+    const concurrency = getPollingConcurrency(
+      options?.concurrency !== undefined ? String(options.concurrency) : undefined
+    );
+    await runWithConcurrencyLimit(dueDevices, concurrency, checkDevice);
+  })().finally(() => {
+    cycleInFlight = null;
+  });
+  return cycleInFlight;
 }
 
 export function startPollingWorker() {

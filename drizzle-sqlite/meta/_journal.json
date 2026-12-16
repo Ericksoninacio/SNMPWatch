@@ -113,6 +113,20 @@
       "when": 1797433544868,
       "tag": "0015_whatsapp_group_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0016_whatsapp_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797510000000,
+      "tag": "0017_whatsapp_attachments",
+      "breakpoints": true
     }
   ]
 }
