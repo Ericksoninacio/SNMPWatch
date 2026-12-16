@@ -76,6 +76,31 @@ function formatPhone(phone: string) {
   return phone.startsWith("+") ? phone : `+${phone}`;
 }
 
+function isGroupConversationId(conversationId: string) {
+  return conversationId.endsWith("@g.us");
+}
+
+function formatConversationName(conversationId: string) {
+  if (isGroupConversationId(conversationId)) {
+    const groupId = conversationId.slice(0, -"@g.us".length);
+    return `Grupo ${groupId.slice(-8)}`;
+  }
+  return formatPhone(conversationId);
+}
+
+function formatConversationAddress(conversationId: string) {
+  return isGroupConversationId(conversationId)
+    ? "Grupo do WhatsApp"
+    : formatPhone(conversationId);
+}
+
+function conversationIdFromAddress(value: string) {
+  const trimmed = value.trim();
+  return isGroupConversationId(trimmed)
+    ? trimmed
+    : trimmed.replace(/\D/g, "");
+}
+
 function getInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "WA";
@@ -186,9 +211,10 @@ function WhatsAppInbox({
   const [seenMessageIds, setSeenMessageIds] = useState(() =>
     readSeenMessages(userId)
   );
+  const messageDraftsRef = useRef(new Map<string, string>());
   const selectedMessagesQuery = trpc.whatsapp.listMessages.useQuery(
     {
-      phoneNumber: selectedPhone ?? undefined,
+      conversationId: selectedPhone ?? undefined,
       limit: HISTORY_PAGE_SIZE,
     },
     {
@@ -226,9 +252,9 @@ function WhatsAppInbox({
   const conversations = useMemo(() => {
     const grouped = new Map<string, typeof messages>();
     for (const item of messages) {
-      const current = grouped.get(item.remotePhone) ?? [];
+      const current = grouped.get(item.conversationId) ?? [];
       current.push(item);
-      grouped.set(item.remotePhone, current);
+      grouped.set(item.conversationId, current);
     }
 
     return Array.from(grouped.entries())
@@ -247,7 +273,7 @@ function WhatsAppInbox({
         ).length;
         return {
           phone,
-          name: contactName || formatPhone(phone),
+          name: contactName || formatConversationName(phone),
           messages: sorted,
           lastMessage,
           unreadCount,
@@ -265,7 +291,7 @@ function WhatsAppInbox({
   const selectedThreadMessages = useMemo(() => {
     if (!selectedPhone) return [];
     const latestMessages = [
-      ...messages.filter(item => item.remotePhone === selectedPhone),
+      ...messages.filter(item => item.conversationId === selectedPhone),
       ...(selectedMessagesQuery.data ?? []),
     ];
     const byId = new Map<number, (typeof messages)[number]>();
@@ -286,7 +312,7 @@ function WhatsAppInbox({
         );
         return {
           phone: selectedPhone,
-          name: summary?.name ?? formatPhone(selectedPhone),
+          name: summary?.name ?? formatConversationName(selectedPhone),
           messages: selectedThreadMessages,
           lastMessage:
             selectedThreadMessages[selectedThreadMessages.length - 1] ??
@@ -335,13 +361,6 @@ function WhatsAppInbox({
     loadingOlderRef.current = false;
   }, [selectedPhone]);
 
-  useEffect(() => {
-    if (selectedPhone || !conversations.length) return;
-    if (window.matchMedia("(min-width: 1024px)").matches) {
-      setSelectedPhone(conversations[0].phone);
-    }
-  }, [selectedPhone, conversations]);
-
   const newestMessageId =
     selectedThreadMessages[selectedThreadMessages.length - 1]?.id ?? null;
 
@@ -375,8 +394,12 @@ function WhatsAppInbox({
   }, [selectedPhone, selectedThreadMessages.length, newestMessageId]);
 
   const sendMessage = trpc.whatsapp.send.useMutation({
-    onSuccess: () => {
-      setMessage("");
+    onSuccess: (_result, variables) => {
+      const sentConversationId = conversationIdFromAddress(
+        variables.phoneNumber
+      );
+      messageDraftsRef.current.delete(sentConversationId);
+      if (selectedPhone === sentConversationId) setMessage("");
       shouldStickToBottomRef.current = true;
       setNewMessagesAvailable(false);
       void utils.whatsapp.listMessages.invalidate();
@@ -422,12 +445,26 @@ function WhatsAppInbox({
     : [];
 
   const openConversation = (phone: string) => {
+    if (selectedPhone) messageDraftsRef.current.set(selectedPhone, message);
+    setMessage(messageDraftsRef.current.get(phone) ?? "");
     shouldStickToBottomRef.current = true;
     setNewMessagesAvailable(false);
     setSelectedPhone(phone);
     setMobileView("chat");
     setMessageSearch("");
     setMessageSearchOpen(false);
+    setMenuOpen(false);
+  };
+
+  const closeConversation = () => {
+    if (selectedPhone) messageDraftsRef.current.set(selectedPhone, message);
+    setSelectedPhone(null);
+    setMessage("");
+    setMessageSearch("");
+    setMessageSearchOpen(false);
+    setMenuOpen(false);
+    setNewMessagesAvailable(false);
+    setMobileView("list");
   };
 
   const startConversation = (event: FormEvent<HTMLFormElement>) => {
@@ -443,6 +480,8 @@ function WhatsAppInbox({
       toast.error("Informe o telefone com +, DDI e número do destinatário");
       return;
     }
+    if (selectedPhone) messageDraftsRef.current.set(selectedPhone, message);
+    setMessage(messageDraftsRef.current.get(digits) ?? "");
     shouldStickToBottomRef.current = true;
     setNewMessagesAvailable(false);
     setSelectedPhone(digits);
@@ -460,7 +499,9 @@ function WhatsAppInbox({
     }
     if (!message.trim()) return;
     sendMessage.mutate({
-      phoneNumber: formatPhone(selectedConversation.phone),
+      phoneNumber: isGroupConversationId(selectedConversation.phone)
+        ? selectedConversation.phone
+        : formatPhone(selectedConversation.phone),
       message: message.trim(),
     });
   };
@@ -492,7 +533,7 @@ function WhatsAppInbox({
     setIsLoadingOlder(true);
     try {
       const page = await utils.whatsapp.listMessages.fetch({
-        phoneNumber: selectedPhone,
+        conversationId: selectedPhone,
         beforeId: oldestMessage.id,
         beforeCreatedAt: new Date(oldestMessage.createdAt),
         limit: HISTORY_PAGE_SIZE,
@@ -868,9 +909,10 @@ function WhatsAppInbox({
               <header className="z-10 flex h-[60px] shrink-0 items-center gap-3 border-b border-[#e9edef] bg-[#f0f2f5] px-3 dark:border-[#2a3942] dark:bg-[#202c33] sm:px-5">
                 <button
                   type="button"
-                  onClick={() => setMobileView("list")}
+                  onClick={closeConversation}
                   className="rounded-full p-2 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10 lg:hidden"
-                  aria-label="Voltar às conversas"
+                  aria-label="Fechar conversa sem apagar o histórico"
+                  title="Fechar conversa"
                 >
                   <ArrowLeft className="h-5 w-5" />
                 </button>
@@ -885,8 +927,8 @@ function WhatsAppInbox({
                   </p>
                   <p className="truncate text-xs text-[#667781] dark:text-[#8696a0]">
                     {isConnected
-                      ? `WhatsApp · ${formatPhone(selectedConversation.phone)}`
-                      : `${connectionLabel(status)} · ${formatPhone(selectedConversation.phone)}`}
+                      ? `WhatsApp · ${formatConversationAddress(selectedConversation.phone)}`
+                      : `${connectionLabel(status)} · ${formatConversationAddress(selectedConversation.phone)}`}
                   </p>
                 </div>
                 {messageSearchOpen && (
@@ -912,6 +954,15 @@ function WhatsAppInbox({
                   </div>
                 )}
                 <div className="relative flex items-center gap-1 text-[#54656f] dark:text-[#aebac1]">
+                  <button
+                    type="button"
+                    onClick={closeConversation}
+                    className="rounded-full p-2.5 transition hover:bg-black/5 dark:hover:bg-white/10"
+                    aria-label="Fechar conversa sem apagar o histórico"
+                    title="Fechar conversa · histórico mantido"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setMessageSearchOpen(value => !value)}
@@ -1049,6 +1100,11 @@ function WhatsAppInbox({
                               <article
                                 className={`max-w-[88%] rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] sm:max-w-[75%] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`}
                               >
+                                {item.senderName && !outbound && (
+                                  <p className="mb-1 text-[11px] font-semibold text-[#008f72] dark:text-[#8dd9c5]">
+                                    {item.senderName}
+                                  </p>
+                                )}
                                 <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.45]">
                                   {item.content}
                                 </p>
@@ -1136,9 +1192,12 @@ function WhatsAppInbox({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setMessage(value => `${value}${value ? " " : ""}😊`)
-                  }
+                  onClick={() => {
+                    const nextMessage = `${message}${message ? " " : ""}😊`;
+                    setMessage(nextMessage);
+                    if (selectedPhone)
+                      messageDraftsRef.current.set(selectedPhone, nextMessage);
+                  }}
                   className="mb-1 rounded-full p-2 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
                   aria-label="Inserir emoji"
                   title="Inserir emoji"
@@ -1148,7 +1207,12 @@ function WhatsAppInbox({
                 <textarea
                   ref={messageInputRef}
                   value={message}
-                  onChange={event => setMessage(event.target.value)}
+                  onChange={event => {
+                    const nextMessage = event.target.value;
+                    setMessage(nextMessage);
+                    if (selectedPhone)
+                      messageDraftsRef.current.set(selectedPhone, nextMessage);
+                  }}
                   onKeyDown={handleComposerKeyDown}
                   placeholder="Digite uma mensagem"
                   aria-label="Mensagem"

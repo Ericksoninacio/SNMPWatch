@@ -6,8 +6,10 @@ import { join } from "node:path";
 import {
   extractWhatsAppText,
   formatSignedWhatsAppMessage,
+  normalizeWhatsAppConversationId,
   normalizeWhatsAppNumber,
   shouldDelegateWhatsAppReconnectToBaileys,
+  toWhatsAppJid,
   toPersistedWhatsAppMessage,
 } from "./whatsapp/service";
 
@@ -23,6 +25,21 @@ describe("WhatsApp formatting and validation", () => {
       "incluindo o DDI"
     );
     expect(() => normalizeWhatsAppNumber("+55 abc 11988887777")).toThrow(
+      "número de telefone válido"
+    );
+  });
+
+  it("accepts group JIDs as conversation identifiers without treating them as phone numbers", () => {
+    const groupJid = "120363123456789012-1700000000@g.us";
+    expect(normalizeWhatsAppConversationId(groupJid)).toBe(groupJid);
+    expect(normalizeWhatsAppConversationId("120363123456789012-1700000000@G.US")).toBe(
+      groupJid
+    );
+    expect(toWhatsAppJid(groupJid)).toBe(groupJid);
+    expect(toWhatsAppJid("+55 (11) 98888-7777")).toBe(
+      "5511988887777@s.whatsapp.net"
+    );
+    expect(() => normalizeWhatsAppConversationId("abc@g.us")).toThrow(
       "número de telefone válido"
     );
   });
@@ -87,6 +104,53 @@ describe("WhatsApp incoming message text extraction", () => {
       status: "sent",
       contactName: null,
     });
+  });
+
+  it("persists inbound group messages by group JID and keeps the sender distinct", () => {
+    const stored = toPersistedWhatsAppMessage(
+      {
+        key: {
+          remoteJid: "120363123456789012-1700000000@g.us",
+          participant: "5511999990000@s.whatsapp.net",
+          participantAlt: "5511888880000@c.us",
+          fromMe: false,
+          id: "group-message-1",
+        },
+        messageTimestamp: 1_765_800_000,
+        pushName: "Operadora Maria",
+        message: { conversation: "Porta da sala está aberta" },
+      } as never,
+      "Suporte de infraestrutura"
+    );
+
+    expect(stored).toMatchObject({
+      waMessageId: "group-message-1",
+      direction: "inbound",
+      remotePhone: "5511888880000",
+      conversationId: "120363123456789012-1700000000@g.us",
+      contactName: "Suporte de infraestrutura",
+      senderName: "Operadora Maria",
+      content: "Porta da sala está aberta",
+    });
+  });
+
+  it("does not persist WhatsApp status broadcasts or group status posts", () => {
+    expect(
+      toPersistedWhatsAppMessage({
+        key: { remoteJid: "status@broadcast", fromMe: false },
+        message: { conversation: "status" },
+      } as never)
+    ).toBeNull();
+    expect(
+      toPersistedWhatsAppMessage({
+        key: {
+          remoteJid: "120363123456789012-1700000000@g.us",
+          fromMe: false,
+        },
+        isGroupStatus: true,
+        message: { conversation: "status" },
+      } as never)
+    ).toBeNull();
   });
 });
 

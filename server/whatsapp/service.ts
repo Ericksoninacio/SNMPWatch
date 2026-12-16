@@ -137,32 +137,60 @@ export function extractWhatsAppText(message: WAMessage["message"]): string {
   return "[Mensagem sem texto]";
 }
 
-function getPhoneFromMessage(message: WAMessage): string | null {
-  const candidates = [message.key.remoteJidAlt, message.key.remoteJid].filter(
-    (jid): jid is string => typeof jid === "string"
-  );
-  const phoneJid = candidates.find(
-    jid => jid.endsWith("@s.whatsapp.net") || jid.endsWith("@c.us")
-  );
-  if (!phoneJid) return null;
-  const digits = phoneJid.split("@")[0].split(":")[0].replace(/\D/g, "");
+function getPhoneFromJid(jid: string | null | undefined): string | null {
+  if (
+    !jid ||
+    (!jid.endsWith("@s.whatsapp.net") && !jid.endsWith("@c.us"))
+  ) {
+    return null;
+  }
+  const digits = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
   return digits.length >= 8 && digits.length <= 15 ? digits : null;
 }
 
+function getPhoneFromMessage(message: WAMessage): string | null {
+  const isGroup = message.key.remoteJid?.endsWith("@g.us") ?? false;
+  const candidates = isGroup
+    ? [message.key.participantAlt, message.key.participant]
+    : [message.key.remoteJidAlt, message.key.remoteJid];
+  for (const candidate of candidates) {
+    const phone = getPhoneFromJid(candidate);
+    if (phone) return phone;
+  }
+  return null;
+}
+
+export function normalizeWhatsAppConversationId(value: string): string {
+  const trimmed = value.trim();
+  const groupMatch = trimmed.match(/^(\d+(?:-\d+)*)@g\.us$/i);
+  if (groupMatch) return `${groupMatch[1]}@g.us`;
+  return normalizeWhatsAppNumber(trimmed);
+}
+
+export function toWhatsAppJid(value: string): string {
+  const conversationId = normalizeWhatsAppConversationId(value);
+  return conversationId.endsWith("@g.us")
+    ? conversationId
+    : `${conversationId}@s.whatsapp.net`;
+}
+
 export function toPersistedWhatsAppMessage(
-  message: WAMessage
+  message: WAMessage,
+  groupName?: string | null
 ): Parameters<typeof createIncomingWhatsAppMessage>[0] | null {
   const remoteJid = message.key.remoteJid ?? "";
   if (
     !remoteJid ||
     remoteJid === "status@broadcast" ||
-    remoteJid.endsWith("@g.us") ||
-    remoteJid.endsWith("@newsletter")
+    remoteJid.endsWith("@newsletter") ||
+    message.isGroupStatus
   ) {
     return null;
   }
-  const phone = getPhoneFromMessage(message);
-  if (!phone) return null;
+  const isGroup = remoteJid.endsWith("@g.us");
+  const conversationId = isGroup ? remoteJid : getPhoneFromMessage(message);
+  if (!conversationId) return null;
+  const participantPhone = isGroup ? getPhoneFromMessage(message) : null;
 
   const isFromMe = Boolean(message.key.fromMe);
   const unixSeconds = Number(message.messageTimestamp);
@@ -173,12 +201,20 @@ export function toPersistedWhatsAppMessage(
   return {
     waMessageId: message.key.id ?? null,
     direction: isFromMe ? "outbound" : "inbound",
-    remotePhone: phone,
+    remotePhone: isGroup ? participantPhone ?? "" : conversationId,
+    conversationId,
     snmpUserId: null,
     snmpUserName: null,
-    contactName: isFromMe
-      ? null
-      : message.pushName?.trim().slice(0, 120) || null,
+    contactName: isGroup
+      ? groupName?.trim().slice(0, 120) ||
+        `Grupo ${remoteJid.split("@")[0]}`
+      : isFromMe
+        ? null
+        : message.pushName?.trim().slice(0, 120) || null,
+    senderName:
+      isGroup && !isFromMe
+        ? message.pushName?.trim().slice(0, 120) || null
+        : null,
     content: extractWhatsAppText(message.message),
     status: isFromMe ? "sent" : "received",
     failureReason: null,
@@ -224,6 +260,11 @@ class WhatsAppService {
   private retryTimer: NodeJS.Timeout | null = null;
   private socket: Socket | null = null;
   private authStore: AuthStore | null = null;
+  private readonly groupSubjectCache = new Map<string, string>();
+  private readonly pendingGroupSubjectLookups = new Map<
+    string,
+    Promise<string | null>
+  >();
   private connectTask: Promise<void> | null = null;
   private pendingCredSave: Promise<void> = Promise.resolve();
   private generation = 0;
@@ -323,7 +364,8 @@ class WhatsAppService {
         "O WhatsApp não está conectado. Aguarde ou peça ao administrador para parear a sessão"
       );
     }
-    const phone = normalizeWhatsAppNumber(input.phoneNumber);
+    const conversationId = normalizeWhatsAppConversationId(input.phoneNumber);
+    const isGroup = conversationId.endsWith("@g.us");
     const signedText = formatSignedWhatsAppMessage(
       input.userName,
       input.message
@@ -331,10 +373,12 @@ class WhatsAppService {
     const rowId = await createWhatsAppMessage({
       waMessageId: null,
       direction: "outbound",
-      remotePhone: phone,
+      remotePhone: isGroup ? "" : conversationId,
+      conversationId,
       snmpUserId: input.userId,
       snmpUserName: input.userName!.trim(),
       contactName: null,
+      senderName: null,
       content: signedText,
       status: "pending",
       failureReason: null,
@@ -342,7 +386,7 @@ class WhatsAppService {
     });
 
     try {
-      const result = await socket.sendMessage(`${phone}@s.whatsapp.net`, {
+      const result = await socket.sendMessage(toWhatsAppJid(conversationId), {
         text: signedText,
       });
       if (!result) throw new Error("Sem confirmação de envio");
@@ -365,16 +409,18 @@ class WhatsAppService {
   }
 
   listMessages(input: {
+    conversationId?: string;
     phoneNumber?: string;
     limit?: number;
     beforeId?: number;
     beforeCreatedAt?: Date;
   }) {
-    const phoneNumber = input.phoneNumber
-      ? normalizeWhatsAppNumber(input.phoneNumber)
+    const conversationId = input.conversationId ?? input.phoneNumber;
+    const normalizedConversationId = conversationId
+      ? normalizeWhatsAppConversationId(conversationId)
       : undefined;
     return listWhatsAppMessages({
-      phoneNumber,
+      conversationId: normalizedConversationId,
       limit: input.limit ?? 100,
       beforeId: input.beforeId,
       beforeCreatedAt: input.beforeCreatedAt,
@@ -449,7 +495,9 @@ class WhatsAppService {
       });
       const persistSyncedMessages = (messages: WAMessage[]) => {
         void Promise.all(
-          messages.map(message => this.persistSyncedMessage(message))
+          messages.map(message =>
+            this.persistSyncedMessage(message, currentSocket)
+          )
         ).catch(() => {
           console.warn("[WhatsApp] Falha ao persistir uma mensagem recebida");
         });
@@ -598,8 +646,37 @@ class WhatsAppService {
     this.setState("attention_required");
   }
 
-  private async persistSyncedMessage(message: WAMessage): Promise<void> {
-    const record = toPersistedWhatsAppMessage(message);
+  private async getGroupSubject(
+    socket: Socket,
+    groupJid: string
+  ): Promise<string | null> {
+    const cachedSubject = this.groupSubjectCache.get(groupJid);
+    if (cachedSubject) return cachedSubject;
+    const pendingLookup = this.pendingGroupSubjectLookups.get(groupJid);
+    if (pendingLookup) return pendingLookup;
+
+    const lookup = socket
+      .groupMetadata(groupJid)
+      .then(metadata => {
+        const subject = metadata.subject?.trim();
+        if (subject) this.groupSubjectCache.set(groupJid, subject);
+        return subject || null;
+      })
+      .catch(() => null)
+      .finally(() => this.pendingGroupSubjectLookups.delete(groupJid));
+    this.pendingGroupSubjectLookups.set(groupJid, lookup);
+    return lookup;
+  }
+
+  private async persistSyncedMessage(
+    message: WAMessage,
+    socket: Socket
+  ): Promise<void> {
+    const remoteJid = message.key.remoteJid ?? "";
+    const groupName = remoteJid.endsWith("@g.us")
+      ? await this.getGroupSubject(socket, remoteJid)
+      : null;
+    const record = toPersistedWhatsAppMessage(message, groupName);
     if (!record) return;
     await createIncomingWhatsAppMessage(record);
   }

@@ -1733,6 +1733,7 @@ export async function updateWhatsAppMessageStatusById(
 }
 
 export async function listWhatsAppMessages(input: {
+  conversationId?: string;
   phoneNumber?: string;
   limit?: number;
   beforeId?: number;
@@ -1753,13 +1754,14 @@ export async function listWhatsAppMessages(input: {
       : input.beforeId
         ? lt(whatsappMessages.id, input.beforeId)
         : undefined;
+  const conversationId = input.conversationId ?? input.phoneNumber;
   return db
     .select()
     .from(whatsappMessages)
     .where(
       and(
-        input.phoneNumber
-          ? eq(whatsappMessages.remotePhone, input.phoneNumber)
+        conversationId
+          ? eq(whatsappMessages.conversationId, conversationId)
           : undefined,
         beforeCursor
       )

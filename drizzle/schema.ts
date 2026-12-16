@@ -451,11 +451,13 @@ export const whatsappMessages = sqliteTable(
     waMessageId: text("waMessageId"),
     direction: text("direction", { enum: ["inbound", "outbound"] }).notNull(),
     remotePhone: text("remotePhone").notNull(),
+    conversationId: text("conversationId").notNull().default(""),
     snmpUserId: integer("snmpUserId").references(() => users.id, {
       onDelete: "set null",
     }),
     snmpUserName: text("snmpUserName"),
     contactName: text("contactName"),
+    senderName: text("senderName"),
     content: text("content").notNull(),
     status: text("status", {
       enum: ["received", "pending", "sent", "failed", "delivered", "read"],
@@ -471,6 +473,9 @@ export const whatsappMessages = sqliteTable(
       table.remotePhone,
       table.createdAt
     ),
+    conversationCreatedAt: index(
+      "whatsappMessages_conversation_created_idx"
+    ).on(table.conversationId, table.createdAt),
   })
 );
 

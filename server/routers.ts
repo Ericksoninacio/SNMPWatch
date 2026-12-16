@@ -1001,7 +1001,8 @@ export const appRouter = router({
     listMessages: localProcedure
       .input(
         z.object({
-          phoneNumber: z.string().trim().max(32).optional(),
+          conversationId: z.string().trim().max(64).optional(),
+          phoneNumber: z.string().trim().max(64).optional(),
           limit: z.number().int().min(1).max(200).optional(),
           beforeId: z.number().int().positive().optional(),
           beforeCreatedAt: z.date().optional(),
@@ -1024,7 +1025,7 @@ export const appRouter = router({
     send: localProcedure
       .input(
         z.object({
-          phoneNumber: z.string().trim().min(1).max(32),
+          phoneNumber: z.string().trim().min(1).max(64),
           message: z.string().trim().min(1).max(4000),
         })
       )
