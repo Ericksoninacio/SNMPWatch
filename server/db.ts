@@ -1508,7 +1508,20 @@ export async function listTopologyGraph() {
       observedAt: new Date(),
     });
   }
-  return { devices: deviceRows, stp: stpRows, ports: portRows, links: [...linkRows, ...syntheticLinks] };
+  const latencyByDevice = new Map(
+    metricRows
+      .filter(row => row.metricKey === "device_snmp_latency")
+      .map(row => [row.deviceId, row.valueNumeric])
+  );
+  return {
+    devices: deviceRows.map(device => ({
+      ...device,
+      snmpLatencyMs: latencyByDevice.get(device.id) ?? null,
+    })),
+    stp: stpRows,
+    ports: portRows,
+    links: [...linkRows, ...syntheticLinks],
+  };
 }
 
 export async function recordDeviceCheck(
