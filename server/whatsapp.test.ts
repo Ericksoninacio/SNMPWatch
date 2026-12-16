@@ -8,6 +8,7 @@ import {
   formatSignedWhatsAppMessage,
   normalizeWhatsAppNumber,
   shouldDelegateWhatsAppReconnectToBaileys,
+  toPersistedWhatsAppMessage,
 } from "./whatsapp/service";
 
 describe("WhatsApp formatting and validation", () => {
@@ -65,6 +66,27 @@ describe("WhatsApp incoming message text extraction", () => {
     expect(extractWhatsAppText({ audioMessage: {} } as never)).toBe(
       "[Mídia recebida]"
     );
+  });
+
+  it("persists messages sent from the linked phone as outbound messages", () => {
+    const stored = toPersistedWhatsAppMessage({
+      key: {
+        remoteJid: "5511999990000@s.whatsapp.net",
+        fromMe: true,
+        id: "phone-message-1",
+      },
+      messageTimestamp: 1_765_800_000,
+      message: { conversation: "Enviada pelo celular" },
+    } as never);
+
+    expect(stored).toMatchObject({
+      waMessageId: "phone-message-1",
+      direction: "outbound",
+      remotePhone: "5511999990000",
+      content: "Enviada pelo celular",
+      status: "sent",
+      contactName: null,
+    });
   });
 });
 

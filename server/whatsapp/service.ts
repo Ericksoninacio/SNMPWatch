@@ -149,6 +149,43 @@ function getPhoneFromMessage(message: WAMessage): string | null {
   return digits.length >= 8 && digits.length <= 15 ? digits : null;
 }
 
+export function toPersistedWhatsAppMessage(
+  message: WAMessage
+): Parameters<typeof createIncomingWhatsAppMessage>[0] | null {
+  const remoteJid = message.key.remoteJid ?? "";
+  if (
+    !remoteJid ||
+    remoteJid === "status@broadcast" ||
+    remoteJid.endsWith("@g.us") ||
+    remoteJid.endsWith("@newsletter")
+  ) {
+    return null;
+  }
+  const phone = getPhoneFromMessage(message);
+  if (!phone) return null;
+
+  const isFromMe = Boolean(message.key.fromMe);
+  const unixSeconds = Number(message.messageTimestamp);
+  const createdAt =
+    Number.isFinite(unixSeconds) && unixSeconds > 0
+      ? new Date(unixSeconds * 1000)
+      : new Date();
+  return {
+    waMessageId: message.key.id ?? null,
+    direction: isFromMe ? "outbound" : "inbound",
+    remotePhone: phone,
+    snmpUserId: null,
+    snmpUserName: null,
+    contactName: isFromMe
+      ? null
+      : message.pushName?.trim().slice(0, 120) || null,
+    content: extractWhatsAppText(message.message),
+    status: isFromMe ? "sent" : "received",
+    failureReason: null,
+    createdAt,
+  };
+}
+
 function getDisconnectCode(error: unknown): number | null {
   const record = asRecord(error);
   const output = asRecord(record?.output);
@@ -393,6 +430,7 @@ class WhatsAppService {
         },
         logger,
         autoConnect: false,
+        emitOwnEvents: false,
       });
       socket = currentSocket;
       this.socket = currentSocket;
@@ -409,13 +447,18 @@ class WhatsAppService {
       currentSocket.ev.on("connection.update", update => {
         void this.handleConnectionUpdate(currentSocket, generation, update);
       });
-      currentSocket.ev.on("messages.upsert", event => {
-        if (event.type !== "notify") return;
+      const persistSyncedMessages = (messages: WAMessage[]) => {
         void Promise.all(
-          event.messages.map(message => this.persistIncomingMessage(message))
+          messages.map(message => this.persistSyncedMessage(message))
         ).catch(() => {
           console.warn("[WhatsApp] Falha ao persistir uma mensagem recebida");
         });
+      };
+      currentSocket.ev.on("messages.upsert", event => {
+        persistSyncedMessages(event.messages);
+      });
+      currentSocket.ev.on("messaging-history.set", event => {
+        persistSyncedMessages(event.messages);
       });
       currentSocket.ev.on("messages.update", updates => {
         for (const item of updates) {
@@ -555,36 +598,10 @@ class WhatsAppService {
     this.setState("attention_required");
   }
 
-  private async persistIncomingMessage(message: WAMessage): Promise<void> {
-    if (message.key.fromMe) return;
-    const remoteJid = message.key.remoteJid ?? "";
-    if (
-      !remoteJid ||
-      remoteJid === "status@broadcast" ||
-      remoteJid.endsWith("@g.us") ||
-      remoteJid.endsWith("@newsletter")
-    ) {
-      return;
-    }
-    const phone = getPhoneFromMessage(message);
-    if (!phone) return;
-    const unixSeconds = Number(message.messageTimestamp);
-    const createdAt =
-      Number.isFinite(unixSeconds) && unixSeconds > 0
-        ? new Date(unixSeconds * 1000)
-        : new Date();
-    await createIncomingWhatsAppMessage({
-      waMessageId: message.key.id ?? null,
-      direction: "inbound",
-      remotePhone: phone,
-      snmpUserId: null,
-      snmpUserName: null,
-      contactName: message.pushName?.trim().slice(0, 120) || null,
-      content: extractWhatsAppText(message.message),
-      status: "received",
-      failureReason: null,
-      createdAt,
-    });
+  private async persistSyncedMessage(message: WAMessage): Promise<void> {
+    const record = toPersistedWhatsAppMessage(message);
+    if (!record) return;
+    await createIncomingWhatsAppMessage(record);
   }
 
   private getConnectedPhone(jid: string | undefined): string | null {
