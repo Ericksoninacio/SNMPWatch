@@ -36,6 +36,7 @@ import { ENV } from "./_core/env";
 import { hashPassword } from "./passwords";
 
 let _db: ReturnType<typeof drizzle> | null = null;
+const deletingDeviceIds = new Set<number>();
 
 export async function getDb() {
   if (!_db) {
@@ -565,17 +566,22 @@ export async function updateDevice(id: number, input: Partial<InsertDevice>) {
 export async function deleteDevice(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const deviceAlerts = await db
-    .select({ id: alerts.id })
-    .from(alerts)
-    .where(eq(alerts.deviceId, id));
-  if (deviceAlerts.length)
-    await db.delete(alertOccurrences).where(
-      inArray(alertOccurrences.alertId, deviceAlerts.map(alert => alert.id))
-    );
-  await db.delete(alerts).where(eq(alerts.deviceId, id));
-  await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, id));
-  await db.delete(devices).where(eq(devices.id, id));
+  deletingDeviceIds.add(id);
+  try {
+    const deviceAlerts = await db
+      .select({ id: alerts.id })
+      .from(alerts)
+      .where(eq(alerts.deviceId, id));
+    if (deviceAlerts.length)
+      await db.delete(alertOccurrences).where(
+        inArray(alertOccurrences.alertId, deviceAlerts.map(alert => alert.id))
+      );
+    await db.delete(alerts).where(eq(alerts.deviceId, id));
+    await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, id));
+    await db.delete(devices).where(eq(devices.id, id));
+  } finally {
+    deletingDeviceIds.delete(id);
+  }
   return { id };
 }
 
@@ -730,7 +736,7 @@ export async function listAlerts() {
       updatedAt: alerts.updatedAt,
     })
     .from(alerts)
-    .leftJoin(devices, eq(devices.id, alerts.deviceId))
+    .innerJoin(devices, eq(devices.id, alerts.deviceId))
     .orderBy(asc(alerts.id));
 }
 
@@ -761,6 +767,7 @@ export async function openOperationalAlert(input: {
 }) {
   const db = await getDb();
   if (!db) return undefined;
+  if (deletingDeviceIds.has(input.deviceId)) return undefined;
   const device = await db
     .select({ source: devices.source, ignoreAlerts: devices.ignoreAlerts })
     .from(devices)
@@ -768,7 +775,12 @@ export async function openOperationalAlert(input: {
     .limit(1);
   // O equipamento continua sendo coletado e exibido, mas não gera incidentes,
   // ocorrências ou notificações enquanto esta opção estiver ativa.
-  if (device[0]?.ignoreAlerts) return undefined;
+  if (
+    !device[0] ||
+    device[0].ignoreAlerts ||
+    deletingDeviceIds.has(input.deviceId)
+  )
+    return undefined;
   const now = new Date();
   const detailsJson = input.details ? JSON.stringify(input.details) : null;
   const existing = await db
@@ -785,6 +797,7 @@ export async function openOperationalAlert(input: {
     .limit(1);
 
   if (existing[0]) {
+    if (deletingDeviceIds.has(input.deviceId)) return undefined;
     const current = existing[0];
     const reopensResolvedIncident = current.status === "resolved";
     const shouldRecordOccurrence = Boolean(input.recordOccurrence || reopensResolvedIncident);
@@ -822,6 +835,7 @@ export async function openOperationalAlert(input: {
     };
   }
 
+  if (deletingDeviceIds.has(input.deviceId)) return undefined;
   const inserted = await db.insert(alerts).values({
     deviceId: input.deviceId,
     type: input.type,

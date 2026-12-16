@@ -460,6 +460,7 @@ export default function Devices({
       toast.success("Dispositivo removido");
       void query.refetch();
       void utils.overview.summary.invalidate();
+      void utils.alerts.list.invalidate();
     },
     onError: error =>
       toast.error(error.message || "Não foi possível remover o dispositivo"),
