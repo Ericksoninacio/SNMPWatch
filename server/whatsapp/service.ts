@@ -84,7 +84,7 @@ export function formatSignedWhatsAppMessage(
       `A mensagem deve ter no máximo ${MAX_TEXT_LENGTH} caracteres`
     );
   }
-  return `*${name}*\n${body}`;
+  return `*${name}*:\n${body}`;
 }
 
 export function extractWhatsAppText(message: WAMessage["message"]): string {

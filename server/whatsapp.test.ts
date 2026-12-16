@@ -29,7 +29,7 @@ describe("WhatsApp formatting and validation", () => {
 
   it("signs the text with the authenticated user's registered name", () => {
     expect(formatSignedWhatsAppMessage("Maria\nSilva", "Olá, tudo bem?")).toBe(
-      "*Maria Silva*\nOlá, tudo bem?"
+      "*Maria Silva*:\nOlá, tudo bem?"
     );
   });
 

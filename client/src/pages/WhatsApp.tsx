@@ -376,17 +376,36 @@ function WhatsAppInbox({
   }, [selectedPhone, selectedThreadMessages.length, newestMessageId]);
 
   const sendMessage = trpc.whatsapp.send.useMutation({
-    onSuccess: async () => {
+    onSuccess: () => {
       setMessage("");
       shouldStickToBottomRef.current = true;
       setNewMessagesAvailable(false);
-      await utils.whatsapp.listMessages.invalidate();
-      await messagesQuery.refetch();
-      messageInputRef.current?.focus();
+      void utils.whatsapp.listMessages.invalidate();
+      void messagesQuery.refetch();
       toast.success("Mensagem enviada");
     },
     onError: error => toast.error(error.message || "Não foi possível enviar"),
   });
+
+  useEffect(() => {
+    if (
+      sendMessage.isPending ||
+      (!sendMessage.isSuccess && !sendMessage.isError)
+    ) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      const input = messageInputRef.current;
+      if (!input || input.disabled) return;
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    sendMessage.isError,
+    sendMessage.isPending,
+    sendMessage.isSuccess,
+  ]);
 
   const filteredConversations = conversations.filter(conversation => {
     const matchesSearch = `${conversation.name} ${conversation.phone}`
