@@ -227,11 +227,31 @@ export default function Topology() {
     });
 
     if (anchor) next.set(anchor.id, { x: WIDTH / 2, y: 95 });
-    orderedByLevel.forEach((deviceIds, level) => {
+    const minX = NODE_W / 2 + 28;
+    const maxX = WIDTH - NODE_W / 2 - 28;
+    sortedLevels.forEach(level => {
       if (level === 0) return;
-      const firstX = WIDTH / 2 - ((deviceIds.length - 1) * columnGap) / 2;
-      deviceIds.forEach((deviceId, index) => {
-        next.set(deviceId, { x: firstX + index * columnGap, y: 95 + level * 185 });
+      const deviceIds = orderedByLevel.get(level) ?? [];
+      const groups = new Map<number | null, number[]>();
+      deviceIds.forEach(deviceId => {
+        const parent = topologyLevels.parentById.get(deviceId) ?? null;
+        groups.set(parent, [...(groups.get(parent) ?? []), deviceId]);
+      });
+      let cursor = minX;
+      const placed = new Map<number, number>();
+      for (const [parentId, children] of groups) {
+        const parentX = parentId === null ? WIDTH / 2 : next.get(parentId)?.x ?? WIDTH / 2;
+        const groupWidth = (children.length - 1) * columnGap;
+        const start = Math.max(cursor, parentX - groupWidth / 2);
+        children.forEach((deviceId, index) => placed.set(deviceId, start + index * columnGap));
+        cursor = start + groupWidth + columnGap;
+      }
+      const values = [...placed.values()];
+      const left = Math.min(...values);
+      const right = Math.max(...values);
+      const shift = left < minX ? minX - left : right > maxX ? maxX - right : 0;
+      placed.forEach((x, deviceId) => {
+        next.set(deviceId, { x: x + shift, y: 95 + level * 185 });
       });
     });
     return next;
