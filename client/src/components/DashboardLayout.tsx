@@ -61,6 +61,7 @@ import { Input } from "./ui/input";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/" },
+  { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
   { icon: Boxes, label: "Dispositivos", path: "/dispositivos" },
   { icon: Printer, label: "Impressoras", path: "/impressoras" },
   { icon: Network, label: "Equipamentos de rede", path: "/rede" },
@@ -76,7 +77,6 @@ const menuItems = [
   { icon: Router, label: "Grupos e setores", path: "/grupos" },
   { icon: Settings2, label: "Configurações", path: "/configuracoes" },
   { icon: Users, label: "Usuários", path: "/usuarios" },
-  { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
