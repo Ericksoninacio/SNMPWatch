@@ -168,92 +168,49 @@ export default function Topology() {
       });
       return next;
     }
-    // Cada nível representa um salto de conexão a partir do core. Assim,
-    // um caminho linear fica vertical: core, vizinho, próximo vizinho etc.
-    const levels = new Map<number, typeof ordered>();
-    const connectedMaxLevel = Math.max(...Array.from(topologyLevels.levels.values()), 0);
-    ordered.forEach(device => {
-      // Equipamentos ativos sem LLDP ficam abaixo de toda a parte conectada.
-      // Quando o polling descobrir um enlace, o BFS passa a atribuir o nível
-      // real e o equipamento se encaixa automaticamente na próxima atualização.
-      const level = topologyLevels.levels.get(device.id) ?? connectedMaxLevel + 1;
-      const devicesAtLevel = levels.get(level) ?? [];
-      devicesAtLevel.push(device);
-      levels.set(level, devicesAtLevel);
-    });
-    const maxWidth = Math.max(...Array.from(levels.values()).map(items => items.length), 1);
-    // A distância menor mantém os grupos próximos. O limite inferior evita que
-    // os cards se sobreponham quando uma sublinha contém muitos switches.
-    const columnGap = Math.max(180, Math.min(270, (WIDTH - 260) / maxWidth));
-    const orderedByLevel = new Map<number, number[]>();
-    const sortedLevels = [...levels.keys()].sort((left, right) => left - right);
-
-    sortedLevels.forEach(level => {
-      const devicesAtLevel = levels.get(level) ?? [];
-      if (level === 0) {
-        orderedByLevel.set(level, devicesAtLevel.map(device => device.id));
-        return;
+    // Fat-tree: a largura de cada ramo é calculada pelos seus próprios
+    // descendentes. Assim, cada pai fica acima do centro dos seus filhos,
+    // em vez de todos os níveis serem centralizados no mapa inteiro.
+    if (!anchor) return next;
+    const childrenByParent = new Map<number, typeof ordered>();
+    const knownIds = new Set(networkDevices.map(device => device.id));
+    for (const device of ordered) {
+      if (device.id === anchor.id) continue;
+      const parentId = topologyLevels.parentById.get(device.id);
+      const effectiveParent = parentId !== undefined && knownIds.has(parentId) ? parentId : anchor.id;
+      const children = childrenByParent.get(effectiveParent) ?? [];
+      children.push(device);
+      childrenByParent.set(effectiveParent, children);
+    }
+    childrenByParent.forEach(children =>
+      children.sort((left, right) => topologyRank(left) - topologyRank(right) || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress))
+    );
+    const leafGap = 185;
+    const leafCount = (deviceId: number): number => {
+      const children = childrenByParent.get(deviceId) ?? [];
+      if (children.length === 0) return 1;
+      return children.reduce((total, child) => total + leafCount(child.id), 0);
+    };
+    const placeSubtree = (device: typeof ordered[number], left: number, depth: number): { right: number; center: number } => {
+      const children = childrenByParent.get(device.id) ?? [];
+      if (children.length === 0) {
+        const center = left + leafGap / 2;
+        next.set(device.id, { x: center, y: 95 + depth * 185 });
+        return { right: left + leafGap, center };
       }
-
-      // Mantém juntos os filhos do mesmo switch-pai. Como os grupos seguem a
-      // ordem da sublinha anterior, os enlaces descem sem os cruzamentos
-      // causados pela ordenação global por IP.
-      const childrenByParent = new Map<number, typeof devicesAtLevel>();
-      const withoutParent: typeof devicesAtLevel = [];
-      devicesAtLevel.forEach(device => {
-        const parent = topologyLevels.parentById.get(device.id);
-        if (parent === undefined) {
-          withoutParent.push(device);
-          return;
-        }
-        const children = childrenByParent.get(parent) ?? [];
-        children.push(device);
-        childrenByParent.set(parent, children);
+      let cursor = left;
+      const centers: number[] = [];
+      children.forEach(child => {
+        const result = placeSubtree(child, cursor, depth + 1);
+        cursor = result.right;
+        centers.push(result.center);
       });
-
-      const previousOrder = orderedByLevel.get(level - 1) ?? [];
-      const previousIndex = new Map(previousOrder.map((id, index) => [id, index]));
-      const orderedIds: number[] = [];
-      [...childrenByParent.entries()]
-        .sort(([left], [right]) => (previousIndex.get(left) ?? Number.MAX_SAFE_INTEGER) - (previousIndex.get(right) ?? Number.MAX_SAFE_INTEGER))
-        .forEach(([, children]) => {
-          children.sort((left, right) => topologyRank(left) - topologyRank(right) || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress));
-          children.forEach(child => orderedIds.push(child.id));
-        });
-      withoutParent
-        .sort((left, right) => topologyRank(left) - topologyRank(right) || ipSortKey(left.ipAddress) - ipSortKey(right.ipAddress))
-        .forEach(device => orderedIds.push(device.id));
-      orderedByLevel.set(level, orderedIds);
-    });
-
-    if (anchor) next.set(anchor.id, { x: WIDTH / 2, y: 95 });
-    const minX = NODE_W / 2 + 28;
-    const maxX = WIDTH - NODE_W / 2 - 28;
-    sortedLevels.forEach(level => {
-      if (level === 0) return;
-      const deviceIds = orderedByLevel.get(level) ?? [];
-      const groups = new Map<number | null, number[]>();
-      deviceIds.forEach(deviceId => {
-        const parent = topologyLevels.parentById.get(deviceId) ?? null;
-        groups.set(parent, [...(groups.get(parent) ?? []), deviceId]);
-      });
-      let cursor = minX;
-      const placed = new Map<number, number>();
-      for (const [parentId, children] of groups) {
-        const parentX = parentId === null ? WIDTH / 2 : next.get(parentId)?.x ?? WIDTH / 2;
-        const groupWidth = (children.length - 1) * columnGap;
-        const start = Math.max(cursor, parentX - groupWidth / 2);
-        children.forEach((deviceId, index) => placed.set(deviceId, start + index * columnGap));
-        cursor = start + groupWidth + columnGap;
-      }
-      const values = [...placed.values()];
-      const left = Math.min(...values);
-      const right = Math.max(...values);
-      const shift = left < minX ? minX - left : right > maxX ? maxX - right : 0;
-      placed.forEach((x, deviceId) => {
-        next.set(deviceId, { x: x + shift, y: 95 + level * 185 });
-      });
-    });
+      const center = (centers[0] + centers[centers.length - 1]) / 2;
+      next.set(device.id, { x: center, y: 95 + depth * 185 });
+      return { right: cursor, center };
+    };
+    const treeWidth = Math.max(leafGap, leafCount(anchor.id) * leafGap);
+    placeSubtree(anchor, WIDTH / 2 - treeWidth / 2, 0);
     return next;
   }, [layoutMode, networkDevices, positions, topologyLevels, towerAnchorId]);
 
