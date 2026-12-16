@@ -76,6 +76,7 @@ const menuItems = [
   { icon: Router, label: "Grupos e setores", path: "/grupos" },
   { icon: Settings2, label: "Configurações", path: "/configuracoes" },
   { icon: Users, label: "Usuários", path: "/usuarios" },
+  { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";

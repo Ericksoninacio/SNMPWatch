@@ -58,6 +58,7 @@ Primeiro acesso: usuário `admin`, senha `admin`. **Troque a senha logo após en
 |---|---|---|
 | `PORT` | `3000` | Porta HTTP |
 | `SQLITE_DATABASE_PATH` | `./data/snmpwatch.sqlite` | Caminho do arquivo SQLite |
+| `WHATSAPP_AUTH_DATABASE_PATH` | `./data/whatsapp-auth/session.sqlite` | Caminho local do banco privado da sessão Baileys |
 | `AUTH_MODE` | `local` | `local` (usuários do próprio sistema) ou `manus` (OAuth Manus legado) |
 | `SNMPWATCH_AUTH_SECRET` | *(vazio)* | Segredo que assina as sessões. **Defina uma chave aleatória longa.** Sem ela o sistema usa um valor padrão público, o que não é seguro fora de desenvolvimento |
 | `SNMPWATCH_SMTP_ENCRYPTION_KEY` | *(vazio)* | Chave que criptografa (AES-256-GCM) a senha SMTP salva. Defina uma chave aleatória longa e estável |
@@ -70,6 +71,37 @@ Gerar uma chave aleatória: `openssl rand -base64 48`.
 ## Usuários e permissões
 
 Na tela **Usuários**, administradores cadastram contas e marcam **Administrador**. O último administrador não pode ser removido. As senhas são guardadas com hash scrypt e a sessão é um cookie assinado.
+
+## Atendimento WhatsApp no Windows
+
+O módulo usa `@whiskeysockets/baileys` 7.2.3 por WebSocket. Não inicia navegador, Puppeteer, Chromium, Docker ou container. O servidor conecta uma única conta do WhatsApp; todos os usuários autenticados compartilham a sessão e o histórico. Cada envio recebe no servidor a assinatura `Olá! Aqui é [nome cadastrado]: [mensagem]`.
+
+Instale as dependências e aplique as migrações no PowerShell ou Prompt de Comando:
+
+```bat
+pnpm install
+pnpm approve-builds
+pnpm check
+pnpm db:migrate
+pnpm dev
+```
+
+Se `pnpm approve-builds` abrir a lista de scripts, aprove somente `@whiskeysockets/baileys` e `better-sqlite3`. O primeiro valida a versão do Node. O segundo instala o módulo SQLite nativo. O workspace já declara esses dois pacotes como builds permitidos.
+
+Depois de entrar no SNMPWatch, um administrador abre **Atendimento WhatsApp** e lê o QR Code em **WhatsApp → Dispositivos conectados → Conectar dispositivo**. O pareamento ocorre na tela do SNMPWatch; o serviço inicia automaticamente com o servidor e tenta reconectar após interrupções temporárias. Mantenha somente um processo do SNMPWatch conectado a cada número. Se a sessão for removida no telefone ou substituída por outro processo, um administrador deve iniciar novo pareamento.
+
+A sessão fica em `data/whatsapp-auth/session.sqlite`, fora do controle de versão. Esse arquivo contém chaves privadas da conta. Restrinja as permissões NTFS da pasta ao usuário que executa o servidor, ao SYSTEM e aos administradores do Windows. Em PowerShell, use:
+
+```powershell
+$sessionDir = ".\data\whatsapp-auth"
+New-Item -ItemType Directory -Force $sessionDir | Out-Null
+$account = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+icacls $sessionDir /inheritance:r /grant:r "$($account):(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /T
+```
+
+Execute o comando com a mesma conta Windows usada para iniciar o SNMPWatch. Ative também a criptografia BitLocker no volume. O histórico, incluindo o conteúdo das mensagens, fica no SQLite principal e permanece até ser removido junto com o banco. Grupos e arquivos de mídia não são baixados; mensagens de mídia recebidas são registradas como marcador de conteúdo.
+
+Baileys é uma biblioteca comunitária, não oficial e não afiliada ao WhatsApp/Meta. O projeto não cobra uma assinatura de API para usá-la, mas depende de uma conta WhatsApp e de conexão à internet. Mudanças no protocolo podem interromper o serviço e o WhatsApp pode restringir uma conta. Use apenas para conversas esperadas pelos destinatários; o módulo não oferece disparos em massa.
 
 ## Notificações por e-mail (Gmail)
 

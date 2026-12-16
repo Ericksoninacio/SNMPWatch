@@ -12,6 +12,7 @@ import Topology from "@/pages/Topology";
 import Alertas from "@/pages/Alertas";
 import WindowsComputers from "@/pages/WindowsComputers";
 import WindowsComputerDetail from "@/pages/WindowsComputerDetail";
+import WhatsApp from "@/pages/WhatsApp";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -73,6 +74,9 @@ function Router() {
       </Route>
       <Route path="/usuarios">
         <Users />
+      </Route>
+      <Route path="/whatsapp">
+        <WhatsApp />
       </Route>
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

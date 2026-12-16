@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  index,
   integer,
   real,
   sqliteTable,
@@ -443,6 +444,36 @@ export const topologyLinks = sqliteTable(
   table => ({ topologyLinkUnique: uniqueIndex("topologyLinks_device_port").on(table.deviceId, table.localPort) })
 );
 
+export const whatsappMessages = sqliteTable(
+  "whatsappMessages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    waMessageId: text("waMessageId"),
+    direction: text("direction", { enum: ["inbound", "outbound"] }).notNull(),
+    remotePhone: text("remotePhone").notNull(),
+    snmpUserId: integer("snmpUserId").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    snmpUserName: text("snmpUserName"),
+    contactName: text("contactName"),
+    content: text("content").notNull(),
+    status: text("status", {
+      enum: ["received", "pending", "sent", "failed", "delivered", "read"],
+    }).notNull(),
+    failureReason: text("failureReason"),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+  },
+  table => ({
+    waMessageIdUnique: uniqueIndex("whatsappMessages_wa_id_unique").on(
+      table.waMessageId
+    ),
+    remotePhoneCreatedAt: index("whatsappMessages_phone_created_idx").on(
+      table.remotePhone,
+      table.createdAt
+    ),
+  })
+);
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Device = typeof devices.$inferSelect;
@@ -471,3 +502,5 @@ export type InsertGlpiComputerType = typeof glpiComputerTypes.$inferInsert;
 export type StpSnapshot = typeof stpSnapshots.$inferSelect;
 export type StpPort = typeof stpPorts.$inferSelect;
 export type TopologyLink = typeof topologyLinks.$inferSelect;
+export type WhatsAppMessage = typeof whatsappMessages.$inferSelect;
+export type InsertWhatsAppMessage = typeof whatsappMessages.$inferInsert;

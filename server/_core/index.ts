@@ -14,6 +14,7 @@ import { startPollingWorker } from "../polling";
 import { startGlpiSyncWorker } from "../glpiSync";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../agent";
+import { whatsappService } from "../whatsapp/service";
 
 async function runDatabaseMigrations() {
   const db = await getDb();
@@ -81,8 +82,23 @@ async function startServer() {
     console.log(`Server listening on port ${port}`);
     startPollingWorker();
     startGlpiSyncWorker();
+    void whatsappService.start().catch(() => {
+      console.warn("[WhatsApp] Não foi possível iniciar o serviço");
+    });
   });
 }
+
+let shuttingDown = false;
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[Server] Encerrando após ${signal}`);
+  await whatsappService.stop();
+  process.exit(0);
+}
+
+process.once("SIGINT", () => void shutdown("SIGINT"));
+process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
 startServer().catch(error => {
   console.error(error);

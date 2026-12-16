@@ -80,6 +80,7 @@ import {
 } from "./glpi";
 import { syncConfiguredGlpi } from "./glpiSync";
 import { decryptGroqToken, encryptGroqToken, explainWithGroq, getGroqAiConfigForClient, GROQ_DEFAULTS, testGroqConnection } from "./groqAi";
+import { whatsappService } from "./whatsapp/service";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -986,6 +987,76 @@ export const appRouter = router({
         })
       )
       .mutation(({ input }) => testConfiguredEmail(input.recipient)),
+  }),
+
+  whatsapp: router({
+    getStatus: localProcedure.query(({ ctx }) => {
+      ctx.res.setHeader("Cache-Control", "no-store, private");
+      return whatsappService.getStatus();
+    }),
+    getQr: localAdminProcedure.query(({ ctx }) => {
+      ctx.res.setHeader("Cache-Control", "no-store, private");
+      return { qr: whatsappService.getQr() };
+    }),
+    listMessages: localProcedure
+      .input(
+        z.object({
+          phoneNumber: z.string().trim().max(32).optional(),
+        })
+      )
+      .query(({ ctx, input }) => {
+        ctx.res.setHeader("Cache-Control", "no-store, private");
+        try {
+          return whatsappService.listMessages(input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Número de telefone inválido",
+          });
+        }
+      }),
+    send: localProcedure
+      .input(
+        z.object({
+          phoneNumber: z.string().trim().min(1).max(32),
+          message: z.string().trim().min(1).max(4000),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await whatsappService.sendMessage({
+            phoneNumber: input.phoneNumber,
+            message: input.message,
+            userId: ctx.user.id,
+            userName: ctx.user.name,
+          });
+        } catch (error) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Não foi possível enviar a mensagem",
+          });
+        }
+      }),
+    resetSession: localAdminProcedure.mutation(async () => {
+      try {
+        await whatsappService.resetSession();
+        return { success: true as const };
+      } catch (error) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível reiniciar o pareamento",
+        });
+      }
+    }),
   }),
 
   backup: router({

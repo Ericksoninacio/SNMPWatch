@@ -14,6 +14,7 @@ import {
   glpiComputerTypes,
   glpiSettings,
   groqAiSettings,
+  InsertWhatsAppMessage,
   InsertDevice,
   InsertDeviceMetric,
   InsertNetworkRange,
@@ -25,6 +26,7 @@ import {
   stpSnapshots,
   topologyLinks,
   weatherSettings,
+  whatsappMessages,
   users,
 } from "../drizzle/schema";
 import {
@@ -1682,4 +1684,69 @@ export async function updateNetworkRangeDiscovery(id: number) {
     .update(networkRanges)
     .set({ lastDiscoveryAt: new Date() })
     .where(eq(networkRanges.id, id));
+}
+
+export async function createWhatsAppMessage(input: InsertWhatsAppMessage) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const result = await db.insert(whatsappMessages).values(input);
+  return Number(result.lastInsertRowid);
+}
+
+export async function createIncomingWhatsAppMessage(
+  input: InsertWhatsAppMessage
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(whatsappMessages).values(input).onConflictDoNothing();
+}
+
+export async function updateWhatsAppMessage(
+  id: number,
+  update: Partial<
+    Pick<
+      InsertWhatsAppMessage,
+      "waMessageId" | "status" | "failureReason"
+    >
+  >
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(whatsappMessages).set(update).where(eq(whatsappMessages.id, id));
+}
+
+export async function updateWhatsAppMessageStatusById(
+  waMessageId: string,
+  status: "delivered" | "read"
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(whatsappMessages)
+    .set({ status })
+    .where(
+      and(
+        eq(whatsappMessages.waMessageId, waMessageId),
+        eq(whatsappMessages.direction, "outbound")
+      )
+    );
+}
+
+export async function listWhatsAppMessages(input: {
+  phoneNumber?: string;
+  limit?: number;
+}) {
+  const db = await getDb();
+  if (!db) return [];
+  const limit = Math.max(1, Math.min(input.limit ?? 100, 200));
+  return db
+    .select()
+    .from(whatsappMessages)
+    .where(
+      input.phoneNumber
+        ? eq(whatsappMessages.remotePhone, input.phoneNumber)
+        : undefined
+    )
+    .orderBy(desc(whatsappMessages.createdAt), desc(whatsappMessages.id))
+    .limit(limit);
 }
