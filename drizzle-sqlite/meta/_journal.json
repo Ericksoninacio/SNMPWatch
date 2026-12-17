@@ -127,6 +127,20 @@
       "when": 1797510000000,
       "tag": "0017_whatsapp_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797530000000,
+      "tag": "0018_whatsapp_reactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797540000000,
+      "tag": "0019_whatsapp_contacts",
+      "breakpoints": true
     }
   ]
 }

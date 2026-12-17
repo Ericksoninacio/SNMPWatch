@@ -460,12 +460,13 @@ export const whatsappMessages = sqliteTable(
     senderName: text("senderName"),
     content: text("content").notNull(),
     mediaType: text("mediaType", {
-      enum: ["image", "sticker", "audio", "document", "video"],
+      enum: ["image", "sticker", "audio", "document", "video", "link_preview"],
     }),
     mediaMimeType: text("mediaMimeType"),
     mediaFileName: text("mediaFileName"),
     mediaOriginalName: text("mediaOriginalName"),
     mediaSizeBytes: integer("mediaSizeBytes"),
+    reactions: text("reactions"),
     status: text("status", {
       enum: ["received", "pending", "sent", "failed", "delivered", "read"],
     }).notNull(),
@@ -484,6 +485,33 @@ export const whatsappMessages = sqliteTable(
       "whatsappMessages_conversation_created_idx"
     ).on(table.conversationId, table.createdAt),
   })
+);
+
+export const whatsappContacts = sqliteTable(
+  "whatsappContacts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    phone: text("phone").notNull(),
+    lid: text("lid"),
+    name: text("name"),
+    notify: text("notify"),
+    username: text("username"),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt").default(now).notNull(),
+  },
+  table => ({
+    phoneUnique: uniqueIndex("whatsappContacts_phone_unique").on(table.phone),
+  })
+);
+
+export const whatsappContactSyncState = sqliteTable(
+  "whatsappContactSyncState",
+  {
+    id: integer("id").primaryKey(),
+    initialSnapshotCompletedAt: timestamp("initialSnapshotCompletedAt"),
+    lastSyncAt: timestamp("lastSyncAt"),
+    lastError: text("lastError"),
+  }
 );
 
 export type User = typeof users.$inferSelect;
@@ -516,3 +544,7 @@ export type StpPort = typeof stpPorts.$inferSelect;
 export type TopologyLink = typeof topologyLinks.$inferSelect;
 export type WhatsAppMessage = typeof whatsappMessages.$inferSelect;
 export type InsertWhatsAppMessage = typeof whatsappMessages.$inferInsert;
+export type WhatsAppContact = typeof whatsappContacts.$inferSelect;
+export type InsertWhatsAppContact = typeof whatsappContacts.$inferInsert;
+export type WhatsAppContactSyncState =
+  typeof whatsappContactSyncState.$inferSelect;

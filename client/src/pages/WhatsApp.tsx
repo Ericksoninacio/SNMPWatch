@@ -64,6 +64,60 @@ function formatFileSize(bytes?: number | null) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function extractFirstHttpUrl(text: string): string | null {
+  const match = text.match(/https?:\/\/[^\s<>"']+/i);
+  if (!match) return null;
+  try {
+    const url = new URL(match[0].replace(/[).,;!?]+$/, ""));
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+type StoredReaction = { senderId: string; emoji: string };
+
+function parseReactions(raw: string | null | undefined): StoredReaction[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is StoredReaction =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as StoredReaction).senderId === "string" &&
+        typeof (item as StoredReaction).emoji === "string" &&
+        (item as StoredReaction).emoji.trim().length > 0
+    );
+  } catch {
+    return [];
+  }
+}
+
+function groupReactions(reactions: StoredReaction[]) {
+  const groups = new Map<string, { emoji: string; senders: string[] }>();
+  for (const reaction of reactions) {
+    const existing = groups.get(reaction.emoji);
+    if (existing) {
+      existing.senders.push(reaction.senderId);
+    } else {
+      groups.set(reaction.emoji, {
+        emoji: reaction.emoji,
+        senders: [reaction.senderId],
+      });
+    }
+  }
+  return Array.from(groups.values());
+}
+
+function formatReactionSender(senderId: string) {
+  if (senderId === "me") return "Você";
+  return senderId.split("@")[0].split(":")[0] || senderId;
+}
+
 function classifyAttachmentFile(
   file: File,
   requested: "image" | "audio" | "document" | "auto"
@@ -154,6 +208,20 @@ function formatConversationAddress(conversationId: string) {
   return isGroupConversationId(conversationId)
     ? "Grupo do WhatsApp"
     : formatPhone(conversationId);
+}
+
+function getContactDisplayName(contact: {
+  phone: string;
+  name?: string | null;
+  notify?: string | null;
+  username?: string | null;
+}) {
+  return (
+    contact.name?.trim() ||
+    contact.notify?.trim() ||
+    contact.username?.replace(/^@/, "").trim() ||
+    formatPhone(contact.phone)
+  );
 }
 
 function conversationIdFromAddress(value: string) {
@@ -268,8 +336,15 @@ function WhatsAppInbox({
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [message, setMessage] = useState("");
   const [newChatOpen, setNewChatOpen] = useState(false);
-  const [newChatPhone, setNewChatPhone] = useState("");
+  const [newChatSearch, setNewChatSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const contactsQuery = trpc.whatsapp.listContacts.useQuery(undefined, {
+    enabled: newChatOpen,
+    refetchInterval: newChatOpen ? 10_000 : false,
+    refetchOnWindowFocus: true,
+    retry: 2,
+    staleTime: 0,
+  });
   const [seenMessageIds, setSeenMessageIds] = useState(() =>
     readSeenMessages(userId)
   );
@@ -331,6 +406,43 @@ function WhatsAppInbox({
         ? "connecting"
         : "disabled")) as ConnectionStatus;
   const isConnected = status === "connected";
+  const contacts = contactsQuery.data ?? [];
+  const contactsByPhone = useMemo(
+    () => new Map(contacts.map(contact => [contact.phone, contact])),
+    [contacts]
+  );
+  const normalizedContactSearch = newChatSearch
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+  const filteredContacts = useMemo(() => {
+    const digitsSearch = newChatSearch.replace(/\D/g, "");
+    return contacts
+      .filter(contact => {
+        if (!normalizedContactSearch) return true;
+        const displayName = getContactDisplayName(contact);
+        const username = (contact.username ?? "").replace(/^@/, "");
+        return (
+          displayName.toLocaleLowerCase("pt-BR").includes(normalizedContactSearch) ||
+          username.toLocaleLowerCase("pt-BR").includes(normalizedContactSearch) ||
+          (digitsSearch.length > 0 && contact.phone.includes(digitsSearch))
+        );
+      })
+      .sort(
+        (left, right) =>
+          getContactDisplayName(left).localeCompare(
+            getContactDisplayName(right),
+            "pt-BR"
+          ) || left.phone.localeCompare(right.phone)
+      );
+  }, [contacts, newChatSearch, normalizedContactSearch]);
+  const manualPhoneDigits = useMemo(() => {
+    const trimmed = newChatSearch.trim();
+    if (!trimmed || !/^[+\d\s().-]+$/.test(trimmed)) return null;
+    const digits = trimmed.replace(/\D/g, "");
+    if (digits.length < 8 || digits.length > 15 || digits.startsWith("0"))
+      return null;
+    return digits;
+  }, [newChatSearch]);
 
   const conversations = useMemo(() => {
     const grouped = new Map<string, typeof messages>();
@@ -351,12 +463,19 @@ function WhatsAppInbox({
         const contactName = [...sorted]
           .reverse()
           .find(item => item.contactName)?.contactName;
+        const contact = contactsByPhone.get(phone);
+        const addressBookName = contact
+          ? getContactDisplayName(contact)
+          : undefined;
         const unreadCount = sorted.filter(
           item => item.direction === "inbound" && !seenMessageIds.has(item.id)
         ).length;
         return {
           phone,
-          name: contactName || formatConversationName(phone),
+          name:
+            addressBookName ||
+            contactName ||
+            formatConversationName(phone),
           messages: sorted,
           lastMessage,
           unreadCount,
@@ -369,7 +488,7 @@ function WhatsAppInbox({
           (right.lastMessage?.id ?? 0) - (left.lastMessage?.id ?? 0) ||
           left.phone.localeCompare(right.phone)
       );
-  }, [messages, seenMessageIds]);
+  }, [messages, seenMessageIds, contactsByPhone]);
 
   const selectedThreadMessages = useMemo(() => {
     if (!selectedPhone) return [];
@@ -393,9 +512,13 @@ function WhatsAppInbox({
         const summary = conversations.find(
           item => item.phone === selectedPhone
         );
+        const contact = contactsByPhone.get(selectedPhone);
         return {
           phone: selectedPhone,
-          name: summary?.name ?? formatConversationName(selectedPhone),
+          name:
+            (contact ? getContactDisplayName(contact) : undefined) ??
+            summary?.name ??
+            formatConversationName(selectedPhone),
           messages: selectedThreadMessages,
           lastMessage:
             selectedThreadMessages[selectedThreadMessages.length - 1] ??
@@ -601,28 +724,60 @@ function WhatsAppInbox({
     setMobileView("list");
   };
 
-  const startConversation = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = newChatPhone.trim();
-    const digits = trimmed.replace(/\D/g, "");
-    if (
-      !trimmed.startsWith("+") ||
-      digits.length < 8 ||
-      digits.length > 15 ||
-      digits.startsWith("0")
-    ) {
-      toast.error("Informe o telefone com +, DDI e número do destinatário");
-      return;
-    }
+  const closeNewChat = () => {
+    setNewChatOpen(false);
+    setNewChatSearch("");
+  };
+
+  const openNewConversation = (digits: string) => {
     if (selectedPhone) messageDraftsRef.current.set(selectedPhone, message);
     setMessage(messageDraftsRef.current.get(digits) ?? "");
     shouldStickToBottomRef.current = true;
     setNewMessagesAvailable(false);
     setSelectedPhone(digits);
     setMobileView("chat");
-    setNewChatPhone("");
+    setMessageSearch("");
+    setMessageSearchOpen(false);
+    setMenuOpen(false);
+    setNewChatSearch("");
     setNewChatOpen(false);
     setTimeout(() => messageInputRef.current?.focus(), 50);
+  };
+
+  const startConversation = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (manualPhoneDigits) {
+      openNewConversation(manualPhoneDigits);
+      return;
+    }
+    const query = newChatSearch.trim().toLocaleLowerCase("pt-BR");
+    const digitsQuery = newChatSearch.replace(/\D/g, "");
+    const exactContact = query
+      ? contacts.find(contact => {
+          const displayName = getContactDisplayName(contact).toLocaleLowerCase(
+            "pt-BR"
+          );
+          const username = (contact.username ?? "")
+            .replace(/^@/, "")
+            .toLocaleLowerCase("pt-BR");
+          return (
+            displayName === query ||
+            (username.length > 0 && username === query) ||
+            (digitsQuery.length >= 8 && contact.phone === digitsQuery)
+          );
+        })
+      : undefined;
+    if (exactContact) {
+      openNewConversation(exactContact.phone);
+      return;
+    }
+    if (query && filteredContacts.length === 1) {
+      openNewConversation(filteredContacts[0].phone);
+      return;
+    }
+    toast.error(
+      "Selecione um contato ou informe o telefone com +, DDI e número do destinatário"
+    );
   };
 
   const clearPendingAttachment = () => {
@@ -1066,7 +1221,9 @@ function WhatsAppInbox({
                             ? `${last.direction === "outbound" ? "Você: " : ""}${
                                 last.mediaType === "image"
                                   ? `📷 ${last.content === "[Imagem]" ? "Imagem" : last.content}`
-                                  : last.mediaType === "sticker"
+                                  : last.mediaType === "link_preview"
+                                    ? `🔗 ${last.content}`
+                                    : last.mediaType === "sticker"
                                     ? "Figurinha"
                                     : last.mediaType === "audio"
                                       ? "🎵 Áudio"
@@ -1335,6 +1492,10 @@ function WhatsAppInbox({
                         const isAudio = item.mediaType === "audio";
                         const isVideo = item.mediaType === "video";
                         const isDocument = item.mediaType === "document";
+                        const isLinkPreview = item.mediaType === "link_preview";
+                        const linkPreviewUrl = isLinkPreview
+                          ? extractFirstHttpUrl(item.content)
+                          : null;
                         const hasRenderableMedia =
                           Boolean(item.mediaFileName) &&
                           !failedMediaIds.has(item.id);
@@ -1375,6 +1536,9 @@ function WhatsAppInbox({
                             return next;
                           });
                         };
+                        const reactionGroups = groupReactions(
+                          parseReactions(item.reactions)
+                        );
                         return (
                           <Fragment key={item.id}>
                             {showDay && (
@@ -1387,13 +1551,16 @@ function WhatsAppInbox({
                             <div
                               className={`flex ${outbound ? "justify-end" : "justify-start"}`}
                             >
-                              <article
-                                className={
-                                  isStickerRendered
-                                    ? "max-w-[88%] p-1 sm:max-w-[75%]"
-                                    : `max-w-[88%] rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] sm:max-w-[75%] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`
-                                }
+                              <div
+                                className={`flex max-w-[88%] flex-col sm:max-w-[75%] ${outbound ? "items-end" : "items-start"}`}
                               >
+                                <article
+                                  className={
+                                    isStickerRendered
+                                      ? "p-1"
+                                      : `w-fit max-w-full rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`
+                                  }
+                                >
                                 {item.senderName && !outbound && (
                                   <p
                                     className={`mb-1 text-[11px] font-semibold text-[#008f72] dark:text-[#8dd9c5] ${
@@ -1522,9 +1689,52 @@ function WhatsAppInbox({
                                       </span>
                                     </div>
                                   ))}
+                                {isLinkPreview &&
+                                  hasRenderableMedia &&
+                                  (linkPreviewUrl ? (
+                                    <a
+                                      href={linkPreviewUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title="Abrir link"
+                                      className="mb-1.5 block w-fit overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
+                                    >
+                                      <img
+                                        src={mediaSrc}
+                                        alt="Prévia do link"
+                                        loading="lazy"
+                                        onError={markMediaFailed}
+                                        className="max-h-56 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
+                                      />
+                                    </a>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setLightboxImage({
+                                          id: item.id,
+                                          src: mediaSrc,
+                                          caption: item.content,
+                                          sender:
+                                            item.senderName ||
+                                            (outbound ? "Você" : null),
+                                        })
+                                      }
+                                      className="mb-1.5 block w-fit overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
+                                      aria-label="Ampliar prévia do link"
+                                    >
+                                      <img
+                                        src={mediaSrc}
+                                        alt="Prévia do link"
+                                        loading="lazy"
+                                        onError={markMediaFailed}
+                                        className="max-h-56 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
+                                      />
+                                    </button>
+                                  ))}
                                 {showText && (
                                   <p
-                                    className={`whitespace-pre-wrap break-words text-[14px] leading-[1.45] ${isImage || isVideo || isDocument ? "mt-1.5" : ""}`}
+                                    className={`whitespace-pre-wrap break-words text-[14px] leading-[1.45] ${isImage || isVideo || isDocument || isLinkPreview ? "mt-1.5" : ""}`}
                                   >
                                     {item.content}
                                   </p>
@@ -1554,7 +1764,30 @@ function WhatsAppInbox({
                                     Falha no envio: {item.failureReason}
                                   </p>
                                 )}
-                              </article>
+                                </article>
+                                {reactionGroups.length > 0 && (
+                                  <div
+                                    className={`relative z-10 -mt-2 flex flex-wrap items-center gap-1 px-2 ${outbound ? "justify-end" : "justify-start"}`}
+                                  >
+                                    {reactionGroups.map(group => (
+                                      <span
+                                        key={group.emoji}
+                                        title={group.senders
+                                          .map(formatReactionSender)
+                                          .join(", ")}
+                                        className="inline-flex items-center gap-1 rounded-full border border-black/5 bg-white px-1.5 py-0.5 text-xs leading-none shadow-sm dark:border-white/10 dark:bg-[#233138]"
+                                      >
+                                        <span>{group.emoji}</span>
+                                        {group.senders.length > 1 && (
+                                          <span className="text-[10px] font-medium text-[#54656f] dark:text-[#aebac1]">
+                                            {group.senders.length}
+                                          </span>
+                                        )}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </Fragment>
                         );
@@ -1825,12 +2058,12 @@ function WhatsAppInbox({
           className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 p-4"
           role="presentation"
           onMouseDown={event => {
-            if (event.target === event.currentTarget) setNewChatOpen(false);
+            if (event.target === event.currentTarget) closeNewChat();
           }}
         >
           <form
             onSubmit={startConversation}
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#202c33]"
+            className="flex max-h-[85vh] w-full max-w-md flex-col rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#202c33]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-chat-title"
@@ -1844,39 +2077,120 @@ function WhatsAppInbox({
                   Nova conversa
                 </h2>
                 <p className="mt-1 text-sm text-[#667781] dark:text-[#8696a0]">
-                  Informe o telefone com código do país e DDI.
+                  Selecione um contato do WhatsApp ou digite um número com DDI.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setNewChatOpen(false)}
+                onClick={closeNewChat}
                 className="rounded-full p-2 text-[#667781] hover:bg-[#f0f2f5] dark:hover:bg-[#2a3942]"
                 aria-label="Fechar"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <label
-              htmlFor="new-chat-phone"
-              className="mt-5 block text-xs font-semibold text-[#54656f] dark:text-[#aebac1]"
-            >
-              Telefone do WhatsApp
-            </label>
-            <input
-              id="new-chat-phone"
-              type="tel"
-              autoFocus
-              value={newChatPhone}
-              onChange={event => setNewChatPhone(event.target.value)}
-              placeholder="+5511999999999"
-              className="mt-2 h-11 w-full rounded-lg border border-[#d1d7db] bg-white px-3 text-sm text-[#111b21] outline-none focus:border-[#00a884] dark:border-[#3b4a54] dark:bg-[#2a3942] dark:text-[#e9edef]"
-            />
-            <button
-              type="submit"
-              className="mt-5 w-full rounded-lg bg-[#00a884] py-3 text-sm font-semibold text-white transition hover:bg-[#008f72]"
-            >
-              Abrir conversa
-            </button>
+            <div className="relative mt-4">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667781] dark:text-[#8696a0]" />
+              <input
+                id="new-chat-search"
+                type="text"
+                autoFocus
+                value={newChatSearch}
+                onChange={event => setNewChatSearch(event.target.value)}
+                placeholder="Pesquisar contato ou digitar número"
+                className="h-11 w-full rounded-lg border border-[#d1d7db] bg-[#f0f2f5] pl-9 pr-9 text-sm text-[#111b21] outline-none focus:border-[#00a884] dark:border-[#3b4a54] dark:bg-[#2a3942] dark:text-[#e9edef]"
+              />
+              {newChatSearch && (
+                <button
+                  type="button"
+                  onClick={() => setNewChatSearch("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[#667781] transition hover:bg-black/5 dark:text-[#8696a0] dark:hover:bg-white/10"
+                  aria-label="Limpar pesquisa"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {manualPhoneDigits && (
+              <button
+                type="button"
+                onClick={() => openNewConversation(manualPhoneDigits)}
+                className="mt-3 flex w-full items-center gap-3 rounded-lg border border-[#00a884]/40 bg-[#e7f8f3] px-3 py-2.5 text-left transition hover:bg-[#d9f4ec] dark:border-[#00a884]/50 dark:bg-[#1d3833] dark:hover:bg-[#22443d]"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white">
+                  <Plus className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-[#111b21] dark:text-[#e9edef]">
+                    Abrir conversa com número
+                  </span>
+                  <span className="block truncate text-xs text-[#667781] dark:text-[#8696a0]">
+                    {formatPhone(manualPhoneDigits)}
+                  </span>
+                </span>
+              </button>
+            )}
+            <div className="mt-3 min-h-[140px] min-w-0 flex-1 overflow-y-auto rounded-lg border border-[#e9edef] dark:border-[#2a3942]">
+              {contactsQuery.isLoading && !contacts.length ? (
+                <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-[#667781] dark:text-[#8696a0]">
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  Carregando contatos do WhatsApp…
+                </div>
+              ) : contactsQuery.isError && !contacts.length ? (
+                <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-[#667781] dark:text-[#8696a0]">
+                  <span>Não foi possível carregar os contatos do WhatsApp.</span>
+                  <button
+                    type="button"
+                    onClick={() => void contactsQuery.refetch()}
+                    className="rounded-full border border-[#d1d7db] px-3 py-1.5 text-xs font-medium text-[#111b21] hover:bg-[#f0f2f5] dark:border-[#3b4a54] dark:text-[#e9edef] dark:hover:bg-[#2a3942]"
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
+              ) : filteredContacts.length ? (
+                filteredContacts.map(contact => {
+                  const contactName = getContactDisplayName(contact);
+                  return (
+                    <button
+                      key={contact.phone}
+                      type="button"
+                      onClick={() => openNewConversation(contact.phone)}
+                      className="flex w-full items-center gap-3 border-b border-[#f0f2f5] px-3 py-2.5 text-left transition last:border-b-0 hover:bg-[#f5f6f6] dark:border-[#2a3942] dark:hover:bg-[#2a3942]"
+                    >
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${avatarTone(contact.phone)}`}
+                      >
+                        {getInitials(contactName)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-[#111b21] dark:text-[#e9edef]">
+                          {contactName}
+                        </span>
+                        <span className="block truncate text-xs text-[#667781] dark:text-[#8696a0]">
+                          {contact.username
+                            ? `@${contact.username.replace(/^@/, "")} · `
+                            : ""}
+                          {formatPhone(contact.phone)}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })
+              ) : (
+                <div className="px-4 py-8 text-center text-sm text-[#667781] dark:text-[#8696a0]">
+                  {newChatSearch.trim()
+                    ? "Nenhum contato encontrado."
+                    : "Nenhum contato do WhatsApp disponível."}
+                </div>
+              )}
+            </div>
+            <p className="mt-3 text-[11px] text-[#667781] dark:text-[#8696a0]">
+              {contactsQuery.isFetching && contacts.length > 0
+                ? "Atualizando contatos do WhatsApp…"
+                : contacts.length > 0
+                  ? `${contacts.length} contatos sincronizados com o WhatsApp.`
+                  : "Os contatos são sincronizados automaticamente com o WhatsApp conectado."}
+            </p>
           </form>
         </div>
       )}

@@ -1,15 +1,20 @@
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { useSqliteAuthState } from "@whiskeysockets/baileys";
+import { proto, useSqliteAuthState } from "@whiskeysockets/baileys";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  extractWhatsAppContact,
   extractWhatsAppMedia,
+  extractWhatsAppReaction,
+  extractWhatsAppReactionEvent,
   extractWhatsAppText,
   formatSignedWhatsAppMessage,
+  mergeWhatsAppReaction,
   normalizeWhatsAppConversationId,
   normalizeWhatsAppNumber,
+  parseWhatsAppReactions,
   shouldDelegateWhatsAppReconnectToBaileys,
   toWhatsAppJid,
   toPersistedWhatsAppMessage,
@@ -62,6 +67,57 @@ describe("WhatsApp formatting and validation", () => {
   });
 });
 
+describe("WhatsApp contact extraction", () => {
+  it("extracts phone contacts and resolves LID entries through the phone number", () => {
+    expect(
+      extractWhatsAppContact({
+        id: "5566999999999@s.whatsapp.net",
+        name: "  Carlos  ",
+        notify: "Carlinhos",
+      })
+    ).toEqual({
+      phone: "5566999999999",
+      name: "Carlos",
+      notify: "Carlinhos",
+    });
+
+    expect(
+      extractWhatsAppContact({
+        id: "123456789012345@lid",
+        lid: "123456789012345@lid",
+        phoneNumber: "5566888888888@s.whatsapp.net",
+        username: "carlos",
+      })
+    ).toEqual({
+      phone: "5566888888888",
+      lid: "123456789012345@lid",
+      username: "carlos",
+    });
+
+    expect(
+      extractWhatsAppContact({
+        id: "5566999999999:12@s.whatsapp.net",
+        name: "Carlos",
+      })
+    ).toEqual({ phone: "5566999999999", name: "Carlos" });
+  });
+
+  it("ignores groups and LID-only entries without a reachable phone number", () => {
+    expect(
+      extractWhatsAppContact({
+        id: "123456789012345@lid",
+        lid: "123456789012345@lid",
+        name: "Contato oculto",
+      })
+    ).toBeNull();
+    expect(
+      extractWhatsAppContact({ id: "120363123456789012@g.us", name: "Grupo" })
+    ).toBeNull();
+    expect(extractWhatsAppContact({ id: "123@g.us" })).toBeNull();
+    expect(extractWhatsAppContact(null)).toBeNull();
+  });
+});
+
 describe("WhatsApp incoming message text extraction", () => {
   it("reads text and nested ephemeral messages", () => {
     expect(extractWhatsAppText({ conversation: "texto" } as never)).toBe(
@@ -87,7 +143,7 @@ describe("WhatsApp incoming message text extraction", () => {
       "[Figurinha]"
     );
     expect(extractWhatsAppText({ audioMessage: {} } as never)).toBe(
-      "[Mídia recebida]"
+      "[Áudio]"
     );
   });
 
@@ -96,7 +152,13 @@ describe("WhatsApp incoming message text extraction", () => {
       extractWhatsAppMedia({
         imageMessage: { mimetype: "image/png" },
       } as never)
-    ).toEqual({ mediaType: "image", mimeType: "image/png", ext: "png" });
+    ).toEqual({
+      mediaType: "image",
+      mimeType: "image/png",
+      ext: "png",
+      originalName: null,
+      sizeBytes: null,
+    });
 
     expect(
       extractWhatsAppMedia({
@@ -106,13 +168,176 @@ describe("WhatsApp incoming message text extraction", () => {
           },
         },
       } as never)
-    ).toEqual({ mediaType: "sticker", mimeType: "image/webp", ext: "webp" });
+    ).toEqual({
+      mediaType: "sticker",
+      mimeType: "image/webp",
+      ext: "webp",
+      originalName: null,
+      sizeBytes: null,
+    });
 
     expect(
       extractWhatsAppMedia({
         imageMessage: { mimetype: "image/svg+xml" },
       } as never)
-    ).toEqual({ mediaType: "image", mimeType: "image/jpeg", ext: "jpg" });
+    ).toEqual({
+      mediaType: "image",
+      mimeType: "image/jpeg",
+      ext: "jpg",
+      originalName: null,
+      sizeBytes: null,
+    });
+  });
+
+  it("extracts link preview thumbnails from extended text messages", () => {
+    const thumbnail = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    expect(
+      extractWhatsAppMedia({
+        extendedTextMessage: {
+          text: "Notícia https://example.com/materia",
+          jpegThumbnail: thumbnail,
+        },
+      } as never)
+    ).toEqual({
+      mediaType: "link_preview",
+      mimeType: "image/jpeg",
+      ext: "jpg",
+      originalName: null,
+      sizeBytes: thumbnail.length,
+    });
+
+    expect(
+      extractWhatsAppMedia({
+        ephemeralMessage: {
+          message: {
+            extendedTextMessage: {
+              text: "https://example.com",
+              thumbnailDirectPath: "/mms/image/abc",
+              mediaKey: Buffer.alloc(32, 1),
+            },
+          },
+        },
+      } as never)
+    ).toEqual({
+      mediaType: "link_preview",
+      mimeType: "image/jpeg",
+      ext: "jpg",
+      originalName: null,
+      sizeBytes: null,
+    });
+
+    expect(
+      extractWhatsAppMedia({
+        extendedTextMessage: {
+          text: "https://example.com sem miniatura",
+        },
+      } as never)
+    ).toBeNull();
+
+    const persisted = toPersistedWhatsAppMessage({
+      key: {
+        remoteJid: "5511999990000@s.whatsapp.net",
+        fromMe: false,
+        id: "link-preview-1",
+      },
+      messageTimestamp: 1_765_800_000,
+      pushName: "Carlos",
+      message: {
+        extendedTextMessage: {
+          text: "Notícia https://example.com/materia",
+          jpegThumbnail: thumbnail,
+        },
+      },
+    } as never);
+    expect(persisted).toMatchObject({
+      mediaType: "link_preview",
+      mediaMimeType: "image/jpeg",
+      mediaSizeBytes: thumbnail.length,
+      content: "Notícia https://example.com/materia",
+    });
+  });
+
+  it("does not mistake protobuf null fields for images and handles reactions separately", () => {
+    const reactionContent = proto.Message.decode(
+      proto.Message.encode({
+        reactionMessage: {
+          key: {
+            remoteJid: "120363123456789012-1700000000@g.us",
+            fromMe: false,
+            id: "target-message-1",
+            participant: "5511999990000@s.whatsapp.net",
+          },
+          text: "👍",
+        },
+      }).finish()
+    );
+
+    expect(extractWhatsAppText(reactionContent as never)).toBe(
+      "[Mensagem sem texto]"
+    );
+    expect(extractWhatsAppMedia(reactionContent as never)).toBeNull();
+    expect(
+      toPersistedWhatsAppMessage({
+        key: {
+          remoteJid: "120363123456789012-1700000000@g.us",
+          participant: "5511999990000:2@s.whatsapp.net",
+          fromMe: false,
+          id: "reaction-message-1",
+        },
+        messageTimestamp: 1_765_800_000,
+        message: reactionContent,
+      } as never)
+    ).toBeNull();
+
+    expect(
+      extractWhatsAppReaction({
+        key: {
+          remoteJid: "120363123456789012-1700000000@g.us",
+          participant: "5511999990000:2@s.whatsapp.net",
+          fromMe: false,
+          id: "reaction-message-1",
+        },
+        message: reactionContent,
+      } as never)
+    ).toEqual({
+      targetMessageId: "target-message-1",
+      senderId: "5511999990000@s.whatsapp.net",
+      emoji: "👍",
+    });
+
+    expect(
+      extractWhatsAppReactionEvent({
+        key: { id: "target-message-1", remoteJid: "grupo@g.us" },
+        reaction: {
+          key: {
+            remoteJid: "grupo@g.us",
+            participant: "5511888880000:3@s.whatsapp.net",
+            fromMe: false,
+            id: "reaction-message-2",
+          },
+          text: "❤️",
+        },
+      })
+    ).toEqual({
+      targetMessageId: "target-message-1",
+      senderId: "5511888880000@s.whatsapp.net",
+      emoji: "❤️",
+    });
+
+    expect(mergeWhatsAppReaction([], "a", "👍")).toEqual([
+      { senderId: "a", emoji: "👍" },
+    ]);
+    expect(
+      mergeWhatsAppReaction([{ senderId: "a", emoji: "👍" }], "a", "❤️")
+    ).toEqual([{ senderId: "a", emoji: "❤️" }]);
+    expect(
+      mergeWhatsAppReaction([{ senderId: "a", emoji: "👍" }], "a", "")
+    ).toEqual([]);
+    expect(
+      parseWhatsAppReactions(
+        JSON.stringify([{ senderId: "a", emoji: "👍" }, { bad: true }])
+      )
+    ).toEqual([{ senderId: "a", emoji: "👍" }]);
   });
 
   it("persists image and sticker metadata for both direct user chats and groups", () => {
@@ -284,6 +509,12 @@ describe("WhatsApp safe media file resolution", () => {
   let mediaDirectory: string;
   let resolveSafeWhatsAppMediaFile: typeof import("./whatsapp/service").resolveSafeWhatsAppMediaFile;
   let createWhatsAppMessage: typeof import("./db").createWhatsAppMessage;
+  let findWhatsAppMessageByWaId: typeof import("./db").findWhatsAppMessageByWaId;
+  let updateWhatsAppMessageReactionsByWaId: typeof import("./db").updateWhatsAppMessageReactionsByWaId;
+  let listWhatsAppContacts: typeof import("./db").listWhatsAppContacts;
+  let upsertWhatsAppContacts: typeof import("./db").upsertWhatsAppContacts;
+  let getWhatsAppContactSyncState: typeof import("./db").getWhatsAppContactSyncState;
+  let recordWhatsAppContactSync: typeof import("./db").recordWhatsAppContactSync;
   let closeDb: typeof import("./db").closeDb;
 
   beforeAll(async () => {
@@ -310,15 +541,44 @@ describe("WhatsApp safe media file resolution", () => {
         mediaType TEXT,
         mediaMimeType TEXT,
         mediaFileName TEXT,
+        mediaOriginalName TEXT,
+        mediaSizeBytes INTEGER,
+        reactions TEXT,
         status TEXT NOT NULL,
         failureReason TEXT,
         createdAt INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE whatsappContacts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        phone TEXT NOT NULL,
+        lid TEXT,
+        name TEXT,
+        notify TEXT,
+        username TEXT,
+        createdAt INTEGER NOT NULL DEFAULT 0,
+        updatedAt INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE UNIQUE INDEX whatsappContacts_phone_unique ON whatsappContacts (phone);
+      CREATE TABLE whatsappContactSyncState (
+        id INTEGER PRIMARY KEY NOT NULL,
+        initialSnapshotCompletedAt INTEGER,
+        lastSyncAt INTEGER,
+        lastError TEXT
       );
     `);
     fixture.close();
 
     vi.resetModules();
-    ({ createWhatsAppMessage, closeDb } = await import("./db"));
+    ({
+      createWhatsAppMessage,
+      findWhatsAppMessageByWaId,
+      updateWhatsAppMessageReactionsByWaId,
+      listWhatsAppContacts,
+      upsertWhatsAppContacts,
+      getWhatsAppContactSyncState,
+      recordWhatsAppContactSync,
+      closeDb,
+    } = await import("./db"));
     ({ resolveSafeWhatsAppMediaFile } = await import("./whatsapp/service"));
   });
 
@@ -372,8 +632,122 @@ describe("WhatsApp safe media file resolution", () => {
     expect(await resolveSafeWhatsAppMediaFile(validId)).toEqual({
       filePath: join(mediaDirectory, stickerFile),
       mimeType: "image/webp",
+      mediaType: "sticker",
+      disposition: "inline",
+      downloadName: stickerFile,
+    });
+
+    const previewFile = "preview-1.jpg";
+    writeFileSync(join(mediaDirectory, previewFile), Buffer.from("JPEGDATA"));
+    const previewId = await createWhatsAppMessage({
+      waMessageId: "wa-link-preview-1",
+      direction: "inbound",
+      remotePhone: "5511999990000",
+      conversationId: "5511999990000",
+      snmpUserId: null,
+      snmpUserName: null,
+      contactName: "Carlos",
+      senderName: null,
+      content: "Notícia https://example.com/materia",
+      mediaType: "link_preview",
+      mediaMimeType: "image/jpeg",
+      mediaFileName: previewFile,
+      status: "received",
+      failureReason: null,
+      createdAt: new Date(),
+    });
+    expect(await resolveSafeWhatsAppMediaFile(previewId)).toEqual({
+      filePath: join(mediaDirectory, previewFile),
+      mimeType: "image/jpeg",
+      mediaType: "link_preview",
+      disposition: "inline",
+      downloadName: previewFile,
     });
     expect(await resolveSafeWhatsAppMediaFile(traversalId)).toBeNull();
     expect(await resolveSafeWhatsAppMediaFile(99999)).toBeNull();
+  });
+
+  it("stores reactions attached to the target message", async () => {
+    const messageId = await createWhatsAppMessage({
+      waMessageId: "wa-reaction-target-1",
+      direction: "inbound",
+      remotePhone: "5511999990000",
+      conversationId: "5511999990000",
+      snmpUserId: null,
+      snmpUserName: null,
+      contactName: "Carlos",
+      senderName: null,
+      content: "Mensagem reagida",
+      status: "received",
+      failureReason: null,
+      createdAt: new Date(),
+    });
+    expect(messageId).toBeGreaterThan(0);
+
+    await updateWhatsAppMessageReactionsByWaId(
+      "wa-reaction-target-1",
+      JSON.stringify([{ senderId: "5511888880000@s.whatsapp.net", emoji: "👍" }])
+    );
+    expect(
+      (await findWhatsAppMessageByWaId("wa-reaction-target-1"))?.reactions
+    ).toBe(
+      JSON.stringify([
+        { senderId: "5511888880000@s.whatsapp.net", emoji: "👍" },
+      ])
+    );
+
+    await updateWhatsAppMessageReactionsByWaId("wa-reaction-target-1", null);
+    expect(
+      (await findWhatsAppMessageByWaId("wa-reaction-target-1"))?.reactions
+    ).toBeNull();
+  });
+
+  it("persists and merges WhatsApp contact updates", async () => {
+    await upsertWhatsAppContacts([
+      {
+        phone: "5511999990001",
+        name: "Carlos",
+        notify: "Carlinhos",
+        lid: "123456789012345@lid",
+      },
+      { phone: "5511999990002", name: "Ana" },
+    ]);
+    await upsertWhatsAppContacts([
+      { phone: "5511999990001", username: "carlos" },
+    ]);
+
+    const contacts = await listWhatsAppContacts();
+    expect(contacts).toHaveLength(2);
+    expect(contacts.find(item => item.phone === "5511999990001")).toMatchObject(
+      {
+        name: "Carlos",
+        notify: "Carlinhos",
+        username: "carlos",
+        lid: "123456789012345@lid",
+      }
+    );
+    expect(contacts.find(item => item.phone === "5511999990002")).toMatchObject(
+      { name: "Ana", username: null, notify: null }
+    );
+  });
+
+  it("records contact sync state and snapshot completion", async () => {
+    expect(await getWhatsAppContactSyncState()).toBeUndefined();
+
+    await recordWhatsAppContactSync({ success: false, error: "falhou" });
+    expect(await getWhatsAppContactSyncState()).toMatchObject({
+      initialSnapshotCompletedAt: null,
+      lastSyncAt: null,
+      lastError: "falhou",
+    });
+
+    await recordWhatsAppContactSync({
+      success: true,
+      snapshotCompleted: true,
+    });
+    const state = await getWhatsAppContactSyncState();
+    expect(state?.initialSnapshotCompletedAt).toBeInstanceOf(Date);
+    expect(state?.lastSyncAt).toBeInstanceOf(Date);
+    expect(state?.lastError).toBeNull();
   });
 });

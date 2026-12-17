@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -19,6 +19,7 @@ import {
   InsertDeviceMetric,
   InsertNetworkRange,
   InsertUser,
+  InsertWhatsAppContact,
   networkRanges,
   printerCollectionStates,
   snmpProfiles,
@@ -26,6 +27,8 @@ import {
   stpSnapshots,
   topologyLinks,
   weatherSettings,
+  whatsappContactSyncState,
+  whatsappContacts,
   whatsappMessages,
   users,
 } from "../drizzle/schema";
@@ -1740,7 +1743,7 @@ export async function findWhatsAppMessageByWaId(waMessageId: string) {
 export async function updateWhatsAppMessageMediaByWaId(
   waMessageId: string,
   media: {
-    mediaType: "image" | "sticker" | "audio" | "document" | "video";
+    mediaType: "image" | "sticker" | "audio" | "document" | "video" | "link_preview";
     mediaMimeType: string;
     mediaFileName: string;
     mediaOriginalName?: string | null;
@@ -1752,6 +1755,18 @@ export async function updateWhatsAppMessageMediaByWaId(
   await db
     .update(whatsappMessages)
     .set(media)
+    .where(eq(whatsappMessages.waMessageId, waMessageId));
+}
+
+export async function updateWhatsAppMessageReactionsByWaId(
+  waMessageId: string,
+  reactions: string | null
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(whatsappMessages)
+    .set({ reactions })
     .where(eq(whatsappMessages.waMessageId, waMessageId));
 }
 
@@ -1822,4 +1837,109 @@ export async function listWhatsAppMessages(input: {
     )
     .orderBy(desc(whatsappMessages.createdAt), desc(whatsappMessages.id))
     .limit(limit);
+}
+
+export type WhatsAppContactUpsert = {
+  phone: string;
+  lid?: string | null;
+  name?: string | null;
+  notify?: string | null;
+  username?: string | null;
+};
+
+export async function listWhatsAppContacts() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(whatsappContacts)
+    .orderBy(asc(whatsappContacts.phone));
+}
+
+export async function upsertWhatsAppContacts(inputs: WhatsAppContactUpsert[]) {
+  const db = await getDb();
+  if (!db || inputs.length === 0) return;
+  const existingRows = await db.select().from(whatsappContacts);
+  const existingByPhone = new Map(existingRows.map(row => [row.phone, row]));
+  const mergedByPhone = new Map<string, InsertWhatsAppContact>();
+
+  for (const input of inputs) {
+    if (!input.phone) continue;
+    const current =
+      mergedByPhone.get(input.phone) ?? existingByPhone.get(input.phone);
+    mergedByPhone.set(input.phone, {
+      phone: input.phone,
+      lid: input.lid !== undefined ? input.lid : current?.lid ?? null,
+      name: input.name !== undefined ? input.name : current?.name ?? null,
+      notify:
+        input.notify !== undefined ? input.notify : current?.notify ?? null,
+      username:
+        input.username !== undefined
+          ? input.username
+          : current?.username ?? null,
+      createdAt: current?.createdAt ?? new Date(),
+      updatedAt: new Date(),
+    });
+  }
+
+  const values = Array.from(mergedByPhone.values());
+  for (let index = 0; index < values.length; index += 100) {
+    const chunk = values.slice(index, index + 100);
+    await db
+      .insert(whatsappContacts)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: whatsappContacts.phone,
+        set: {
+          lid: sql`excluded.lid`,
+          name: sql`excluded.name`,
+          notify: sql`excluded.notify`,
+          username: sql`excluded.username`,
+          updatedAt: sql`excluded.updatedAt`,
+        },
+      });
+  }
+}
+
+export async function getWhatsAppContactSyncState() {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(whatsappContactSyncState)
+    .where(eq(whatsappContactSyncState.id, 1))
+    .limit(1);
+  return rows[0];
+}
+
+export async function recordWhatsAppContactSync(input: {
+  success: boolean;
+  snapshotCompleted?: boolean;
+  error?: string | null;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await getWhatsAppContactSyncState();
+  const now = new Date();
+  const next = {
+    id: 1,
+    initialSnapshotCompletedAt: input.snapshotCompleted
+      ? now
+      : existing?.initialSnapshotCompletedAt ?? null,
+    lastSyncAt: input.success ? now : existing?.lastSyncAt ?? null,
+    lastError: input.success
+      ? null
+      : input.error ?? "Falha ao sincronizar contatos do WhatsApp",
+  };
+  await db
+    .insert(whatsappContactSyncState)
+    .values(next)
+    .onConflictDoUpdate({
+      target: whatsappContactSyncState.id,
+      set: {
+        initialSnapshotCompletedAt: next.initialSnapshotCompletedAt,
+        lastSyncAt: next.lastSyncAt,
+        lastError: next.lastError,
+      },
+    });
 }

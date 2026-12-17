@@ -1022,6 +1022,10 @@ export const appRouter = router({
           });
         }
       }),
+    listContacts: localProcedure.query(({ ctx }) => {
+      ctx.res.setHeader("Cache-Control", "no-store, private");
+      return whatsappService.listContacts();
+    }),
     send: localProcedure
       .input(
         z.object({

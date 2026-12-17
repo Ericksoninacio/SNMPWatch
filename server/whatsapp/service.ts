@@ -15,11 +15,16 @@ import {
   createIncomingWhatsAppMessage,
   createWhatsAppMessage,
   findWhatsAppMessageByWaId,
+  getWhatsAppContactSyncState,
   getWhatsAppMessageById,
+  listWhatsAppContacts,
   listWhatsAppMessages,
+  recordWhatsAppContactSync,
   updateWhatsAppMessage,
   updateWhatsAppMessageMediaByWaId,
+  updateWhatsAppMessageReactionsByWaId,
   updateWhatsAppMessageStatusById,
+  upsertWhatsAppContacts,
 } from "../db";
 
 export type WhatsAppConnectionStatus =
@@ -184,7 +189,8 @@ export type WhatsAppMediaType =
   | "sticker"
   | "audio"
   | "document"
-  | "video";
+  | "video"
+  | "link_preview";
 
 export type WhatsAppExtractedMedia = {
   mediaType: WhatsAppMediaType;
@@ -219,6 +225,46 @@ function normalizeMimeType(rawMimeType: unknown): string {
   return typeof rawMimeType === "string"
     ? rawMimeType.split(";")[0].trim().toLowerCase()
     : "";
+}
+
+function normalizeEmbeddedThumbnail(value: unknown): Buffer | null {
+  if (Buffer.isBuffer(value)) return value.length ? value : null;
+  if (value instanceof Uint8Array) {
+    return value.byteLength ? Buffer.from(value) : null;
+  }
+  if (typeof value === "string") {
+    const raw = value.includes(",") ? value.split(",").pop() ?? "" : value;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const buffer = Buffer.from(trimmed, "base64");
+    return buffer.length ? buffer : null;
+  }
+  return null;
+}
+
+function hasMediaKey(value: unknown): boolean {
+  if (Buffer.isBuffer(value)) return value.length > 0;
+  if (value instanceof Uint8Array) return value.byteLength > 0;
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function getLinkPreviewThumbnail(content: Record<string, unknown> | null): {
+  embedded: Buffer | null;
+  remote: boolean;
+} {
+  const extendedText = asRecord(content?.extendedTextMessage);
+  if (!extendedText) return { embedded: null, remote: false };
+  const contextInfo = asRecord(extendedText.contextInfo);
+  const externalAdReply = asRecord(contextInfo?.externalAdReply);
+  const embedded =
+    normalizeEmbeddedThumbnail(extendedText.jpegThumbnail) ??
+    normalizeEmbeddedThumbnail(externalAdReply?.thumbnail);
+  const remote = Boolean(
+    typeof extendedText.thumbnailDirectPath === "string" &&
+      extendedText.thumbnailDirectPath.length > 0 &&
+      hasMediaKey(extendedText.mediaKey)
+  );
+  return { embedded, remote };
 }
 
 function sanitizeMediaDescriptor(
@@ -351,7 +397,112 @@ export function extractWhatsAppMedia(
       document.fileLength
     );
   }
+  const linkPreview = getLinkPreviewThumbnail(content);
+  if (linkPreview.embedded || linkPreview.remote) {
+    return {
+      mediaType: "link_preview",
+      mimeType: "image/jpeg",
+      ext: "jpg",
+      originalName: null,
+      sizeBytes: linkPreview.embedded?.length ?? null,
+    };
+  }
   return null;
+}
+
+export type WhatsAppStoredReaction = {
+  senderId: string;
+  emoji: string;
+};
+
+export type WhatsAppReactionUpdate = {
+  targetMessageId: string;
+  senderId: string;
+  emoji: string;
+};
+
+function normalizeActorJid(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const atIndex = trimmed.indexOf("@");
+  if (atIndex < 0) return trimmed;
+  const user = trimmed.slice(0, atIndex).split(":")[0];
+  return `${user}${trimmed.slice(atIndex)}`;
+}
+
+function getMessageActorId(
+  key: Record<string, unknown> | null | undefined
+): string {
+  if (!key) return "";
+  if (key.fromMe === true) return "me";
+  const participant =
+    typeof key.participant === "string"
+      ? key.participant
+      : typeof key.participantAlt === "string"
+        ? key.participantAlt
+        : "";
+  const remoteJid = typeof key.remoteJid === "string" ? key.remoteJid : "";
+  return normalizeActorJid(participant || remoteJid) || "unknown";
+}
+
+export function extractWhatsAppReaction(
+  message: WAMessage
+): WhatsAppReactionUpdate | null {
+  const content = unwrapWhatsAppMessageContent(message.message);
+  const reaction = asRecord(content?.reactionMessage);
+  if (!reaction) return null;
+  const targetKey = asRecord(reaction.key);
+  const targetMessageId =
+    typeof targetKey?.id === "string" ? targetKey.id.trim() : "";
+  if (!targetMessageId) return null;
+  const emoji = typeof reaction.text === "string" ? reaction.text.trim() : "";
+  return {
+    targetMessageId,
+    senderId: getMessageActorId(asRecord(message.key)),
+    emoji,
+  };
+}
+
+export function extractWhatsAppReactionEvent(item: {
+  key?: unknown;
+  reaction?: unknown;
+}): WhatsAppReactionUpdate | null {
+  const targetKey = asRecord(item.key);
+  const targetMessageId =
+    typeof targetKey?.id === "string" ? targetKey.id.trim() : "";
+  const reaction = asRecord(item.reaction);
+  const senderKey = asRecord(reaction?.key);
+  const senderId = getMessageActorId(senderKey);
+  if (!targetMessageId || !senderId) return null;
+  const emoji = typeof reaction?.text === "string" ? reaction.text.trim() : "";
+  return { targetMessageId, senderId, emoji };
+}
+
+export function parseWhatsAppReactions(raw: unknown): WhatsAppStoredReaction[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap(item => {
+      const record = asRecord(item);
+      const senderId =
+        typeof record?.senderId === "string" ? record.senderId : "";
+      const emoji = typeof record?.emoji === "string" ? record.emoji : "";
+      return senderId && emoji ? [{ senderId, emoji }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function mergeWhatsAppReaction(
+  current: WhatsAppStoredReaction[],
+  senderId: string,
+  emoji: string
+): WhatsAppStoredReaction[] {
+  const next = current.filter(item => item.senderId !== senderId);
+  if (emoji) next.push({ senderId, emoji });
+  return next;
 }
 
 export function extractWhatsAppText(message: WAMessage["message"]): string {
@@ -379,10 +530,10 @@ export function extractWhatsAppText(message: WAMessage["message"]): string {
   if (typeof listTitle === "string" && listTitle.trim())
     return listTitle.trim();
 
-  if (content.imageMessage !== undefined) return "[Imagem]";
-  if (content.stickerMessage !== undefined) return "[Figurinha]";
-  if (content.audioMessage !== undefined) return "[Áudio]";
-  if (content.videoMessage !== undefined) return "[Vídeo]";
+  if (asRecord(content.imageMessage)) return "[Imagem]";
+  if (asRecord(content.stickerMessage)) return "[Figurinha]";
+  if (asRecord(content.audioMessage)) return "[Áudio]";
+  if (asRecord(content.videoMessage)) return "[Vídeo]";
   const doc = asRecord(content.documentMessage);
   if (doc) {
     const docName = sanitizeDocumentFileName(doc.fileName ?? doc.title, "bin");
@@ -412,6 +563,76 @@ function getPhoneFromMessage(message: WAMessage): string | null {
     if (phone) return phone;
   }
   return null;
+}
+
+export type WhatsAppContactRecord = {
+  phone: string;
+  lid?: string | null;
+  name?: string | null;
+  notify?: string | null;
+  username?: string | null;
+};
+
+function getPhoneFromContactValue(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes("@")) return getPhoneFromJid(trimmed);
+  return /^\d{8,15}$/.test(trimmed) ? trimmed : null;
+}
+
+function readContactText(
+  record: Record<string, unknown>,
+  key: string
+): string | null | undefined {
+  if (!(key in record)) return undefined;
+  const value = record[key];
+  if (value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const cleaned = value.replace(/[\r\n\t]+/g, " ").trim().slice(0, 120);
+  return cleaned || null;
+}
+
+export function extractWhatsAppContact(
+  raw: unknown
+): WhatsAppContactRecord | null {
+  const record = asRecord(raw);
+  if (!record) return null;
+  const phone =
+    getPhoneFromContactValue(record.phoneNumber) ??
+    getPhoneFromContactValue(record.pnJid) ??
+    getPhoneFromContactValue(record.id);
+  if (!phone) return null;
+
+  const rawLid = typeof record.lid === "string" ? record.lid.trim() : "";
+  const rawId = typeof record.id === "string" ? record.id.trim() : "";
+  const lid = rawLid
+    ? normalizeActorJid(rawLid)
+    : rawId.endsWith("@lid")
+      ? normalizeActorJid(rawId)
+      : undefined;
+
+  const contact: WhatsAppContactRecord = { phone };
+  if (lid !== undefined) contact.lid = lid;
+  const name = readContactText(record, "name");
+  if (name !== undefined) contact.name = name;
+  const notify = readContactText(record, "notify");
+  if (notify !== undefined) contact.notify = notify;
+  const username = readContactText(record, "username");
+  if (username !== undefined) contact.username = username;
+  return contact;
+}
+
+function mergeWhatsAppContactRecords(
+  current: WhatsAppContactRecord | undefined,
+  next: WhatsAppContactRecord
+): WhatsAppContactRecord {
+  const merged: WhatsAppContactRecord = { phone: next.phone };
+  for (const key of ["lid", "name", "notify", "username"] as const) {
+    const value = next[key] !== undefined ? next[key] : current?.[key];
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged;
 }
 
 export function normalizeWhatsAppConversationId(value: string): string {
@@ -445,6 +666,17 @@ export function toPersistedWhatsAppMessage(
   const conversationId = isGroup ? remoteJid : getPhoneFromMessage(message);
   if (!conversationId) return null;
   const participantPhone = isGroup ? getPhoneFromMessage(message) : null;
+
+  const unwrappedContent = unwrapWhatsAppMessageContent(message.message);
+  if (
+    !unwrappedContent ||
+    asRecord(unwrappedContent.reactionMessage) ||
+    asRecord(unwrappedContent.encReactionMessage) ||
+    asRecord(unwrappedContent.pollUpdateMessage) ||
+    asRecord(unwrappedContent.protocolMessage)
+  ) {
+    return null;
+  }
 
   const isFromMe = Boolean(message.key.fromMe);
   const unixSeconds = Number(message.messageTimestamp);
@@ -536,11 +768,16 @@ export async function resolveSafeWhatsAppMediaFile(
     !forceDownload &&
     (mediaType === "image" ||
       mediaType === "sticker" ||
+      mediaType === "link_preview" ||
       mediaType === "audio" ||
       mediaType === "video");
 
   let safeMime = "application/octet-stream";
-  if (mediaType === "image" || mediaType === "sticker") {
+  if (
+    mediaType === "image" ||
+    mediaType === "sticker" ||
+    mediaType === "link_preview"
+  ) {
     safeMime =
       SAFE_IMAGE_MIME_TYPES.get(normalizedMime)?.mimeType ??
       (mediaType === "sticker" ? "image/webp" : "image/jpeg");
@@ -586,6 +823,14 @@ class WhatsAppService {
     string,
     Promise<string | null>
   >();
+  private readonly pendingReactionUpdates = new Map<string, Promise<void>>();
+  private readonly pendingContactUpdates = new Map<
+    string,
+    WhatsAppContactRecord
+  >();
+  private contactPersistQueue: Promise<void> = Promise.resolve();
+  private contactFlushScheduled = false;
+  private contactSnapshotPending = false;
   private connectTask: Promise<void> | null = null;
   private pendingCredSave: Promise<void> = Promise.resolve();
   private generation = 0;
@@ -882,6 +1127,10 @@ class WhatsAppService {
     });
   }
 
+  listContacts() {
+    return listWhatsAppContacts();
+  }
+
   private connectOnce(): Promise<void> {
     if (this.connectTask) return this.connectTask;
     this.connectTask = this.openSocket().finally(() => {
@@ -922,6 +1171,26 @@ class WhatsAppService {
         } catch {
           // Windows uses inherited NTFS ACLs; setup instructions cover icacls.
         }
+      }
+
+      let contactSnapshotRequested = false;
+      try {
+        const contactSyncState = await getWhatsAppContactSyncState();
+        if (!contactSyncState?.initialSnapshotCompletedAt) {
+          await openedAuthStore.state.keys.set({
+            "app-state-sync-version": { critical_unblock_low: null },
+          });
+          contactSnapshotRequested = true;
+        }
+      } catch {
+        console.warn(
+          "[WhatsApp] Não foi possível preparar a sincronização de contatos"
+        );
+      }
+      this.contactSnapshotPending = contactSnapshotRequested;
+      if (this.stopping || generation !== this.generation) {
+        await this.closeAuthStore(openedAuthStore);
+        return;
       }
 
       const currentSocket = makeWASocket({
@@ -970,7 +1239,27 @@ class WhatsAppService {
         persistSyncedMessages(event.messages);
       });
       currentSocket.ev.on("messaging-history.set", event => {
+        if (event.contacts?.length) {
+          this.enqueueContactUpdates(event.contacts);
+        }
         persistSyncedMessages(event.messages);
+      });
+      currentSocket.ev.on("contacts.upsert", contacts => {
+        this.enqueueContactUpdates(contacts);
+      });
+      currentSocket.ev.on("contacts.update", contacts => {
+        this.enqueueContactUpdates(contacts);
+      });
+      currentSocket.ev.on("messages.reaction", reactions => {
+        for (const item of reactions) {
+          const reaction = extractWhatsAppReactionEvent(item);
+          if (!reaction) continue;
+          void this.applyReactionUpdate(
+            reaction.targetMessageId,
+            reaction.senderId,
+            reaction.emoji
+          );
+        }
       });
       currentSocket.ev.on("messages.update", updates => {
         for (const item of updates) {
@@ -1046,6 +1335,7 @@ class WhatsAppService {
       this.lastError = null;
       this.reconnectAttempt = 0;
       this.setState("connected");
+      void this.syncContactsAfterConnect(socket, generation);
       return;
     }
     if (update.connection === "connecting") {
@@ -1138,16 +1428,25 @@ class WhatsAppService {
     media: WhatsAppExtractedMedia
   ): Promise<{ fileName: string; sizeBytes: number } | null> {
     try {
-      const buffer = await downloadMediaMessage(
-        message,
-        "buffer",
-        {},
-        {
-          logger,
-          reuploadRequest: socket.updateMediaMessage,
-        }
-      );
-      if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
+      let buffer: Buffer | null = null;
+      if (media.mediaType === "link_preview") {
+        buffer = getLinkPreviewThumbnail(
+          unwrapWhatsAppMessageContent(message.message)
+        ).embedded;
+      }
+      if (!buffer) {
+        const downloaded = await downloadMediaMessage(
+          message,
+          "buffer",
+          {},
+          {
+            logger,
+            reuploadRequest: socket.updateMediaMessage,
+          }
+        );
+        buffer = Buffer.isBuffer(downloaded) ? downloaded : null;
+      }
+      if (!buffer || buffer.length === 0) return null;
       if (buffer.length > MAX_MEDIA_BYTES) {
         console.warn(
           `[WhatsApp] Mídia ignorada por exceder ${MAX_MEDIA_BYTES} bytes`
@@ -1167,10 +1466,139 @@ class WhatsAppService {
     }
   }
 
+  private applyReactionUpdate(
+    targetMessageId: string,
+    senderId: string,
+    emoji: string
+  ): Promise<void> {
+    const previous =
+      this.pendingReactionUpdates.get(targetMessageId) ?? Promise.resolve();
+    const next = previous
+      .catch(() => undefined)
+      .then(() => this.persistReactionUpdate(targetMessageId, senderId, emoji))
+      .catch(() => {
+        console.warn("[WhatsApp] Falha ao atualizar reação de mensagem");
+      })
+      .finally(() => {
+        if (this.pendingReactionUpdates.get(targetMessageId) === next) {
+          this.pendingReactionUpdates.delete(targetMessageId);
+        }
+      });
+    this.pendingReactionUpdates.set(targetMessageId, next);
+    return next;
+  }
+
+  private async persistReactionUpdate(
+    targetMessageId: string,
+    senderId: string,
+    emoji: string
+  ): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const existing = await findWhatsAppMessageByWaId(targetMessageId);
+      if (existing) {
+        const current = parseWhatsAppReactions(existing.reactions);
+        const next = mergeWhatsAppReaction(current, senderId, emoji);
+        await updateWhatsAppMessageReactionsByWaId(
+          targetMessageId,
+          next.length ? JSON.stringify(next) : null
+        );
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+  }
+
+  private enqueueContactUpdates(contacts: unknown[]) {
+    let changed = false;
+    for (const raw of contacts) {
+      const contact = extractWhatsAppContact(raw);
+      if (!contact) continue;
+      const current = this.pendingContactUpdates.get(contact.phone);
+      this.pendingContactUpdates.set(
+        contact.phone,
+        mergeWhatsAppContactRecords(current, contact)
+      );
+      changed = true;
+    }
+    if (!changed || this.contactFlushScheduled) return;
+    this.contactFlushScheduled = true;
+    this.contactPersistQueue = this.contactPersistQueue
+      .catch(() => undefined)
+      .then(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        this.contactFlushScheduled = false;
+        const batch = Array.from(this.pendingContactUpdates.values());
+        this.pendingContactUpdates.clear();
+        if (!batch.length) return;
+        try {
+          await upsertWhatsAppContacts(batch);
+        } catch {
+          console.warn("[WhatsApp] Falha ao salvar contatos do WhatsApp");
+        }
+      });
+  }
+
+  private async syncContactsAfterConnect(
+    socket: Socket,
+    generation: number
+  ): Promise<void> {
+    await new Promise<void>(resolve => setTimeout(resolve, 800));
+    if (generation !== this.generation || socket !== this.socket) return;
+    const authStore = this.authStore;
+    const snapshotPending = this.contactSnapshotPending;
+    try {
+      await socket.resyncAppState(["critical_unblock_low"], false);
+      if (generation !== this.generation || socket !== this.socket) return;
+      const stored = authStore
+        ? await authStore.state.keys.get("app-state-sync-version", [
+            "critical_unblock_low",
+          ])
+        : {};
+      const version = stored.critical_unblock_low?.version ?? 0;
+      if (version > 0) {
+        await recordWhatsAppContactSync({
+          success: true,
+          snapshotCompleted: snapshotPending,
+        });
+        if (snapshotPending) this.contactSnapshotPending = false;
+      } else {
+        await recordWhatsAppContactSync({
+          success: false,
+          error: "Não foi possível obter a lista de contatos do WhatsApp",
+        });
+      }
+    } catch (error) {
+      console.warn(
+        "[WhatsApp] Falha ao sincronizar contatos:",
+        error instanceof Error ? error.message : error
+      );
+      try {
+        await recordWhatsAppContactSync({
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Falha ao sincronizar contatos do WhatsApp",
+        });
+      } catch {
+        // A falha ao registrar o erro não deve interromper a sessão.
+      }
+    }
+  }
+
   private async persistSyncedMessage(
     message: WAMessage,
     socket: Socket
   ): Promise<void> {
+    const reaction = extractWhatsAppReaction(message);
+    if (reaction) {
+      await this.applyReactionUpdate(
+        reaction.targetMessageId,
+        reaction.senderId,
+        reaction.emoji
+      );
+      return;
+    }
     const remoteJid = message.key.remoteJid ?? "";
     const groupName = remoteJid.endsWith("@g.us")
       ? await this.getGroupSubject(socket, remoteJid)

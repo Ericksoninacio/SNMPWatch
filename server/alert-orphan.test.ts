@@ -8,6 +8,7 @@ let databasePath: string;
 let temporaryDirectory: string;
 let openOperationalAlert: typeof import("./db").openOperationalAlert;
 let listAlerts: typeof import("./db").listAlerts;
+let closeDb: typeof import("./db").closeDb;
 
 beforeAll(async () => {
   temporaryDirectory = mkdtempSync(join(tmpdir(), "snmpwatch-alert-test-"));
@@ -56,10 +57,11 @@ beforeAll(async () => {
   `);
   fixture.close();
 
-  ({ openOperationalAlert, listAlerts } = await import("./db"));
+  ({ openOperationalAlert, listAlerts, closeDb } = await import("./db"));
 });
 
 afterAll(() => {
+  closeDb();
   delete process.env.SQLITE_DATABASE_PATH;
   rmSync(temporaryDirectory, { recursive: true, force: true });
 });
