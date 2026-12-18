@@ -12,7 +12,7 @@ export function normalizeBrazilianPhone(value: string): string {
   const national = hasCountryCode ? digits.slice(2) : digits;
   const ddd = national.slice(0, 2);
   const subscriber = national.slice(2);
-  const validSubscriber = /^9\d{8}$/.test(subscriber) || /^[2-5]\d{7}$/.test(subscriber);
+  const validSubscriber = /^9\d{8}$/.test(subscriber) || /^[2-9]\d{7}$/.test(subscriber);
   if (!BRAZIL_DDD.test(ddd) || !validSubscriber) {
     throw new Error("Informe um telefone brasileiro válido com DDD (ex.: (65) 99999-9999)");
   }

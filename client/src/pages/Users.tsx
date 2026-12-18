@@ -17,7 +17,7 @@ function formatPhone(value: string) {
 
 function isValidPhone(value: string) {
   const digits = value.replace(/\D/g, "");
-  return /^(?:[1-9][0-9])(?:9[0-9]{8}|[2-5][0-9]{7})$/.test(digits);
+  return /^(?:[1-9][0-9])(?:9[0-9]{8}|[2-9][0-9]{7})$/.test(digits);
 }
 
 type UserRecord = {

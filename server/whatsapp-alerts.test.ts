@@ -1,4 +1,5 @@
 import { normalizeBrazilianPhone } from "./phone";
+import { toWhatsAppJid } from "./whatsapp/service";
 import { describe, expect, it } from "vitest";
 import {
   isEligibleForWhatsAppAlert,
@@ -41,6 +42,8 @@ describe("telefones brasileiros", () => {
     expect(normalizeBrazilianPhone("(65) 99999-9999")).toBe("5565999999999");
     expect(normalizeBrazilianPhone("+55 (11) 98888-7777")).toBe("5511988887777");
     expect(normalizeBrazilianPhone("(55) 99999-9999")).toBe("5555999999999");
+    expect(normalizeBrazilianPhone("+55 (66) 9235-6909")).toBe("556692356909");
+    expect(toWhatsAppJid("+556692356909")).toBe("556692356909@s.whatsapp.net");
     expect(() => normalizeBrazilianPhone("(65) 1234-5678")).toThrow("válido");
   });
 });
