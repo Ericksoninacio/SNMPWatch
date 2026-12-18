@@ -186,6 +186,13 @@ export async function createLocalUser(input: {
   return { success: true as const };
 }
 
+export async function getUserById(userId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  return rows[0];
+}
+
 export async function listUsers() {
   const db = await getDb();
   if (!db) return [];

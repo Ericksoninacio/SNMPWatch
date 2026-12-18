@@ -3,21 +3,41 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
-import { Check, Pencil, ShieldCheck, UserRound, X } from "lucide-react";
-import { useState } from "react";
+import {
+  Check,
+  Eye,
+  EyeOff,
+  Pencil,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 function formatPhone(value: string) {
   const digits = value.replace(/\D/g, "").slice(0, 11);
   if (digits.length <= 2) return digits;
   if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  if (digits.length <= 10)
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
 }
 
 function isValidPhone(value: string) {
   const digits = value.replace(/\D/g, "");
   return /^(?:[1-9][0-9])(?:9[0-9]{8}|[2-9][0-9]{7})$/.test(digits);
+}
+
+function initials(name: string | null, username: string | null) {
+  const source = name?.trim() || username?.trim() || "U";
+  return source
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => part[0]?.toUpperCase() || "")
+    .join("");
 }
 
 type UserRecord = {
@@ -34,6 +54,12 @@ type UserRecord = {
   lastSignedIn: Date;
 };
 
+type StatusFilter = "all" | "active" | "inactive";
+
+const inputClass =
+  "h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 autofill:bg-background autofill:text-foreground";
+const labelClass = "space-y-1.5 text-xs font-medium text-muted-foreground";
+
 export default function Users() {
   const me = trpc.auth.me.useQuery();
   const users = trpc.users.list.useQuery(undefined, {
@@ -48,6 +74,10 @@ export default function Users() {
   const [whatsappAlerts, setWhatsappAlerts] = useState(false);
   const [editing, setEditing] = useState<UserRecord | null>(null);
   const [editPassword, setEditPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showEditPassword, setShowEditPassword] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const refreshUsers = async () => {
     await utils.users.list.invalidate();
@@ -78,140 +108,128 @@ export default function Users() {
     onError: error => toast.error(error.message),
   });
 
+  const testWhatsApp = trpc.users.testWhatsApp.useMutation({
+    onSuccess: () => toast.success("Mensagem de teste enviada pelo WhatsApp"),
+    onError: error => toast.error(error.message),
+  });
+
   const openEdit = (user: UserRecord) => {
-    setEditing({ ...user, phone: user.phone ? formatPhone(user.phone.slice(2)) : null });
+    setEditing({
+      ...user,
+      phone: user.phone ? formatPhone(user.phone.slice(2)) : null,
+    });
     setEditPassword("");
+  };
+
+  const filteredUsers = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return [...((users.data ?? []) as UserRecord[])]
+      .filter(user => {
+        const matchesQuery = !query || `${user.name ?? ""} @${user.username ?? ""}`.toLocaleLowerCase().includes(query);
+        const matchesStatus = statusFilter === "all" || (statusFilter === "active" ? user.isActive === 1 : user.isActive !== 1);
+        return matchesQuery && matchesStatus;
+      })
+      .sort((left, right) => left.id - right.id);
+  }, [search, statusFilter, users.data]);
+
+  const submitCreate = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (phone && !isValidPhone(phone)) {
+      toast.error("Informe um telefone brasileiro válido com DDD");
+      return;
+    }
+    create.mutate({
+      username,
+      password,
+      name: name || undefined,
+      role: isAdmin ? "admin" : "user",
+      phone: phone || undefined,
+      whatsappAlerts,
+    });
+  };
+
+  const submitUpdate = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editing) return;
+    if (editing.phone && !isValidPhone(editing.phone)) {
+      toast.error("Informe um telefone brasileiro válido com DDD");
+      return;
+    }
+    update.mutate({
+      userId: editing.id,
+      username: editing.username || "",
+      name: editing.name || undefined,
+      role: editing.role,
+      isActive: Boolean(editing.isActive),
+      phone: editing.phone || undefined,
+      whatsappAlerts: Boolean(editing.whatsappAlerts),
+      password: editPassword || undefined,
+    });
   };
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary">
-            Controle de acesso
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
-            Usuários e permissões
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Administre o acesso ao SNMPWatch, altere dados de login e mantenha
-            contas inativas sem apagar o histórico operacional.
-          </p>
+      <div className="space-y-6 pt-4 sm:pt-7">
+        <div className="space-y-2">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary">Controle de acesso</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">Usuários e permissões</h1>
+          <p className="max-w-3xl text-sm leading-6 text-muted-foreground">Administre o acesso ao SNMPWatch, os canais de alerta e o estado operacional das contas sem perder o histórico.</p>
         </div>
 
         {!me.data ? (
-          <Card className="rounded-2xl border-border">
-            <CardContent className="p-6 text-sm text-muted-foreground">
-              Faça login para administrar usuários.
-            </CardContent>
-          </Card>
+          <Card className="rounded-2xl border-border"><CardContent className="p-6 text-sm text-muted-foreground">Faça login para administrar usuários.</CardContent></Card>
         ) : me.data.role !== "admin" ? (
-          <Card className="rounded-2xl border-border">
-            <CardContent className="p-6 text-sm text-muted-foreground">
-              Seu usuário não possui permissão de administrador para acessar
-              esta tela.
-            </CardContent>
-          </Card>
+          <Card className="rounded-2xl border-border"><CardContent className="p-6 text-sm text-muted-foreground">Seu usuário não possui permissão de administrador para acessar esta tela.</CardContent></Card>
         ) : (
-          <div className="space-y-4">
-            <Card className="rounded-2xl border-border shadow-sm">
-              <CardHeader className="border-b border-border/70">
-                <CardTitle className="text-base">Cadastrar usuário</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form
-                  className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto] md:items-end"
-                  onSubmit={event => {
-                    event.preventDefault();
-                    if (phone && !isValidPhone(phone)) {
-                      toast.error("Informe um telefone brasileiro válido com DDD");
-                      return;
-                    }
-                    create.mutate({
-                      username,
-                      password,
-                      name: name || undefined,
-                      role: isAdmin ? "admin" : "user",
-                      phone: phone || undefined,
-                      whatsappAlerts,
-                    });
-                  }}
-                >
-                  <input className="h-9 rounded-lg border border-border bg-background px-3 text-sm" placeholder="Nome" value={name} onChange={event => setName(event.target.value)} />
-                  <input className="h-9 rounded-lg border border-border bg-background px-3 text-sm" placeholder="Usuário" value={username} onChange={event => setUsername(event.target.value)} required />
-                  <input className="h-9 rounded-lg border border-border bg-background px-3 text-sm" placeholder="Senha" type="password" value={password} onChange={event => setPassword(event.target.value)} required />
-                  <div className="space-y-1">
-                    <input className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm" placeholder="Telefone (DDD + número)" value={phone} onChange={event => { setPhone(formatPhone(event.target.value)); if (!isValidPhone(event.target.value)) setWhatsappAlerts(false); }} inputMode="tel" />
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={whatsappAlerts} disabled={!isValidPhone(phone)} onChange={event => setWhatsappAlerts(event.target.checked)} /> Receber alertas por WhatsApp</label>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-2 whitespace-nowrap text-sm text-foreground">
-                      <input type="checkbox" checked={isAdmin} onChange={event => setIsAdmin(event.target.checked)} />
-                      Administrador
-                    </label>
-                    <Button type="submit" disabled={create.isPending} size="sm">Cadastrar</Button>
+          <div className="space-y-5">
+            <Card className="rounded-2xl border-border bg-card shadow-sm">
+              <CardHeader className="border-b border-border/70 pb-4"><CardTitle className="text-base">Cadastrar usuário</CardTitle></CardHeader>
+              <CardContent className="pt-5">
+                <form className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={submitCreate} autoComplete="off">
+                  <label className={labelClass}>Nome<input className={inputClass} placeholder="Nome completo" value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
+                  <label className={labelClass}>Usuário<input className={inputClass} placeholder="ex.: operador.ti" value={username} onChange={event => setUsername(event.target.value)} required autoComplete="off" /></label>
+                  <label className={labelClass}>Senha<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Senha de acesso" type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} required autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></label>
+                  <label className={labelClass}>Telefone com DDD<input className={inputClass} placeholder="(65) 99999-9999" value={phone} onChange={event => { const next = formatPhone(event.target.value); setPhone(next); if (!isValidPhone(next)) setWhatsappAlerts(false); }} inputMode="tel" autoComplete="off" /><span className="text-[11px] text-muted-foreground">Aceita telefone móvel ou fixo brasileiro.</span></label>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-3 md:col-span-2 xl:col-span-4">
+                    <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={whatsappAlerts} disabled={!isValidPhone(phone)} onChange={event => setWhatsappAlerts(event.target.checked)} /> Receber alertas por WhatsApp</label>
+                    <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={isAdmin} onChange={event => setIsAdmin(event.target.checked)} /> Administrador</label>
+                    <Button type="submit" disabled={create.isPending} className="ml-auto">Cadastrar</Button>
                   </div>
                 </form>
               </CardContent>
             </Card>
 
             {editing && (
-              <Card className="rounded-2xl border-primary/30 shadow-sm">
-                <CardHeader className="flex-row items-center justify-between border-b border-border/70">
-                  <CardTitle className="text-base">Editar usuário</CardTitle>
-                  <Button variant="ghost" size="icon" onClick={() => setEditing(null)} aria-label="Cancelar edição"><X className="h-4 w-4" /></Button>
-                </CardHeader>
-                <CardContent>
-                  <form className="grid gap-3 md:grid-cols-2" onSubmit={event => {
-                    event.preventDefault();
-                    if (editing.phone && !isValidPhone(editing.phone)) {
-                      toast.error("Informe um telefone brasileiro válido com DDD");
-                      return;
-                    }
-                    update.mutate({
-                      userId: editing.id,
-                      username: editing.username || "",
-                      name: editing.name || undefined,
-                      role: editing.role,
-                      isActive: Boolean(editing.isActive),
-                      phone: editing.phone || undefined,
-                      whatsappAlerts: Boolean(editing.whatsappAlerts),
-                      password: editPassword || undefined,
-                    });
-                  }}>
-                    <label className="space-y-1 text-sm text-foreground">Nome<input className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm" value={editing.name ?? ""} onChange={event => setEditing({ ...editing, name: event.target.value })} /></label>
-                    <label className="space-y-1 text-sm text-foreground">Usuário<input className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm" value={editing.username ?? ""} onChange={event => setEditing({ ...editing, username: event.target.value })} required /></label>
-                    <label className="space-y-1 text-sm text-foreground">Telefone (DDD + número)<input className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm" value={editing.phone ?? ""} onChange={event => { const next = formatPhone(event.target.value); setEditing({ ...editing, phone: next, whatsappAlerts: isValidPhone(next) ? editing.whatsappAlerts : 0 }); }} inputMode="tel" /><span className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={Boolean(editing.whatsappAlerts)} disabled={!isValidPhone(editing.phone ?? "")} onChange={event => setEditing({ ...editing, whatsappAlerts: event.target.checked ? 1 : 0 })} /> Receber alertas por WhatsApp</span></label>
-                    <label className="space-y-1 text-sm text-foreground">Nova senha <span className="text-xs text-muted-foreground">(deixe vazio para manter)</span><input className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm" type="password" value={editPassword} onChange={event => setEditPassword(event.target.value)} /></label>
-                    <div className="flex flex-wrap items-end gap-4 pb-1">
-                      <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={editing.role === "admin"} onChange={event => setEditing({ ...editing, role: event.target.checked ? "admin" : "user" })} disabled={editing.id === me.data.id} /> Administrador</label>
-                      <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={Boolean(editing.isActive)} onChange={event => setEditing({ ...editing, isActive: event.target.checked ? 1 : 0 })} disabled={editing.id === me.data.id} /> Usuário ativo</label>
-                      <Button type="submit" disabled={update.isPending}><Check className="mr-2 h-4 w-4" />Salvar alterações</Button>
-                    </div>
-                  </form>
-                </CardContent>
+              <Card className="rounded-2xl border-primary/30 bg-card shadow-sm">
+                <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-4"><CardTitle className="text-base">Editar usuário</CardTitle><Button variant="ghost" size="icon" onClick={() => setEditing(null)} aria-label="Cancelar edição"><X className="h-4 w-4" /></Button></CardHeader>
+                <CardContent className="pt-5"><form className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={submitUpdate} autoComplete="off">
+                  <label className={labelClass}>Nome<input className={inputClass} value={editing.name ?? ""} onChange={event => setEditing({ ...editing, name: event.target.value })} autoComplete="off" /></label>
+                  <label className={labelClass}>Usuário<input className={inputClass} value={editing.username ?? ""} onChange={event => setEditing({ ...editing, username: event.target.value })} required autoComplete="off" /></label>
+                  <label className={labelClass}>Nova senha<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Deixe vazio para manter" type={showEditPassword ? "text" : "password"} value={editPassword} onChange={event => setEditPassword(event.target.value)} autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowEditPassword(value => !value)} aria-label={showEditPassword ? "Ocultar senha" : "Mostrar senha"}>{showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></label>
+                  <label className={labelClass}>Telefone com DDD<input className={inputClass} value={editing.phone ?? ""} onChange={event => { const next = formatPhone(event.target.value); setEditing({ ...editing, phone: next, whatsappAlerts: isValidPhone(next) ? editing.whatsappAlerts : 0 }); }} inputMode="tel" autoComplete="off" /><span className="flex items-center gap-2 pt-1 text-xs text-muted-foreground"><input type="checkbox" checked={Boolean(editing.whatsappAlerts)} disabled={!isValidPhone(editing.phone ?? "")} onChange={event => setEditing({ ...editing, whatsappAlerts: event.target.checked ? 1 : 0 })} /> Receber alertas por WhatsApp</span></label>
+                  <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-4"><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={editing.role === "admin"} onChange={event => setEditing({ ...editing, role: event.target.checked ? "admin" : "user" })} disabled={editing.id === me.data.id} /> Administrador</label><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={Boolean(editing.isActive)} onChange={event => setEditing({ ...editing, isActive: event.target.checked ? 1 : 0 })} disabled={editing.id === me.data.id} /> Usuário ativo</label><Button type="submit" disabled={update.isPending} className="ml-auto"><Check className="mr-2 h-4 w-4" />Salvar alterações</Button></div>
+                </form></CardContent>
               </Card>
             )}
 
-            <Card className="rounded-2xl border-border shadow-sm">
-              <CardHeader className="border-b border-border/70">
-                <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4 text-primary" />Usuários cadastrados</CardTitle>
+            <Card className="rounded-2xl border-border bg-card shadow-sm">
+              <CardHeader className="gap-4 border-b border-border/70 pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3"><CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4 text-primary" />Usuários cadastrados</CardTitle><span className="text-xs text-muted-foreground">{filteredUsers.length} de {(users.data ?? []).length}</span></div>
+                <div className="flex flex-col gap-3 md:flex-row md:items-center">
+                  <label className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input className={`${inputClass} pl-9`} placeholder="Buscar por nome ou @usuário" value={search} onChange={event => setSearch(event.target.value)} /></label>
+                  <div className="flex shrink-0 rounded-lg border border-border bg-background p-1" role="group" aria-label="Filtrar usuários por status">{([['all', 'Todos'], ['active', 'Ativos'], ['inactive', 'Inativos']] as const).map(([value, label]) => <button key={value} type="button" className={`rounded-md px-3 py-1.5 text-xs transition ${statusFilter === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`} onClick={() => setStatusFilter(value)}>{label}</button>)}</div>
+                </div>
               </CardHeader>
               <CardContent className="p-0">
-                {users.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando usuários…</p> : users.data?.length ? (
-                  <div className="divide-y divide-border/70">
-                    {(users.data as UserRecord[]).map(user => (
-                      <div key={user.id} className="grid gap-4 px-6 py-4 md:grid-cols-[1fr_1fr_auto] md:items-center">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-4 w-4" /></div>
-                          <div className="min-w-0"><div className="flex items-center gap-2"><p className="truncate text-sm font-semibold text-foreground">{user.name || "Usuário sem nome"}</p><Badge variant={user.isActive ? "outline" : "secondary"}>{user.isActive ? "Ativo" : "Inativo"}</Badge></div><p className="truncate text-xs text-muted-foreground">@{user.username || user.email || user.openId}</p></div>
-                        </div>
-                        <div className="text-xs text-muted-foreground"><Badge variant="outline" className="mr-2">{user.role === "admin" ? "Administrador" : "Usuário"}</Badge><span className="mr-2">Tel.: {user.phone ? formatPhone(user.phone.slice(2)) : "não informado"}</span><span className="mr-2">WhatsApp: {user.whatsappAlerts && user.phone ? "Ativo" : "Desativado"}</span>Último acesso: {user.lastSignedIn.toLocaleString("pt-BR")}</div>
-                        <Button variant="outline" size="sm" onClick={() => openEdit(user)}><Pencil className="mr-2 h-3.5 w-3.5" />Editar</Button>
-                      </div>
-                    ))}
-                  </div>
-                ) : <p className="p-6 text-sm text-muted-foreground">Nenhum usuário local foi registrado ainda.</p>}
+                <div className="hidden grid-cols-[minmax(220px,1.35fr)_150px_120px_minmax(190px,1fr)_180px_112px] gap-4 border-b border-border/70 px-6 py-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground xl:grid"><span>Usuário</span><span>Perfil</span><span>Status</span><span>WhatsApp / Telefone</span><span>Último acesso</span><span>Ações</span></div>
+                {users.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando usuários…</p> : filteredUsers.length ? <div className="divide-y divide-border/70">{filteredUsers.map(user => { const canTest = user.whatsappAlerts === 1 && Boolean(user.phone) && isValidPhone(user.phone!.slice(2)); return <div key={user.id} className="grid gap-4 px-6 py-4 xl:grid-cols-[minmax(220px,1.35fr)_150px_120px_minmax(190px,1fr)_180px_112px] xl:items-center">
+                  <div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">{initials(user.name, user.username)}</div><div className="min-w-0"><p className="truncate text-sm font-semibold text-foreground">{user.name || "Usuário sem nome"}</p><p className="truncate text-xs text-muted-foreground">@{user.username || user.email || user.openId}</p></div></div>
+                  <div><Badge variant="outline" className={user.role === "admin" ? "border-primary/50 text-primary" : ""}>{user.role === "admin" ? "Administrador" : "Operador"}</Badge></div>
+                  <div><Badge variant={user.isActive ? "outline" : "secondary"} className={user.isActive ? "border-emerald-500/40 text-emerald-500" : ""}>{user.isActive ? "Ativo" : "Inativo"}</Badge></div>
+                  <div className="text-xs text-muted-foreground"><p className="flex items-center gap-1.5 text-foreground"><Smartphone className="h-3.5 w-3.5 text-primary" />{user.phone ? formatPhone(user.phone.slice(2)) : "Não informado"}</p><p className="mt-1">WhatsApp: <span className={user.whatsappAlerts && user.phone ? "text-emerald-500" : "text-muted-foreground"}>{user.whatsappAlerts && user.phone ? "Ativo" : "Desativado"}</span></p></div>
+                  <div className="text-xs text-muted-foreground">{user.lastSignedIn.toLocaleString("pt-BR")}</div>
+                  <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => openEdit(user)}><Pencil className="mr-2 h-3.5 w-3.5" />Editar</Button>{user.whatsappAlerts === 1 && <Button variant="ghost" size="sm" disabled={!canTest || testWhatsApp.isPending} onClick={() => testWhatsApp.mutate({ userId: user.id })} title={canTest ? "Enviar mensagem de teste" : "Configure um telefone válido"}><Smartphone className="mr-1.5 h-3.5 w-3.5" />Teste</Button>}</div>
+                </div>; })}</div> : <p className="p-6 text-sm text-muted-foreground">Nenhum usuário corresponde aos filtros atuais.</p>}
               </CardContent>
             </Card>
           </div>

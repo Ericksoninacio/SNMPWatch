@@ -18,6 +18,7 @@ import {
   getAlertById,
   getEmailNotificationConfig,
   getOverview,
+  getUserById,
   acknowledgeAlert,
   getPrinterCollectionState,
   listAlertOccurrences,
@@ -72,7 +73,7 @@ import {
   LOCAL_COOKIE_NAME,
 } from "./_core/localAuth";
 import { hashPassword } from "./passwords";
-import { normalizeBrazilianPhone } from "./phone";
+import { normalizeBrazilianAlertPhone, normalizeBrazilianPhone, isValidBrazilianPhone } from "./phone";
 import { runDiagnostic } from "./diagnostics";
 import { collectNetworkLocator } from "./snmpLocator";
 import {
@@ -191,6 +192,23 @@ export const appRouter = router({
           whatsappAlerts: input.whatsappAlerts,
         })
       ),
+    testWhatsApp: adminProcedure
+      .input(z.object({ userId: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        const user = await getUserById(input.userId);
+        if (!user || user.whatsappAlerts !== 1 || !isValidBrazilianPhone(user.phone)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "O usuário precisa ter WhatsApp habilitado e telefone válido",
+          });
+        }
+        return whatsappService.sendAlertMessage({
+          phoneNumber: normalizeBrazilianAlertPhone(user.phone!),
+          message: `Teste de alerta do SNMPWatch para ${user.name || user.username || "o usuário"}.`,
+          userId: user.id,
+          userName: user.name,
+        });
+      }),
     setRole: adminProcedure
       .input(
         z.object({
