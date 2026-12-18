@@ -148,6 +148,13 @@
       "when": 1797573567047,
       "tag": "0020_user-whatsapp-alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797600000000,
+      "tag": "0021_whatsapp_message_actions",
+      "breakpoints": true
     }
   ]
 }

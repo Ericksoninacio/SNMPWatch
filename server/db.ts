@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -71,6 +71,17 @@ export function closeDb() {
     _sqlite = null;
   }
   _db = null;
+}
+
+export async function resetWhatsAppData() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  db.transaction(tx => {
+    tx.delete(whatsappMessages).run();
+    tx.delete(whatsappContacts).run();
+    tx.delete(whatsappContactSyncState).run();
+  });
+  return { success: true as const };
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {
@@ -1787,6 +1798,29 @@ export async function updateWhatsAppMessageReactionsByWaId(
     .where(eq(whatsappMessages.waMessageId, waMessageId));
 }
 
+export async function markWhatsAppMessageDeletedByWaId(waMessageId: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(whatsappMessages)
+    .set({
+      deletedAt: new Date(),
+      content: "Mensagem apagada",
+      mediaType: null,
+      mediaMimeType: null,
+      mediaFileName: null,
+      mediaOriginalName: null,
+      mediaSizeBytes: null,
+      reactions: null,
+    })
+    .where(
+      and(
+        eq(whatsappMessages.waMessageId, waMessageId),
+        isNull(whatsappMessages.deletedAt)
+      )
+    );
+}
+
 export async function updateWhatsAppMessage(
   id: number,
   update: Partial<
@@ -1871,6 +1905,17 @@ export async function listWhatsAppContacts() {
     .select()
     .from(whatsappContacts)
     .orderBy(asc(whatsappContacts.phone));
+}
+
+export async function getWhatsAppContactByPhone(phone: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(whatsappContacts)
+    .where(eq(whatsappContacts.phone, phone))
+    .limit(1);
+  return rows[0];
 }
 
 export async function upsertWhatsAppContacts(inputs: WhatsAppContactUpsert[]) {

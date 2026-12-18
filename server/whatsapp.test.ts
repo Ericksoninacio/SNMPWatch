@@ -17,6 +17,7 @@ import {
   parseWhatsAppReactions,
   shouldDelegateWhatsAppReconnectToBaileys,
   toWhatsAppJid,
+  toWhatsAppMessageKey,
   toPersistedWhatsAppMessage,
 } from "./whatsapp/service";
 
@@ -389,6 +390,65 @@ describe("WhatsApp incoming message text extraction", () => {
     });
   });
 
+  it("extracts quoted reply previews from message context", () => {
+    const stored = toPersistedWhatsAppMessage({
+      key: {
+        remoteJid: "5511999990000@s.whatsapp.net",
+        fromMe: false,
+        id: "reply-message-1",
+      },
+      messageTimestamp: 1_765_800_000,
+      pushName: "Carlos",
+      message: {
+        extendedTextMessage: {
+          text: "Resposta com citação",
+          contextInfo: {
+            stanzaId: "quoted-message-1",
+            participant: "5511888880000@s.whatsapp.net",
+            quotedMessage: { conversation: "Mensagem original" },
+          },
+        },
+      },
+    } as never);
+
+    expect(stored).toMatchObject({
+      content: "Resposta com citação",
+      replyToWaMessageId: "quoted-message-1",
+      replyToContent: "Mensagem original",
+      replyToSenderName: "5511888880000",
+      deletedAt: null,
+    });
+  });
+
+  it("builds WhatsApp message keys for direct chats and group participants", () => {
+    expect(
+      toWhatsAppMessageKey({
+        conversationId: "5511999990000",
+        direction: "outbound",
+        remotePhone: "5511999990000",
+        waMessageId: "wa-outbound-1",
+      })
+    ).toEqual({
+      remoteJid: "5511999990000@s.whatsapp.net",
+      fromMe: true,
+      id: "wa-outbound-1",
+    });
+
+    expect(
+      toWhatsAppMessageKey({
+        conversationId: "120363123456789012-1700000000@g.us",
+        direction: "inbound",
+        remotePhone: "5511888880000",
+        waMessageId: "wa-group-1",
+      })
+    ).toEqual({
+      remoteJid: "120363123456789012-1700000000@g.us",
+      fromMe: false,
+      id: "wa-group-1",
+      participant: "5511888880000@s.whatsapp.net",
+    });
+  });
+
   it("persists messages sent from the linked phone as outbound messages", () => {
     const stored = toPersistedWhatsAppMessage({
       key: {
@@ -510,6 +570,7 @@ describe("WhatsApp safe media file resolution", () => {
   let resolveSafeWhatsAppMediaFile: typeof import("./whatsapp/service").resolveSafeWhatsAppMediaFile;
   let createWhatsAppMessage: typeof import("./db").createWhatsAppMessage;
   let findWhatsAppMessageByWaId: typeof import("./db").findWhatsAppMessageByWaId;
+  let markWhatsAppMessageDeletedByWaId: typeof import("./db").markWhatsAppMessageDeletedByWaId;
   let updateWhatsAppMessageReactionsByWaId: typeof import("./db").updateWhatsAppMessageReactionsByWaId;
   let listWhatsAppContacts: typeof import("./db").listWhatsAppContacts;
   let upsertWhatsAppContacts: typeof import("./db").upsertWhatsAppContacts;
@@ -544,6 +605,10 @@ describe("WhatsApp safe media file resolution", () => {
         mediaOriginalName TEXT,
         mediaSizeBytes INTEGER,
         reactions TEXT,
+        replyToWaMessageId TEXT,
+        replyToContent TEXT,
+        replyToSenderName TEXT,
+        deletedAt INTEGER,
         status TEXT NOT NULL,
         failureReason TEXT,
         createdAt INTEGER NOT NULL DEFAULT 0
@@ -572,6 +637,7 @@ describe("WhatsApp safe media file resolution", () => {
     ({
       createWhatsAppMessage,
       findWhatsAppMessageByWaId,
+      markWhatsAppMessageDeletedByWaId,
       updateWhatsAppMessageReactionsByWaId,
       listWhatsAppContacts,
       upsertWhatsAppContacts,
@@ -700,6 +766,47 @@ describe("WhatsApp safe media file resolution", () => {
     expect(
       (await findWhatsAppMessageByWaId("wa-reaction-target-1"))?.reactions
     ).toBeNull();
+  });
+
+  it("marks a message as deleted and clears media and reactions", async () => {
+    const messageId = await createWhatsAppMessage({
+      waMessageId: "wa-delete-target-1",
+      direction: "outbound",
+      remotePhone: "5511999990000",
+      conversationId: "5511999990000",
+      snmpUserId: 1,
+      snmpUserName: "Admin",
+      contactName: null,
+      senderName: null,
+      content: "*Admin*:\nMensagem para apagar",
+      mediaType: "image",
+      mediaMimeType: "image/jpeg",
+      mediaFileName: "arquivo.jpg",
+      mediaOriginalName: "foto.jpg",
+      mediaSizeBytes: 123,
+      reactions: JSON.stringify([{ senderId: "me", emoji: "👍" }]),
+      replyToWaMessageId: "wa-original-1",
+      replyToContent: "Mensagem original",
+      replyToSenderName: "Carlos",
+      status: "sent",
+      failureReason: null,
+      createdAt: new Date(),
+      deletedAt: null,
+    });
+    expect(messageId).toBeGreaterThan(0);
+
+    await markWhatsAppMessageDeletedByWaId("wa-delete-target-1");
+    const deleted = await findWhatsAppMessageByWaId("wa-delete-target-1");
+    expect(deleted).toMatchObject({
+      content: "Mensagem apagada",
+      mediaType: null,
+      mediaMimeType: null,
+      mediaFileName: null,
+      mediaOriginalName: null,
+      mediaSizeBytes: null,
+      reactions: null,
+    });
+    expect(deleted?.deletedAt).toBeInstanceOf(Date);
   });
 
   it("persists and merges WhatsApp contact updates", async () => {

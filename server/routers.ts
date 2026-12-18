@@ -46,6 +46,7 @@ import {
   saveGlpiSettings,
   exportApplicationBackup,
   restoreApplicationBackup,
+  resetWhatsAppData,
   listUsers,
   updateLocalUser,
   updateUserRole,
@@ -1056,11 +1057,82 @@ export const appRouter = router({
       ctx.res.setHeader("Cache-Control", "no-store, private");
       return whatsappService.listContacts();
     }),
+    getContactProfile: localProcedure
+      .input(
+        z.object({
+          conversationId: z.string().trim().min(1).max(128),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        ctx.res.setHeader("Cache-Control", "no-store, private");
+        try {
+          return await whatsappService.getContactProfile(input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Conversa inválida para consultar o perfil",
+          });
+        }
+      }),
+    getProfilePhotos: localProcedure
+      .input(
+        z.object({
+          conversationIds: z.array(z.string().trim().min(1).max(128)).max(1000),
+          refresh: z.boolean().optional(),
+        })
+      )
+      .query(({ ctx, input }) => {
+        ctx.res.setHeader("Cache-Control", "no-store, private");
+        return whatsappService.getProfilePhotos(input);
+      }),
+    sendReaction: localProcedure
+      .input(
+        z.object({
+          messageId: z.number().int().positive(),
+          emoji: z.string().max(64),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await whatsappService.sendReaction(input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Não foi possível enviar a reação",
+          });
+        }
+      }),
+    deleteMessage: localAdminProcedure
+      .input(
+        z.object({
+          messageId: z.number().int().positive(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await whatsappService.deleteMessage(input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Não foi possível apagar a mensagem",
+          });
+        }
+      }),
     send: localProcedure
       .input(
         z.object({
           phoneNumber: z.string().trim().min(1).max(64),
           message: z.string().trim().min(1).max(4000),
+          replyToMessageId: z.number().int().positive().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -1068,6 +1140,7 @@ export const appRouter = router({
           return await whatsappService.sendMessage({
             phoneNumber: input.phoneNumber,
             message: input.message,
+            replyToMessageId: input.replyToMessageId,
             userId: ctx.user.id,
             userName: ctx.user.name,
           });
@@ -1091,6 +1164,7 @@ export const appRouter = router({
           dataBase64: z.string().min(1).max(24_000_000),
           caption: z.string().trim().max(4000).optional(),
           ptt: z.boolean().optional(),
+          replyToMessageId: z.number().int().positive().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -1103,6 +1177,7 @@ export const appRouter = router({
             dataBase64: input.dataBase64,
             caption: input.caption,
             ptt: input.ptt,
+            replyToMessageId: input.replyToMessageId,
             userId: ctx.user.id,
             userName: ctx.user.name,
           });
@@ -1113,6 +1188,51 @@ export const appRouter = router({
               error instanceof Error
                 ? error.message
                 : "Não foi possível enviar o anexo",
+          });
+        }
+      }),
+    disconnect: localAdminProcedure.mutation(async () => {
+      try {
+        await whatsappService.disconnectSession();
+        return { success: true as const };
+      } catch (error) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível desconectar o WhatsApp",
+        });
+      }
+    }),
+    resetEverything: localAdminProcedure
+      .input(
+        z.object({
+          confirm: z.literal("APAGAR TUDO"),
+        })
+      )
+      .mutation(async () => {
+        try {
+          await whatsappService.clearAllLocalDataForReset();
+          await resetWhatsAppData();
+          void whatsappService.start().catch(() => {
+            // O serviço recalcula o estado e agenda novas tentativas.
+          });
+          return { success: true as const };
+        } catch (error) {
+          try {
+            void whatsappService.start().catch(() => {
+              // Mantém o serviço disponível para uma nova tentativa.
+            });
+          } catch {
+            // Mantém o serviço disponível para uma nova tentativa.
+          }
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Não foi possível apagar os dados do WhatsApp",
           });
         }
       }),

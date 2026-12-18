@@ -1,9 +1,12 @@
 import makeWASocket, {
   DisconnectReason,
+  MEDIA_PATH_MAP,
   downloadMediaMessage,
   makeCacheableSignalKeyStore,
+  proto,
   useSqliteAuthState,
   type ConnectionState,
+  type WAMediaUploadFunction,
   type WAMessage,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
@@ -11,15 +14,18 @@ import crypto from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
+import { convertWebmOpusToOgg } from "@shared/webmToOgg";
 import { maskPhone } from "../phone";
 import {
   createIncomingWhatsAppMessage,
   createWhatsAppMessage,
   findWhatsAppMessageByWaId,
+  getWhatsAppContactByPhone,
   getWhatsAppContactSyncState,
   getWhatsAppMessageById,
   listWhatsAppContacts,
   listWhatsAppMessages,
+  markWhatsAppMessageDeletedByWaId,
   recordWhatsAppContactSync,
   updateWhatsAppMessage,
   updateWhatsAppMessageMediaByWaId,
@@ -47,6 +53,12 @@ export type WhatsAppStatusSnapshot = {
 };
 
 const logger = pino({ level: "silent" });
+// O Baileys 7.x envia notas de voz (PTT) para /mms/audio, pois o
+// prepareWAMessageMedia repassa mediaType "audio" ao upload. O WhatsApp em
+// alguns clientes (como iOS) não baixa o áudio enviado por essa rota; o
+// caminho correto para PTT é /mms/ptt. Garantimos o alias e usamos um upload
+// específico para PTT em sendAttachment.
+MEDIA_PATH_MAP.ptt ??= "/mms/ptt";
 const MAX_TEXT_LENGTH = 4000;
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
@@ -479,6 +491,64 @@ export function extractWhatsAppReactionEvent(item: {
   return { targetMessageId, senderId, emoji };
 }
 
+export type WhatsAppReplyPreview = {
+  quotedMessageId: string;
+  content: string;
+  senderName: string | null;
+};
+
+function getMessageContextInfo(
+  content: Record<string, unknown> | null
+): Record<string, unknown> | null {
+  if (!content) return null;
+  const direct = asRecord(content.contextInfo);
+  if (direct) return direct;
+  for (const value of Object.values(content)) {
+    const nested = asRecord(asRecord(value)?.contextInfo);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function normalizeReplyPreviewText(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+export function extractWhatsAppReply(
+  message: WAMessage["message"]
+): WhatsAppReplyPreview | null {
+  const content = unwrapWhatsAppMessageContent(message);
+  const contextInfo = getMessageContextInfo(content);
+  if (!contextInfo) return null;
+  const quotedMessageId =
+    typeof contextInfo.stanzaId === "string"
+      ? contextInfo.stanzaId.trim()
+      : "";
+  if (!quotedMessageId) return null;
+  const quotedMessage = asRecord(contextInfo.quotedMessage);
+  let quotedText = "";
+  if (quotedMessage) {
+    try {
+      quotedText = extractWhatsAppText(
+        quotedMessage as WAMessage["message"]
+      );
+    } catch {
+      quotedText = "";
+    }
+  }
+  const participant =
+    typeof contextInfo.participant === "string"
+      ? contextInfo.participant
+      : "";
+  const participantPhone = participant ? getPhoneFromJid(participant) : null;
+  return {
+    quotedMessageId,
+    content: normalizeReplyPreviewText(quotedText) || "[Mensagem citada]",
+    senderName: participantPhone,
+  };
+}
+
 export function parseWhatsAppReactions(raw: unknown): WhatsAppStoredReaction[] {
   if (typeof raw !== "string" || !raw.trim()) return [];
   try {
@@ -650,6 +720,97 @@ export function toWhatsAppJid(value: string): string {
     : `${conversationId}@s.whatsapp.net`;
 }
 
+export type WhatsAppMessageTarget = {
+  conversationId: string;
+  direction: string;
+  remotePhone: string;
+  waMessageId: string | null;
+};
+
+export function toWhatsAppMessageKey(
+  row: WhatsAppMessageTarget
+): proto.IMessageKey | null {
+  if (!row.waMessageId) return null;
+  const remoteJid = toWhatsAppJid(row.conversationId);
+  const isGroup = remoteJid.endsWith("@g.us");
+  const key: proto.IMessageKey = {
+    remoteJid,
+    fromMe: row.direction === "outbound",
+    id: row.waMessageId,
+  };
+  if (
+    isGroup &&
+    row.direction === "inbound" &&
+    /^\d{8,15}$/.test(row.remotePhone)
+  ) {
+    key.participant = `${row.remotePhone}@s.whatsapp.net`;
+  }
+  return key;
+}
+
+function buildReplyPreviewFromRow(row: {
+  content: string;
+  mediaType?: string | null;
+  mediaOriginalName?: string | null;
+}): string {
+  const raw = row.content ?? "";
+  const signedMatch = raw.match(/^\*[^*\n]{1,120}\*:\n([\s\S]+)$/);
+  const body = signedMatch ? signedMatch[1] : raw;
+  return normalizeReplyPreviewText(body) || "[Mensagem]";
+}
+
+function buildQuotedWhatsAppMessage(
+  row: WhatsAppMessageTarget & { content: string; createdAt: Date },
+  preview: string
+): WAMessage | null {
+  const key = toWhatsAppMessageKey(row);
+  if (!key) return null;
+  const timestamp = new Date(row.createdAt).getTime();
+  return {
+    key,
+    message: { conversation: preview },
+    messageTimestamp: Number.isFinite(timestamp)
+      ? Math.floor(timestamp / 1000)
+      : undefined,
+  } as WAMessage;
+}
+
+export type WhatsAppProfilePhoto = {
+  conversationId: string;
+  photoUrl: string | null;
+  isGroup: boolean;
+  isCommunity: boolean;
+  pending: boolean;
+};
+
+export type WhatsAppProfilePhotosResult = {
+  photos: WhatsAppProfilePhoto[];
+  pending: boolean;
+};
+
+export type WhatsAppContactProfile = {
+  conversationId: string;
+  isGroup: boolean;
+  jid: string;
+  name: string | null;
+  notify: string | null;
+  username: string | null;
+  phone: string | null;
+  statusMessage: string | null;
+  photoUrl: string | null;
+  connected: boolean;
+  group: {
+    subject: string | null;
+    description: string | null;
+    participantsCount: number | null;
+    owner: string | null;
+    createdAt: Date | null;
+    announce: boolean;
+    restrict: boolean;
+    isCommunity: boolean;
+  } | null;
+};
+
 export function toPersistedWhatsAppMessage(
   message: WAMessage,
   groupName?: string | null
@@ -686,6 +847,7 @@ export function toPersistedWhatsAppMessage(
       ? new Date(unixSeconds * 1000)
       : new Date();
   const media = extractWhatsAppMedia(message.message);
+  const reply = extractWhatsAppReply(message.message);
   return {
     waMessageId: message.key.id ?? null,
     direction: isFromMe ? "outbound" : "inbound",
@@ -709,6 +871,10 @@ export function toPersistedWhatsAppMessage(
     mediaFileName: null,
     mediaOriginalName: media?.originalName ?? null,
     mediaSizeBytes: media?.sizeBytes ?? null,
+    replyToWaMessageId: reply?.quotedMessageId ?? null,
+    replyToContent: reply?.content ?? null,
+    replyToSenderName: reply?.senderName ?? null,
+    deletedAt: null,
     status: isFromMe ? "sent" : "received",
     failureReason: null,
     createdAt,
@@ -742,6 +908,34 @@ function sessionDatabasePath(): string {
 
 export function whatsappMediaDir(): string {
   return resolve(process.env.WHATSAPP_MEDIA_DIR ?? "./data/whatsapp-media");
+}
+
+export function removeWhatsAppSessionFiles(): void {
+  const dbPath = sessionDatabasePath();
+  for (const filePath of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
+    try {
+      rmSync(filePath, { force: true });
+    } catch {
+      throw new Error(
+        "Não foi possível remover a sessão local. Feche processos duplicados e confira as permissões da pasta data/whatsapp-auth"
+      );
+    }
+  }
+}
+
+export function removeWhatsAppMediaFiles(): void {
+  try {
+    rmSync(whatsappMediaDir(), {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
+  } catch {
+    throw new Error(
+      "Não foi possível remover as mídias do WhatsApp. Feche processos que estejam usando os arquivos e tente novamente"
+    );
+  }
 }
 
 export async function resolveSafeWhatsAppMediaFile(
@@ -809,6 +1003,58 @@ export async function resolveSafeWhatsAppMediaFile(
 type AuthStore = Awaited<ReturnType<typeof useSqliteAuthState>>;
 type Socket = ReturnType<typeof makeWASocket>;
 
+const PROFILE_PHOTO_CACHE_TTL_MS = 10 * 60_000;
+const PROFILE_PHOTO_MISS_CACHE_TTL_MS = 2 * 60_000;
+const PROFILE_PHOTO_TIMEOUT_MS = 6_000;
+const PROFILE_PHOTO_CONCURRENCY = 4;
+const PROFILE_PHOTO_RESPONSE_BUDGET_MS = 2_500;
+
+function resolveWithin<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T | null> {
+  return new Promise(resolve => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, timeoutMs);
+    promise.then(
+      value => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    );
+  });
+}
+
+function waitForLookups(
+  promises: Promise<unknown>[],
+  timeoutMs: number
+): Promise<void> {
+  if (!promises.length) return Promise.resolve();
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    Promise.allSettled(promises).then(finish);
+  });
+}
+
 class WhatsAppService {
   private status: WhatsAppConnectionStatus = "disabled";
   private accountPhone: string | null = null;
@@ -820,10 +1066,22 @@ class WhatsAppService {
   private socket: Socket | null = null;
   private authStore: AuthStore | null = null;
   private readonly groupSubjectCache = new Map<string, string>();
+  private readonly groupCommunityCache = new Map<string, boolean>();
   private readonly pendingGroupSubjectLookups = new Map<
     string,
     Promise<string | null>
   >();
+  private readonly profilePhotoCache = new Map<
+    string,
+    { photoUrl: string | null; isCommunity: boolean; expiresAt: number }
+  >();
+  private readonly pendingProfilePhotoLookups = new Map<
+    string,
+    Promise<void>
+  >();
+  private activeProfilePhotoLookups = 0;
+  private readonly profilePhotoWaiters: Array<() => void> = [];
+  private profilePhotoGeneration = 0;
   private readonly pendingReactionUpdates = new Map<string, Promise<void>>();
   private readonly pendingContactUpdates = new Map<
     string,
@@ -859,6 +1117,20 @@ class WhatsAppService {
   }
 
   async stop(): Promise<void> {
+    await this.releaseSocket({
+      logout: false,
+      reason: "SNMPWatch está encerrando",
+    });
+    this.qr = null;
+    this.status = "disabled";
+    this.accountPhone = null;
+    this.updatedAt = new Date();
+  }
+
+  private async releaseSocket(options: {
+    logout: boolean;
+    reason: string;
+  }): Promise<void> {
     this.stopping = true;
     this.generation += 1;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -866,17 +1138,56 @@ class WhatsAppService {
     const socket = this.socket;
     this.socket = null;
     if (socket) {
+      if (options.logout) {
+        try {
+          await socket.logout(options.reason);
+        } catch {
+          // Se o aparelho já foi removido ou não há conexão, a limpeza local continua.
+        }
+      }
       try {
-        await socket.end(new Error("SNMPWatch está encerrando"));
+        await socket.end(new Error(options.reason));
       } catch {
-        // O socket pode já estar fechado durante a finalização do processo.
+        // O socket pode já ter sido encerrado pelo próprio Baileys.
       }
     }
     await this.closeAuthStore();
+  }
+
+  async disconnectSession(): Promise<void> {
+    if (this.status === "logged_out" || this.status === "disabled") {
+      throw new Error("O WhatsApp já está desconectado");
+    }
+    await this.releaseSocket({
+      logout: true,
+      reason: "Sessão do WhatsApp desconectada pelo administrador do SNMPWatch",
+    });
+    removeWhatsAppSessionFiles();
     this.qr = null;
-    this.status = "disabled";
     this.accountPhone = null;
-    this.updatedAt = new Date();
+    this.lastError =
+      "WhatsApp desconectado pelo administrador. Inicie um novo pareamento para conectar outro número.";
+    this.reconnectAttempt = 0;
+    this.stopping = false;
+    this.setState("logged_out");
+  }
+
+  async clearAllLocalDataForReset(): Promise<void> {
+    await this.releaseSocket({
+      logout: true,
+      reason: "Banco de dados do SNMPWatch será zerado",
+    });
+    removeWhatsAppSessionFiles();
+    removeWhatsAppMediaFiles();
+    this.groupSubjectCache.clear();
+    this.clearProfilePhotoCache();
+    this.pendingContactUpdates.clear();
+    this.qr = null;
+    this.accountPhone = null;
+    this.lastError = null;
+    this.reconnectAttempt = 0;
+    this.stopping = false;
+    this.setState("disabled");
   }
 
   async resetSession(): Promise<void> {
@@ -885,38 +1196,20 @@ class WhatsAppService {
         "O pareamento só pode ser reiniciado quando a sessão está desconectada ou requer atenção"
       );
     }
-    this.stopping = true;
-    this.generation += 1;
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
-    const socket = this.socket;
-    this.socket = null;
-    if (socket) {
-      try {
-        await socket.end(new Error("Sessão local será pareada novamente"));
-      } catch {
-        // Continua limpando a sessão local mesmo se o socket já encerrou.
-      }
-    }
-    await this.closeAuthStore();
-
-    const dbPath = sessionDatabasePath();
-    for (const filePath of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
-      try {
-        rmSync(filePath, { force: true });
-      } catch {
-        throw new Error(
-          "Não foi possível remover a sessão local. Feche processos duplicados e confira as permissões da pasta data/whatsapp-auth"
-        );
-      }
-    }
-
+    await this.releaseSocket({
+      logout: false,
+      reason: "Sessão local será pareada novamente",
+    });
+    removeWhatsAppSessionFiles();
+    this.clearProfilePhotoCache();
     this.qr = null;
     this.accountPhone = null;
     this.lastError = null;
     this.reconnectAttempt = 0;
     this.stopping = false;
-    await this.connectOnce();
+    void this.connectOnce().catch(() => {
+      // O estado da conexão e as novas tentativas são tratados internamente.
+    });
   }
 
   async sendMessage(input: {
@@ -925,6 +1218,7 @@ class WhatsAppService {
     userId: number;
     userName: string | null;
     signed?: boolean;
+    replyToMessageId?: number;
   }): Promise<{ id: number; status: "sent" }> {
     const socket = this.socket;
     if (this.status !== "connected" || !socket) {
@@ -938,6 +1232,11 @@ class WhatsAppService {
       ? input.message.trim()
       : formatSignedWhatsAppMessage(input.userName, input.message);
     if (!signedText) throw new Error("Digite uma mensagem antes de enviar");
+    const replyContext = await this.resolveReplyContext({
+      conversationId,
+      isGroup,
+      replyToMessageId: input.replyToMessageId,
+    });
     const rowId = await createWhatsAppMessage({
       waMessageId: null,
       direction: "outbound",
@@ -948,15 +1247,20 @@ class WhatsAppService {
       contactName: null,
       senderName: null,
       content: signedText,
+      ...(replyContext?.fields ?? {}),
       status: "pending",
       failureReason: null,
       createdAt: new Date(),
     });
 
     try {
-      const result = await socket.sendMessage(toWhatsAppJid(conversationId), {
-        text: signedText,
-      });
+      const result = await socket.sendMessage(
+        toWhatsAppJid(conversationId),
+        {
+          text: signedText,
+        },
+        replyContext ? { quoted: replyContext.quoted } : {}
+      );
       if (!result) throw new Error("Sem confirmação de envio");
       await updateWhatsAppMessage(rowId, {
         waMessageId: result.key.id ?? null,
@@ -1049,6 +1353,7 @@ class WhatsAppService {
     ptt?: boolean;
     userId: number;
     userName: string | null;
+    replyToMessageId?: number;
   }): Promise<{ id: number; status: "sent" }> {
     const socket = this.socket;
     if (this.status !== "connected" || !socket) {
@@ -1069,7 +1374,7 @@ class WhatsAppService {
     const rawBase64 = input.dataBase64.includes(",")
       ? input.dataBase64.split(",").pop() ?? ""
       : input.dataBase64;
-    const buffer = Buffer.from(rawBase64.trim(), "base64");
+    let buffer = Buffer.from(rawBase64.trim(), "base64");
     if (!buffer.length) {
       throw new Error("O arquivo anexado está vazio");
     }
@@ -1079,12 +1384,48 @@ class WhatsAppService {
       );
     }
 
+    let effectiveMimeType = input.mimeType;
+    if (input.kind === "audio") {
+      const isWebm =
+        buffer.length >= 4 &&
+        buffer[0] === 0x1a &&
+        buffer[1] === 0x45 &&
+        buffer[2] === 0xdf &&
+        buffer[3] === 0xa3;
+      const declaredWebm =
+        (input.mimeType ?? "").toLowerCase().includes("webm") ||
+        input.fileName.toLowerCase().endsWith(".webm");
+      if (isWebm) {
+        const converted = convertWebmOpusToOgg(
+          new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+        );
+        if (converted) {
+          buffer = Buffer.from(converted);
+          effectiveMimeType = "audio/ogg";
+        } else if (declaredWebm) {
+          throw new Error("Não foi possível converter o áudio WebM para OGG");
+        }
+      } else if (declaredWebm) {
+        throw new Error("Não foi possível converter o áudio WebM para OGG");
+      }
+      if (buffer.length > MAX_UPLOAD_BYTES) {
+        throw new Error(
+          `O anexo deve ter no máximo ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB`
+        );
+      }
+    }
+
     const media = sanitizeMediaDescriptor(
-      input.mimeType,
+      effectiveMimeType,
       input.kind,
       input.fileName,
       buffer.length
     );
+    const replyContext = await this.resolveReplyContext({
+      conversationId,
+      isGroup,
+      replyToMessageId: input.replyToMessageId,
+    });
     const mediaDir = whatsappMediaDir();
     mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
     const storedFileName = `${Date.now()}-${crypto.randomUUID()}.${media.ext}`;
@@ -1120,6 +1461,7 @@ class WhatsAppService {
       mediaFileName: storedFileName,
       mediaOriginalName: media.originalName,
       mediaSizeBytes: buffer.length,
+      ...(replyContext?.fields ?? {}),
       status: "pending",
       failureReason: null,
       createdAt: new Date(),
@@ -1127,6 +1469,7 @@ class WhatsAppService {
 
     try {
       const jid = toWhatsAppJid(conversationId);
+      const isPtt = input.kind === "audio" && Boolean(input.ptt);
       const payload =
         input.kind === "image"
           ? {
@@ -1137,7 +1480,10 @@ class WhatsAppService {
           : input.kind === "audio"
             ? {
                 audio: buffer,
-                mimetype: media.mimeType,
+                mimetype:
+                  isPtt && media.mimeType === "audio/ogg"
+                    ? "audio/ogg; codecs=opus"
+                    : media.mimeType,
                 ptt: Boolean(input.ptt),
               }
             : input.kind === "video"
@@ -1153,7 +1499,26 @@ class WhatsAppService {
                   ...(signedCaption ? { caption: signedCaption } : {}),
                 };
 
-      const result = await socket.sendMessage(jid, payload);
+      const pttOptions: NonNullable<
+        Parameters<Socket["sendMessage"]>[2]
+      > & {
+        upload: WAMediaUploadFunction;
+      } = {
+        upload: (filePath, uploadOptions) =>
+          socket.waUploadToServer(filePath, {
+            ...uploadOptions,
+            mediaType: "ptt",
+          }),
+      };
+      const messageOptions: NonNullable<
+        Parameters<Socket["sendMessage"]>[2]
+      > = replyContext ? { quoted: replyContext.quoted } : {};
+      const result = isPtt
+        ? await socket.sendMessage(jid, payload, {
+            ...pttOptions,
+            ...messageOptions,
+          })
+        : await socket.sendMessage(jid, payload, messageOptions);
       if (!result) throw new Error("Sem confirmação de envio");
       await updateWhatsAppMessage(rowId, {
         waMessageId: result.key.id ?? null,
@@ -1194,6 +1559,439 @@ class WhatsAppService {
 
   listContacts() {
     return listWhatsAppContacts();
+  }
+
+  private clearProfilePhotoCache() {
+    this.profilePhotoGeneration += 1;
+    this.profilePhotoCache.clear();
+    this.groupCommunityCache.clear();
+  }
+
+  private async acquireProfilePhotoSlot(): Promise<void> {
+    if (this.activeProfilePhotoLookups < PROFILE_PHOTO_CONCURRENCY) {
+      this.activeProfilePhotoLookups += 1;
+      return;
+    }
+    await new Promise<void>(resolve => {
+      this.profilePhotoWaiters.push(resolve);
+    });
+  }
+
+  private releaseProfilePhotoSlot(): void {
+    const next = this.profilePhotoWaiters.shift();
+    if (next) {
+      next();
+      return;
+    }
+    this.activeProfilePhotoLookups = Math.max(
+      0,
+      this.activeProfilePhotoLookups - 1
+    );
+  }
+
+  private startProfilePhotoLookup(
+    socket: Socket,
+    conversationId: string,
+    jid: string,
+    candidateJids: string[]
+  ): Promise<void> {
+    const existing = this.pendingProfilePhotoLookups.get(conversationId);
+    if (existing) return existing;
+    const generation = this.profilePhotoGeneration;
+    const isGroup = conversationId.endsWith("@g.us");
+    const lookup = (async () => {
+      await this.acquireProfilePhotoSlot();
+      try {
+        if (
+          this.profilePhotoGeneration !== generation ||
+          this.status !== "connected" ||
+          this.socket !== socket
+        ) {
+          return;
+        }
+        const photoPromise = (async () => {
+          for (const candidate of candidateJids) {
+            const url = await this.fetchProfilePhotoUrl(
+              socket,
+              candidate,
+              "preview",
+              PROFILE_PHOTO_TIMEOUT_MS
+            );
+            if (url) return url;
+          }
+          return null;
+        })();
+        const communityPromise = isGroup
+          ? (async () => {
+              const metadata = await resolveWithin(
+                socket.groupMetadata(jid),
+                PROFILE_PHOTO_TIMEOUT_MS
+              );
+              if (!metadata) return null;
+              const subject = metadata.subject?.trim();
+              if (subject) this.groupSubjectCache.set(jid, subject);
+              return Boolean(metadata.isCommunity);
+            })()
+          : Promise.resolve(false);
+        const [photoUrl, isCommunityRaw] = await Promise.all([
+          photoPromise,
+          communityPromise,
+        ]);
+        if (this.profilePhotoGeneration !== generation) return;
+        const isCommunity =
+          isCommunityRaw ?? this.groupCommunityCache.get(jid) ?? false;
+        if (isCommunityRaw !== null) {
+          this.groupCommunityCache.set(jid, isCommunityRaw);
+        }
+        const ttl = photoUrl
+          ? PROFILE_PHOTO_CACHE_TTL_MS
+          : PROFILE_PHOTO_MISS_CACHE_TTL_MS;
+        this.profilePhotoCache.set(conversationId, {
+          photoUrl,
+          isCommunity,
+          expiresAt: Date.now() + ttl,
+        });
+      } finally {
+        this.releaseProfilePhotoSlot();
+      }
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.pendingProfilePhotoLookups.get(conversationId) === lookup) {
+          this.pendingProfilePhotoLookups.delete(conversationId);
+        }
+      });
+    this.pendingProfilePhotoLookups.set(conversationId, lookup);
+    return lookup;
+  }
+
+  async getProfilePhotos(input: {
+    conversationIds: string[];
+    refresh?: boolean;
+  }): Promise<WhatsAppProfilePhotosResult> {
+    const socket = this.status === "connected" ? this.socket : null;
+    const normalizedIds: string[] = [];
+    const seen = new Set<string>();
+    for (const rawId of input.conversationIds) {
+      try {
+        const conversationId = normalizeWhatsAppConversationId(rawId);
+        if (conversationId && !seen.has(conversationId)) {
+          seen.add(conversationId);
+          normalizedIds.push(conversationId);
+        }
+      } catch {
+        // Identificadores inválidos são ignorados sem interromper o lote.
+      }
+    }
+    let contactLids: Map<string, string | null> | null = null;
+    if (socket && normalizedIds.some(id => !id.endsWith("@g.us"))) {
+      const contacts = await listWhatsAppContacts().catch(() => []);
+      contactLids = new Map(contacts.map(contact => [contact.phone, contact.lid ?? null]));
+    }
+    const now = Date.now();
+    const lookups: Promise<void>[] = [];
+    for (const conversationId of normalizedIds) {
+      const cached = this.profilePhotoCache.get(conversationId);
+      const cacheValid = Boolean(
+        !input.refresh && cached && cached.expiresAt > now
+      );
+      if (
+        socket &&
+        !cacheValid &&
+        !this.pendingProfilePhotoLookups.has(conversationId)
+      ) {
+        const isGroup = conversationId.endsWith("@g.us");
+        const jid = toWhatsAppJid(conversationId);
+        const candidateJids = [jid];
+        if (!isGroup) {
+          const rawLid = contactLids?.get(conversationId);
+          if (rawLid) {
+            const lid = normalizeActorJid(rawLid);
+            if (lid && lid !== jid) candidateJids.push(lid);
+          }
+        }
+        lookups.push(
+          this.startProfilePhotoLookup(
+            socket,
+            conversationId,
+            jid,
+            candidateJids
+          )
+        );
+      }
+    }
+    if (lookups.length) {
+      await waitForLookups(lookups, PROFILE_PHOTO_RESPONSE_BUDGET_MS);
+    }
+    const photos = normalizedIds.map(conversationId => {
+      const cached = this.profilePhotoCache.get(conversationId);
+      const jid = toWhatsAppJid(conversationId);
+      return {
+        conversationId,
+        photoUrl: cached?.photoUrl ?? null,
+        isGroup: conversationId.endsWith("@g.us"),
+        isCommunity:
+          cached?.isCommunity ?? this.groupCommunityCache.get(jid) ?? false,
+        pending: this.pendingProfilePhotoLookups.has(conversationId),
+      };
+    });
+    return { photos, pending: photos.some(photo => photo.pending) };
+  }
+
+  async getContactProfile(input: {
+    conversationId: string;
+  }): Promise<WhatsAppContactProfile> {
+    const conversationId = normalizeWhatsAppConversationId(input.conversationId);
+    const jid = toWhatsAppJid(conversationId);
+    const isGroup = conversationId.endsWith("@g.us");
+    const socket = this.status === "connected" ? this.socket : null;
+    const connected = Boolean(socket);
+
+    if (isGroup) {
+      let subject = this.groupSubjectCache.get(jid) ?? null;
+      let description: string | null = null;
+      let participantsCount: number | null = null;
+      let owner: string | null = null;
+      let createdAt: Date | null = null;
+      let announce = false;
+      let restrict = false;
+      let isCommunity = this.groupCommunityCache.get(jid) ?? false;
+      if (socket) {
+        try {
+          const metadata = await socket.groupMetadata(jid);
+          const metadataSubject = metadata.subject?.trim();
+          if (metadataSubject) {
+            subject = metadataSubject;
+            this.groupSubjectCache.set(jid, metadataSubject);
+          }
+          description = metadata.desc?.trim() || null;
+          participantsCount =
+            metadata.participants?.length ?? metadata.size ?? null;
+          owner = metadata.owner ?? metadata.ownerPn ?? null;
+          createdAt = metadata.creation
+            ? new Date(metadata.creation * 1000)
+            : null;
+          announce = Boolean(metadata.announce);
+          restrict = Boolean(metadata.restrict);
+          isCommunity = Boolean(metadata.isCommunity);
+          this.groupCommunityCache.set(jid, isCommunity);
+        } catch {
+          // Mantém as informações locais caso os metadados não estejam disponíveis.
+        }
+      }
+      const photoUrl = socket
+        ? await this.fetchProfilePhotoUrl(socket, jid)
+        : null;
+      return {
+        conversationId,
+        isGroup: true,
+        jid,
+        name: subject,
+        notify: null,
+        username: null,
+        phone: null,
+        statusMessage: description,
+        photoUrl,
+        connected,
+        group: {
+          subject,
+          description,
+          participantsCount,
+          owner,
+          createdAt,
+          announce,
+          restrict,
+          isCommunity,
+        },
+      };
+    }
+
+    const phone = conversationId;
+    const contact = await getWhatsAppContactByPhone(phone).catch(
+      () => undefined
+    );
+    const name =
+      contact?.name?.trim() ||
+      contact?.notify?.trim() ||
+      contact?.username?.replace(/^@/, "").trim() ||
+      null;
+    let statusMessage: string | null = null;
+    let photoUrl: string | null = null;
+    if (socket) {
+      const candidateJids = [jid];
+      if (contact?.lid) {
+        const lid = normalizeActorJid(contact.lid);
+        if (lid && lid !== jid) candidateJids.push(lid);
+      }
+      for (const candidate of candidateJids) {
+        try {
+          const results = await socket.fetchStatus(candidate);
+          const status = Array.isArray(results)
+            ? results
+                .map(entry => (typeof entry?.status === "string" ? entry.status.trim() : ""))
+                .find(Boolean)
+            : "";
+          if (status) {
+            statusMessage = status.slice(0, 500);
+            break;
+          }
+        } catch {
+          // Recado indisponível para este contato (privacidade ou falha temporária).
+        }
+      }
+      for (const candidate of candidateJids) {
+        const url = await this.fetchProfilePhotoUrl(socket, candidate);
+        if (url) {
+          photoUrl = url;
+          break;
+        }
+      }
+    }
+    return {
+      conversationId,
+      isGroup: false,
+      jid,
+      name,
+      notify: contact?.notify ?? null,
+      username: contact?.username ?? null,
+      phone,
+      statusMessage,
+      photoUrl,
+      connected,
+      group: null,
+    };
+  }
+
+  async sendReaction(input: {
+    messageId: number;
+    emoji: string;
+  }): Promise<{
+    messageId: number;
+    emoji: string;
+    reactions: WhatsAppStoredReaction[];
+  }> {
+    const socket = this.socket;
+    if (this.status !== "connected" || !socket) {
+      throw new Error(
+        "O WhatsApp não está conectado. Aguarde ou peça ao administrador para parear a sessão"
+      );
+    }
+    const row = await getWhatsAppMessageById(input.messageId);
+    if (!row) throw new Error("Mensagem não encontrada no histórico");
+    if (row.deletedAt) {
+      throw new Error("Não é possível reagir a uma mensagem apagada");
+    }
+    const key = toWhatsAppMessageKey(row);
+    if (!key || !row.waMessageId) {
+      throw new Error("A mensagem ainda não possui identificador do WhatsApp");
+    }
+    const emoji = [...input.emoji.trim()].slice(0, 8).join("");
+    try {
+      const result = await socket.sendMessage(toWhatsAppJid(row.conversationId), {
+        react: { text: emoji, key },
+      });
+      if (!result) throw new Error("Sem confirmação de reação");
+    } catch {
+      throw new Error(
+        "Não foi possível enviar a reação. Verifique a conexão e tente novamente"
+      );
+    }
+    await this.applyReactionUpdate(row.waMessageId, "me", emoji);
+    const updated = await findWhatsAppMessageByWaId(row.waMessageId);
+    return {
+      messageId: row.id,
+      emoji,
+      reactions: parseWhatsAppReactions(updated?.reactions ?? null),
+    };
+  }
+
+  async deleteMessage(input: {
+    messageId: number;
+  }): Promise<{ messageId: number; deleted: true }> {
+    const socket = this.socket;
+    if (this.status !== "connected" || !socket) {
+      throw new Error(
+        "O WhatsApp não está conectado. Aguarde ou peça ao administrador para parear a sessão"
+      );
+    }
+    const row = await getWhatsAppMessageById(input.messageId);
+    if (!row) throw new Error("Mensagem não encontrada no histórico");
+    if (row.deletedAt) throw new Error("Esta mensagem já foi apagada");
+    const key = toWhatsAppMessageKey(row);
+    if (!key || !row.waMessageId) {
+      throw new Error("A mensagem ainda não foi enviada ao WhatsApp");
+    }
+    try {
+      const result = await socket.sendMessage(toWhatsAppJid(row.conversationId), {
+        delete: key,
+      });
+      if (!result) throw new Error("Sem confirmação de exclusão");
+    } catch {
+      throw new Error(
+        "Não foi possível apagar a mensagem para todos. O prazo de exclusão pode ter expirado ou a mensagem não pode ser revogada"
+      );
+    }
+    await markWhatsAppMessageDeletedByWaId(row.waMessageId);
+    return { messageId: row.id, deleted: true as const };
+  }
+
+  private async resolveReplyContext(input: {
+    conversationId: string;
+    isGroup: boolean;
+    replyToMessageId?: number;
+  }): Promise<{
+    fields: {
+      replyToWaMessageId: string;
+      replyToContent: string;
+      replyToSenderName: string | null;
+    };
+    quoted: WAMessage;
+  } | null> {
+    if (!input.replyToMessageId) return null;
+    const target = await getWhatsAppMessageById(input.replyToMessageId);
+    if (!target) {
+      throw new Error("Mensagem citada não encontrada no histórico");
+    }
+    if (target.conversationId !== input.conversationId) {
+      throw new Error("A mensagem citada não pertence a esta conversa");
+    }
+    if (target.deletedAt) {
+      throw new Error("Não é possível responder a uma mensagem apagada");
+    }
+    if (!target.waMessageId) {
+      throw new Error("A mensagem citada ainda não foi enviada ao WhatsApp");
+    }
+    const preview = buildReplyPreviewFromRow(target);
+    const quoted = buildQuotedWhatsAppMessage(target, preview);
+    if (!quoted) {
+      throw new Error("A mensagem citada ainda não foi enviada ao WhatsApp");
+    }
+    const replyToSenderName =
+      target.direction === "outbound"
+        ? target.snmpUserName?.trim() || "Você"
+        : target.senderName?.trim() || target.contactName?.trim() || null;
+    return {
+      fields: {
+        replyToWaMessageId: target.waMessageId,
+        replyToContent: preview,
+        replyToSenderName,
+      },
+      quoted,
+    };
+  }
+
+  private async fetchProfilePhotoUrl(
+    socket: Socket,
+    jid: string,
+    type: "preview" | "image" = "image",
+    timeoutMs = 8000
+  ): Promise<string | null> {
+    try {
+      const url = await socket.profilePictureUrl(jid, type, timeoutMs);
+      return typeof url === "string" && url.startsWith("https://") ? url : null;
+    } catch {
+      return null;
+    }
   }
 
   private connectOnce(): Promise<void> {
@@ -1326,10 +2124,29 @@ class WhatsAppService {
           );
         }
       });
+      currentSocket.ev.on("messages.delete", event => {
+        if (!("keys" in event) || !Array.isArray(event.keys)) return;
+        for (const key of event.keys) {
+          const id = typeof key.id === "string" ? key.id.trim() : "";
+          if (!id) continue;
+          void markWhatsAppMessageDeletedByWaId(id).catch(() => {
+            console.warn("[WhatsApp] Falha ao marcar mensagem apagada");
+          });
+        }
+      });
       currentSocket.ev.on("messages.update", updates => {
         for (const item of updates) {
           const id = item.key.id;
           const messageStatus = item.update.status;
+          const stubType = item.update.messageStubType;
+          if (stubType === proto.WebMessageInfo.StubType.REVOKE) {
+            if (id) {
+              void markWhatsAppMessageDeletedByWaId(id).catch(() => {
+                console.warn("[WhatsApp] Falha ao marcar mensagem revogada");
+              });
+            }
+            continue;
+          }
           if (!item.key.fromMe || !id || typeof messageStatus !== "number")
             continue;
           if (messageStatus === 3) {
@@ -1479,6 +2296,7 @@ class WhatsAppService {
       .then(metadata => {
         const subject = metadata.subject?.trim();
         if (subject) this.groupSubjectCache.set(groupJid, subject);
+        this.groupCommunityCache.set(groupJid, Boolean(metadata.isCommunity));
         return subject || null;
       })
       .catch(() => null)

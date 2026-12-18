@@ -254,6 +254,8 @@ function DashboardLayoutContent({
   const previousOperationalEvents = useRef<string | null>(null);
   const previousWhatsAppNotification = useRef<string | null>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
+  const isWhatsAppRoute =
+    location === "/whatsapp" || location.startsWith("/whatsapp?");
   const isMobile = useIsMobile();
   const alertsQuery = trpc.alerts.list.useQuery(undefined, {
     refetchInterval: 15_000,
@@ -629,7 +631,13 @@ function DashboardLayoutContent({
           onMouseDown={() => !isCollapsed && setIsResizing(true)}
         />
       </div>
-      <SidebarInset className="bg-background">
+      <SidebarInset
+        className={`bg-background ${
+          isWhatsAppRoute
+            ? "max-md:h-dvh max-md:min-h-0 max-md:overflow-hidden"
+            : ""
+        }`}
+      >
         <EnvironmentTopbar
           isMobile={isMobile}
           activeLabel={activeMenuItem?.label ?? "Menu"}
@@ -638,6 +646,7 @@ function DashboardLayoutContent({
           humidity={humidityMetric}
           alertsMuted={alertsMuted}
           audioBlocked={audioBlocked}
+          hiddenOnMobile={isWhatsAppRoute}
           onToggleAlerts={() => {
             if (audioBlocked && !alertsMuted) {
               playOperationalAlert();
@@ -647,8 +656,20 @@ function DashboardLayoutContent({
             setAudioBlocked(false);
           }}
         />
-        <main className="min-h-screen flex-1 pb-24">{children}</main>
-        <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-4 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur lg:left-[var(--sidebar-width)]">
+        <main
+          className={`min-h-screen flex-1 pb-24 ${
+            isWhatsAppRoute
+              ? "max-md:h-full max-md:min-h-0 max-md:overflow-hidden max-md:pb-0"
+              : ""
+          }`}
+        >
+          {children}
+        </main>
+        <footer
+          className={`fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-4 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur lg:left-[var(--sidebar-width)] ${
+            isWhatsAppRoute ? "max-md:hidden" : ""
+          }`}
+        >
           <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:justify-between">
             <span className="font-medium text-foreground">Criado por Erickson Inacio</span>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
@@ -678,6 +699,7 @@ function EnvironmentTopbar({
   alertsMuted,
   audioBlocked,
   onToggleAlerts,
+  hiddenOnMobile = false,
 }: {
   isMobile: boolean;
   activeLabel: string;
@@ -687,6 +709,7 @@ function EnvironmentTopbar({
   alertsMuted: boolean;
   audioBlocked: boolean;
   onToggleAlerts: () => void;
+  hiddenOnMobile?: boolean;
 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -730,7 +753,11 @@ function EnvironmentTopbar({
     return metric.valueText || "Sem leitura";
   };
   return (
-    <div className="relative z-40 h-0 max-md:h-14">
+    <div
+      className={`relative z-40 h-0 max-md:h-14 ${
+        hiddenOnMobile ? "max-md:hidden" : ""
+      }`}
+    >
       <div className="mx-auto flex h-12 max-w-[1440px] justify-end px-5 pt-4 lg:px-9 max-md:h-14 max-md:items-center max-md:px-0 max-md:pt-0">
         <div className="flex w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
           {isMobile && (

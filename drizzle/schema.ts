@@ -469,6 +469,10 @@ export const whatsappMessages = sqliteTable(
     mediaOriginalName: text("mediaOriginalName"),
     mediaSizeBytes: integer("mediaSizeBytes"),
     reactions: text("reactions"),
+    replyToWaMessageId: text("replyToWaMessageId"),
+    replyToContent: text("replyToContent"),
+    replyToSenderName: text("replyToSenderName"),
+    deletedAt: timestamp("deletedAt"),
     status: text("status", {
       enum: ["received", "pending", "sent", "failed", "delivered", "read"],
     }).notNull(),

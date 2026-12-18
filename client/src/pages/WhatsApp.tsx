@@ -20,12 +20,15 @@ import {
   Phone,
   Plus,
   RefreshCw,
+  Reply,
   Search,
   Send,
   Settings2,
   Smile,
   Square,
   Sticker,
+  Trash2,
+  Users,
   Video,
   Wifi,
   WifiOff,
@@ -33,10 +36,13 @@ import {
 } from "lucide-react";
 import {
   ClipboardEvent,
+  CSSProperties,
   DragEvent,
   Fragment,
   FormEvent,
   KeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
   useEffect,
   useMemo,
   useRef,
@@ -44,6 +50,7 @@ import {
 } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { convertWebmOpusToOgg } from "@shared/webmToOgg";
 
 type ConnectionStatus =
   | "disabled"
@@ -79,7 +86,22 @@ function extractFirstHttpUrl(text: string): string | null {
   }
 }
 
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
 type StoredReaction = { senderId: string; emoji: string };
+
+type ReplyTarget = {
+  messageId: number;
+  content: string;
+  senderName: string;
+};
+
+type MessageMenuPosition = {
+  messageId: number;
+  left: number;
+  top: number | null;
+  bottom: number | null;
+};
 
 function parseReactions(raw: string | null | undefined): StoredReaction[] {
   if (!raw) return [];
@@ -206,10 +228,14 @@ function formatConversationName(conversationId: string) {
   return formatPhone(conversationId);
 }
 
-function formatConversationAddress(conversationId: string) {
-  return isGroupConversationId(conversationId)
-    ? "Grupo do WhatsApp"
-    : formatPhone(conversationId);
+function formatConversationAddress(
+  conversationId: string,
+  isCommunity = false
+) {
+  if (!isGroupConversationId(conversationId)) {
+    return formatPhone(conversationId);
+  }
+  return isCommunity ? "Comunidade do WhatsApp" : "Grupo do WhatsApp";
 }
 
 function getContactDisplayName(contact: {
@@ -255,6 +281,56 @@ function avatarTone(value: string) {
     0
   );
   return avatarTones[hash % avatarTones.length];
+}
+
+function WhatsAppAvatar({
+  name,
+  photoUrl,
+  toneKey,
+  className = "h-10 w-10 text-sm",
+  textClassName = "",
+  icon,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  toneKey?: string;
+  className?: string;
+  textClassName?: string;
+  icon?: ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [photoUrl]);
+
+  const showPhoto = Boolean(photoUrl) && !failed;
+
+  return (
+    <span
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold ${
+        showPhoto
+          ? "bg-[#e9edef] dark:bg-[#2a3942]"
+          : avatarTone(toneKey ?? name)
+      } ${className}`}
+    >
+      {showPhoto ? (
+        <img
+          src={photoUrl ?? undefined}
+          alt={`Foto de ${name}`}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : icon ? (
+        icon
+      ) : (
+        <span className={textClassName}>{getInitials(name)}</span>
+      )}
+    </span>
+  );
 }
 
 function formatClock(value: Date | string) {
@@ -308,7 +384,11 @@ export default function WhatsApp() {
   return (
     <DashboardLayout>
       {!loading && user ? (
-        <WhatsAppInbox userId={user.id} userName={user.name || "Operador"} />
+        <WhatsAppInbox
+          userId={user.id}
+          userName={user.name || "Operador"}
+          isAdmin={user.role === "admin"}
+        />
       ) : null}
     </DashboardLayout>
   );
@@ -317,9 +397,11 @@ export default function WhatsApp() {
 function WhatsAppInbox({
   userId,
   userName,
+  isAdmin,
 }: {
   userId: number;
   userName: string;
+  isAdmin: boolean;
 }) {
   const [, setLocation] = useLocation();
   const statusQuery = trpc.whatsapp.getStatus.useQuery(undefined, {
@@ -356,11 +438,17 @@ function WhatsAppInbox({
     () => new Set()
   );
   const [lightboxImage, setLightboxImage] = useState<{
-    id: number;
+    id: number | string;
     src: string;
     caption?: string | null;
     sender?: string | null;
   } | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profilePhotoFailed, setProfilePhotoFailed] = useState(false);
+  const [messageMenu, setMessageMenu] = useState<MessageMenuPosition | null>(
+    null
+  );
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<{
     kind: AttachmentKind;
@@ -387,6 +475,15 @@ function WhatsAppInbox({
     {
       ...resilientPollingOptions,
       enabled: Boolean(selectedPhone),
+    }
+  );
+  const profileQuery = trpc.whatsapp.getContactProfile.useQuery(
+    { conversationId: selectedPhone ?? "" },
+    {
+      enabled: profileOpen && Boolean(selectedPhone),
+      retry: 1,
+      staleTime: 0,
+      refetchOnWindowFocus: false,
     }
   );
   const messagesScrollRef = useRef<HTMLDivElement>(null);
@@ -540,6 +637,49 @@ function WhatsAppInbox({
       })()
     : null;
 
+  const contactPhotoIds = useMemo(() => {
+    if (!newChatOpen) return [] as string[];
+    return filteredContacts
+      .slice(0, 60)
+      .map(contact => contact.phone);
+  }, [filteredContacts, newChatOpen]);
+
+  const requestedPhotoIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const conversation of conversations) ids.add(conversation.phone);
+    if (selectedPhone) ids.add(selectedPhone);
+    for (const id of contactPhotoIds) ids.add(id);
+    return Array.from(ids).sort();
+  }, [contactPhotoIds, conversations, selectedPhone]);
+
+  const [photosPending, setPhotosPending] = useState(false);
+  const profilePhotosQuery = trpc.whatsapp.getProfilePhotos.useQuery(
+    { conversationIds: requestedPhotoIds },
+    {
+      enabled: requestedPhotoIds.length > 0,
+      staleTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: "always",
+      retry: 1,
+      refetchInterval: photosPending ? 2_500 : false,
+      placeholderData: previousData => previousData,
+    }
+  );
+  useEffect(() => {
+    setPhotosPending(Boolean(profilePhotosQuery.data?.pending));
+  }, [profilePhotosQuery.data?.pending]);
+
+  const profilePhotosById = useMemo(
+    () =>
+      new Map(
+        (profilePhotosQuery.data?.photos ?? []).map(photo => [
+          photo.conversationId,
+          photo,
+        ])
+      ),
+    [profilePhotosQuery.data?.photos]
+  );
+
   const markMessagesSeen = (ids: number[]) => {
     if (!ids.length) return;
     if (ids.every(id => seenMessageIds.has(id))) return;
@@ -584,6 +724,34 @@ function WhatsAppInbox({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxImage]);
+
+  useEffect(() => {
+    if (!profileOpen && !messageMenu) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (messageMenu) setMessageMenu(null);
+      else if (profileOpen) setProfileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [messageMenu, profileOpen]);
+
+  useEffect(() => {
+    if (!messageMenu) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "[data-wa-message-menu], [data-wa-message-menu-trigger]"
+        )
+      ) {
+        return;
+      }
+      setMessageMenu(null);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [messageMenu]);
 
   useEffect(() => {
     if (!attachMenuOpen) return;
@@ -656,6 +824,13 @@ function WhatsAppInbox({
       );
       messageDraftsRef.current.delete(sentConversationId);
       if (selectedPhone === sentConversationId) setMessage("");
+      setReplyTarget(current =>
+        current && variables.replyToMessageId === current.messageId
+          ? null
+          : variables.replyToMessageId
+            ? current
+            : null
+      );
       shouldStickToBottomRef.current = true;
       setNewMessagesAvailable(false);
       void utils.whatsapp.listMessages.invalidate();
@@ -673,6 +848,13 @@ function WhatsAppInbox({
       messageDraftsRef.current.delete(sentConversationId);
       if (selectedPhone === sentConversationId) setMessage("");
       setPendingAttachment(null);
+      setReplyTarget(current =>
+        current && variables.replyToMessageId === current.messageId
+          ? null
+          : variables.replyToMessageId
+            ? current
+            : null
+      );
       shouldStickToBottomRef.current = true;
       setNewMessagesAvailable(false);
       void utils.whatsapp.listMessages.invalidate();
@@ -681,6 +863,35 @@ function WhatsAppInbox({
     },
     onError: error =>
       toast.error(error.message || "Não foi possível enviar o anexo"),
+  });
+
+  const sendReaction = trpc.whatsapp.sendReaction.useMutation({
+    onSuccess: (_result, variables) => {
+      setMessageMenu(null);
+      void utils.whatsapp.listMessages.invalidate();
+      void messagesQuery.refetch();
+      if (selectedPhone) void selectedMessagesQuery.refetch();
+      toast.success(
+        variables.emoji.trim() ? "Reação enviada" : "Reação removida"
+      );
+    },
+    onError: error =>
+      toast.error(error.message || "Não foi possível enviar a reação"),
+  });
+
+  const deleteMessage = trpc.whatsapp.deleteMessage.useMutation({
+    onSuccess: (_result, variables) => {
+      setMessageMenu(null);
+      setReplyTarget(current =>
+        current?.messageId === variables.messageId ? null : current
+      );
+      void utils.whatsapp.listMessages.invalidate();
+      void messagesQuery.refetch();
+      if (selectedPhone) void selectedMessagesQuery.refetch();
+      toast.success("Mensagem apagada para todos");
+    },
+    onError: error =>
+      toast.error(error.message || "Não foi possível apagar a mensagem"),
   });
 
   const isSending = sendMessage.isPending || sendAttachment.isPending;
@@ -730,6 +941,10 @@ function WhatsAppInbox({
     setMessageSearch("");
     setMessageSearchOpen(false);
     setMenuOpen(false);
+    setReplyTarget(null);
+    setMessageMenu(null);
+    setProfileOpen(false);
+    setProfilePhotoFailed(false);
   };
 
   const closeConversation = () => {
@@ -741,6 +956,10 @@ function WhatsAppInbox({
     setMenuOpen(false);
     setNewMessagesAvailable(false);
     setMobileView("list");
+    setReplyTarget(null);
+    setMessageMenu(null);
+    setProfileOpen(false);
+    setProfilePhotoFailed(false);
   };
 
   const closeNewChat = () => {
@@ -760,6 +979,10 @@ function WhatsAppInbox({
     setMenuOpen(false);
     setNewChatSearch("");
     setNewChatOpen(false);
+    setReplyTarget(null);
+    setMessageMenu(null);
+    setProfileOpen(false);
+    setProfilePhotoFailed(false);
     setTimeout(() => messageInputRef.current?.focus(), 50);
   };
 
@@ -905,13 +1128,37 @@ function WhatsAppInbox({
         setRecordingSeconds(0);
         audioChunksRef.current = [];
         if (shouldDiscard || !chunks.length) return;
-        const extension = type.includes("ogg") ? "ogg" : "webm";
-        const file = new File(
-          [new Blob(chunks, { type })],
-          `gravacao-${Date.now()}.${extension}`,
-          { type }
-        );
-        selectAttachmentFile(file, "audio");
+        void (async () => {
+          let file: File;
+          if (type.includes("ogg")) {
+            file = new File(
+              [new Blob(chunks, { type: "audio/ogg" })],
+              `gravacao-${Date.now()}.ogg`,
+              { type: "audio/ogg" }
+            );
+          } else {
+            try {
+              const source = new Blob(chunks, { type: type || "audio/webm" });
+              const converted = convertWebmOpusToOgg(
+                new Uint8Array(await source.arrayBuffer())
+              );
+              if (!converted) throw new Error("Conversão indisponível");
+              const bytes = converted.buffer.slice(
+                converted.byteOffset,
+                converted.byteOffset + converted.byteLength
+              ) as ArrayBuffer;
+              file = new File(
+                [new Blob([bytes], { type: "audio/ogg" })],
+                `gravacao-${Date.now()}.ogg`,
+                { type: "audio/ogg" }
+              );
+            } catch {
+              toast.error("Não foi possível converter o áudio para OGG");
+              return;
+            }
+          }
+          selectAttachmentFile(file, "audio");
+        })();
       };
       recorder.start();
     } catch (error) {
@@ -934,6 +1181,75 @@ function WhatsAppInbox({
 
   const formatRecordingTime = (seconds: number) =>
     `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+  const focusComposer = (delay = 60) => {
+    window.setTimeout(() => {
+      const input = messageInputRef.current;
+      if (!input || input.disabled) return;
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "nearest" });
+    }, delay);
+  };
+
+  const openContactProfile = () => {
+    if (!selectedConversation) return;
+    setProfilePhotoFailed(false);
+    setMenuOpen(false);
+    setMessageMenu(null);
+    setProfileOpen(true);
+  };
+
+  const replyToContact = () => {
+    setProfileOpen(false);
+    focusComposer(90);
+  };
+
+  const startReply = (item: {
+    id: number;
+    content: string;
+    senderName: string | null;
+    direction: string;
+    waMessageId: string | null;
+  }) => {
+    if (!item.waMessageId) {
+      toast.error("Aguarde a confirmação do envio antes de responder");
+      return;
+    }
+    const senderName =
+      item.direction === "outbound"
+        ? "Você"
+        : item.senderName?.trim() || "Contato";
+    setReplyTarget({
+      messageId: item.id,
+      content: item.content.replace(/\s+/g, " ").trim().slice(0, 240),
+      senderName,
+    });
+    setMessageMenu(null);
+    focusComposer(40);
+  };
+
+  const toggleMessageMenu = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    messageId: number
+  ) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const menuWidth = 256;
+    const left = Math.max(
+      8,
+      Math.min(rect.left, window.innerWidth - menuWidth - 8)
+    );
+    const openUp = window.innerHeight - rect.bottom < 320;
+    setMessageMenu(current =>
+      current?.messageId === messageId
+        ? null
+        : {
+            messageId,
+            left,
+            top: openUp ? null : rect.bottom + 6,
+            bottom: openUp ? window.innerHeight - rect.top + 6 : null,
+          }
+    );
+  };
 
   const submitMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -962,6 +1278,7 @@ function WhatsAppInbox({
             pendingAttachment.kind === "audio"
               ? pendingAttachment.ptt
               : undefined,
+          replyToMessageId: replyTarget?.messageId,
         });
       } catch (error) {
         if (error instanceof Error && !sendAttachment.isError) {
@@ -975,6 +1292,7 @@ function WhatsAppInbox({
     sendMessage.mutate({
       phoneNumber: targetPhone,
       message: message.trim(),
+      replyToMessageId: replyTarget?.messageId,
     });
   };
 
@@ -1057,6 +1375,7 @@ function WhatsAppInbox({
   const handleMessagesScroll = () => {
     const scroller = messagesScrollRef.current;
     if (!scroller) return;
+    if (messageMenu) setMessageMenu(null);
     const distanceFromBottom =
       scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
     shouldStickToBottomRef.current = distanceFromBottom < 100;
@@ -1085,8 +1404,8 @@ function WhatsAppInbox({
   };
 
   return (
-    <div className="mx-auto flex max-w-[1600px] flex-col px-5 py-7 pb-28 lg:px-9 lg:py-9">
-      <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div className="mx-auto flex max-w-[1600px] flex-col px-5 py-7 pb-28 lg:px-9 lg:py-9 max-md:mx-0 max-md:h-full max-md:min-h-0 max-md:max-w-none max-md:gap-0 max-md:overflow-hidden max-md:px-0 max-md:py-0 max-md:pb-0">
+      <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end max-md:hidden">
         <div>
           <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" />
@@ -1144,7 +1463,7 @@ function WhatsAppInbox({
       {apiUnavailable && (
         <div
           role="alert"
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200 max-md:mb-0 max-md:shrink-0 max-md:rounded-none max-md:border-x-0 max-md:border-t-0"
         >
           <span>
             A API está temporariamente indisponível. O histórico carregado e o
@@ -1161,7 +1480,7 @@ function WhatsAppInbox({
         </div>
       )}
 
-      <div className="flex h-[calc(100dvh-19rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(28,46,49,0.05)] lg:flex-row">
+      <div className="flex h-[calc(100dvh-19rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(28,46,49,0.05)] lg:flex-row max-md:h-auto max-md:min-h-0 max-md:flex-1 max-md:rounded-none max-md:border-0 max-md:shadow-none">
         <aside
           className={`min-h-0 w-full flex-1 flex-col border-r border-[#e9edef] bg-white dark:border-[#2a3942] dark:bg-[#202c33] lg:flex lg:w-[390px] lg:flex-none xl:w-[430px] ${mobileView === "list" ? "flex" : "hidden"}`}
         >
@@ -1301,11 +1620,11 @@ function WhatsAppInbox({
                     onClick={() => openConversation(conversation.phone)}
                     className={`flex w-full items-center gap-3 px-3 text-left transition hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942] ${selected ? "bg-[#f0f2f5] dark:bg-[#2a3942]" : "bg-white dark:bg-[#202c33]"}`}
                   >
-                    <div
-                      className={`my-2 flex h-[49px] w-[49px] shrink-0 items-center justify-center rounded-full text-sm font-semibold ${avatarTone(conversation.name)}`}
-                    >
-                      {getInitials(conversation.name)}
-                    </div>
+                    <WhatsAppAvatar
+                      name={conversation.name}
+                      photoUrl={profilePhotosById.get(conversation.phone)?.photoUrl}
+                      className="my-2 h-[49px] w-[49px] text-sm"
+                    />
                     <div className="min-w-0 flex-1 border-b border-[#e9edef] py-[13px] dark:border-[#2a3942]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-[15px] font-normal text-[#111b21] dark:text-[#e9edef]">
@@ -1427,21 +1746,40 @@ function WhatsAppInbox({
                 >
                   <ArrowLeft className="h-5 w-5" />
                 </button>
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${avatarTone(selectedConversation.name)}`}
+                <button
+                  type="button"
+                  onClick={openContactProfile}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1 text-left transition hover:bg-black/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a884] dark:hover:bg-white/10"
+                  aria-label="Ver perfil do contato ou grupo"
+                  title="Ver perfil do contato"
                 >
-                  {getInitials(selectedConversation.name)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium text-[#111b21] dark:text-[#e9edef]">
-                    {selectedConversation.name}
-                  </p>
-                  <p className="truncate text-xs text-[#667781] dark:text-[#8696a0]">
-                    {isConnected
-                      ? `WhatsApp · ${formatConversationAddress(selectedConversation.phone)}`
-                      : `${connectionLabel(status)} · ${formatConversationAddress(selectedConversation.phone)}`}
-                  </p>
-                </div>
+                  <WhatsAppAvatar
+                    name={selectedConversation.name}
+                    photoUrl={
+                      profilePhotosById.get(selectedConversation.phone)
+                        ?.photoUrl
+                    }
+                    className="h-10 w-10 text-sm"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-medium text-[#111b21] dark:text-[#e9edef]">
+                      {selectedConversation.name}
+                    </span>
+                    <span className="block truncate text-xs text-[#667781] dark:text-[#8696a0]">
+                      {isConnected
+                        ? `WhatsApp · ${formatConversationAddress(
+                            selectedConversation.phone,
+                            profilePhotosById.get(selectedConversation.phone)
+                              ?.isCommunity
+                          )}`
+                        : `${connectionLabel(status)} · ${formatConversationAddress(
+                            selectedConversation.phone,
+                            profilePhotosById.get(selectedConversation.phone)
+                              ?.isCommunity
+                          )}`}
+                    </span>
+                  </span>
+                </button>
                 {messageSearchOpen && (
                   <div className="hidden max-w-[250px] flex-1 items-center gap-2 rounded-lg bg-white px-2.5 dark:bg-[#2a3942] md:flex">
                     <Search className="h-4 w-4 shrink-0 text-[#667781] dark:text-[#8696a0]" />
@@ -1596,6 +1934,7 @@ function WhatsAppInbox({
                           !previous ||
                           formatDayLabel(previous.createdAt) !== day;
                         const outbound = item.direction === "outbound";
+                        const isDeleted = Boolean(item.deletedAt);
                         const isSticker = item.mediaType === "sticker";
                         const isImage = item.mediaType === "image";
                         const isAudio = item.mediaType === "audio";
@@ -1658,10 +1997,26 @@ function WhatsAppInbox({
                               </div>
                             )}
                             <div
-                              className={`flex ${outbound ? "justify-end" : "justify-start"}`}
+                              className={`flex items-start gap-1.5 ${outbound ? "justify-end" : "justify-start"}`}
                             >
+                              {outbound && !isDeleted && (
+                                <button
+                                  type="button"
+                                  data-wa-message-menu-trigger
+                                  onClick={event =>
+                                    toggleMessageMenu(event, item.id)
+                                  }
+                                  className="mt-0.5 shrink-0 rounded-full p-1 text-[#54656f] opacity-60 transition hover:bg-black/5 hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a884] dark:text-[#aebac1] dark:hover:bg-white/10"
+                                  aria-label="Ações da mensagem"
+                                  title="Ações da mensagem"
+                                  aria-haspopup="menu"
+                                  aria-expanded={messageMenu?.messageId === item.id}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </button>
+                              )}
                               <div
-                                className={`flex max-w-[88%] flex-col sm:max-w-[75%] ${outbound ? "items-end" : "items-start"}`}
+                                className={`flex max-w-[82%] flex-col sm:max-w-[72%] ${outbound ? "items-end" : "items-start"}`}
                               >
                                 <article
                                   className={
@@ -1681,6 +2036,30 @@ function WhatsAppInbox({
                                     {item.senderName}
                                   </p>
                                 )}
+                                {isDeleted ? (
+                                  <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-2.5 py-1.5 text-[13px] italic opacity-80 dark:border-white/10 dark:bg-white/5">
+                                    <Trash2 className="h-4 w-4 shrink-0" />
+                                    <span>Mensagem apagada</span>
+                                  </div>
+                                ) : (
+                                  <>
+                                    {item.replyToContent && (
+                                      <div
+                                        className={`mb-1.5 rounded-md border-l-[3px] px-2 py-1.5 text-[12px] ${
+                                          outbound
+                                            ? "border-[#062d24]/30 bg-black/10 dark:border-[#8dd9c5]/60 dark:bg-black/20"
+                                            : "border-[#00a884] bg-black/[0.04] dark:bg-white/[0.06]"
+                                        }`}
+                                      >
+                                        <p className="truncate text-[11px] font-semibold opacity-90">
+                                          {item.replyToSenderName ||
+                                            "Mensagem citada"}
+                                        </p>
+                                        <p className="line-clamp-2 break-words text-[12px] opacity-80">
+                                          {item.replyToContent}
+                                        </p>
+                                      </div>
+                                    )}
                                 {isSticker &&
                                   (hasRenderableMedia ? (
                                     <img
@@ -1848,6 +2227,8 @@ function WhatsAppInbox({
                                     {item.content}
                                   </p>
                                 )}
+                                  </>
+                                )}
                                 <div
                                   className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
                                     isStickerRendered
@@ -1874,7 +2255,7 @@ function WhatsAppInbox({
                                   </p>
                                 )}
                                 </article>
-                                {reactionGroups.length > 0 && (
+                                {!isDeleted && reactionGroups.length > 0 && (
                                   <div
                                     className={`relative z-10 -mt-2 flex flex-wrap items-center gap-1 px-2 ${outbound ? "justify-end" : "justify-start"}`}
                                   >
@@ -1897,6 +2278,22 @@ function WhatsAppInbox({
                                   </div>
                                 )}
                               </div>
+                              {!outbound && !isDeleted && (
+                                <button
+                                  type="button"
+                                  data-wa-message-menu-trigger
+                                  onClick={event =>
+                                    toggleMessageMenu(event, item.id)
+                                  }
+                                  className="mt-0.5 shrink-0 rounded-full p-1 text-[#54656f] opacity-60 transition hover:bg-black/5 hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a884] dark:text-[#aebac1] dark:hover:bg-white/10"
+                                  aria-label="Ações da mensagem"
+                                  title="Ações da mensagem"
+                                  aria-haspopup="menu"
+                                  aria-expanded={messageMenu?.messageId === item.id}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </button>
+                              )}
                             </div>
                           </Fragment>
                         );
@@ -2014,6 +2411,28 @@ function WhatsAppInbox({
                     className="rounded-full p-1.5 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
                     aria-label="Remover anexo"
                     title="Remover anexo"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              {replyTarget && (
+                <div className="z-10 flex shrink-0 items-start gap-3 border-t border-[#e9edef] bg-[#f0f2f5] px-3 py-2 dark:border-[#2a3942] dark:bg-[#202c33] sm:px-5">
+                  <div className="min-w-0 flex-1 rounded-md border-l-[3px] border-[#00a884] bg-black/[0.04] px-2.5 py-1.5 dark:bg-white/[0.06]">
+                    <p className="truncate text-[11px] font-semibold text-[#008f72] dark:text-[#8dd9c5]">
+                      Respondendo a {replyTarget.senderName}
+                    </p>
+                    <p className="line-clamp-2 break-words text-xs text-[#54656f] dark:text-[#aebac1]">
+                      {replyTarget.content || "[Mensagem]"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTarget(null)}
+                    className="rounded-full p-1.5 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
+                    aria-label="Cancelar resposta"
+                    title="Cancelar resposta"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -2223,7 +2642,7 @@ function WhatsAppInbox({
             aria-modal="true"
             aria-labelledby="new-chat-title"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex shrink-0 items-start justify-between gap-3">
               <div>
                 <h2
                   id="new-chat-title"
@@ -2244,7 +2663,7 @@ function WhatsAppInbox({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="relative mt-4">
+            <div className="relative mt-4 shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667781] dark:text-[#8696a0]" />
               <input
                 id="new-chat-search"
@@ -2312,11 +2731,14 @@ function WhatsAppInbox({
                       onClick={() => openNewConversation(contact.phone)}
                       className="flex w-full items-center gap-3 border-b border-[#f0f2f5] px-3 py-2.5 text-left transition last:border-b-0 hover:bg-[#f5f6f6] dark:border-[#2a3942] dark:hover:bg-[#2a3942]"
                     >
-                      <span
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${avatarTone(contact.phone)}`}
-                      >
-                        {getInitials(contactName)}
-                      </span>
+                      <WhatsAppAvatar
+                        name={contactName}
+                        photoUrl={
+                          profilePhotosById.get(contact.phone)?.photoUrl
+                        }
+                        toneKey={contact.phone}
+                        className="h-10 w-10 text-xs"
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-[#111b21] dark:text-[#e9edef]">
                           {contactName}
@@ -2339,7 +2761,7 @@ function WhatsAppInbox({
                 </div>
               )}
             </div>
-            <p className="mt-3 text-[11px] text-[#667781] dark:text-[#8696a0]">
+            <p className="mt-3 shrink-0 text-[11px] text-[#667781] dark:text-[#8696a0]">
               {contactsQuery.isFetching && contacts.length > 0
                 ? "Atualizando contatos do WhatsApp…"
                 : contacts.length > 0
@@ -2347,6 +2769,333 @@ function WhatsAppInbox({
                   : "Os contatos são sincronizados automaticamente com o WhatsApp conectado."}
             </p>
           </form>
+        </div>
+      )}
+
+      {messageMenu &&
+        (() => {
+          const item = selectedThreadMessages.find(
+            message => message.id === messageMenu.messageId
+          );
+          if (!item) return null;
+          const myReaction =
+            parseReactions(item.reactions).find(
+              reaction => reaction.senderId === "me"
+            )?.emoji ?? null;
+          return (
+            <MessageActionsMenu
+              messageId={item.id}
+              style={{
+                left: messageMenu.left,
+                top: messageMenu.top ?? undefined,
+                bottom: messageMenu.bottom ?? undefined,
+              }}
+              isAdmin={isAdmin}
+              isConnected={isConnected}
+              hasWaId={Boolean(item.waMessageId)}
+              myReaction={myReaction}
+              isReacting={
+                sendReaction.isPending &&
+                sendReaction.variables?.messageId === item.id
+              }
+              isDeleting={
+                deleteMessage.isPending &&
+                deleteMessage.variables?.messageId === item.id
+              }
+              onReply={() => startReply(item)}
+              onReaction={emoji =>
+                sendReaction.mutate({ messageId: item.id, emoji })
+              }
+              onDelete={() =>
+                deleteMessage.mutate({ messageId: item.id })
+              }
+            />
+          );
+        })()}
+
+      {profileOpen && selectedConversation && (
+        <div
+          className="fixed inset-0 z-[80] flex justify-end bg-black/45"
+          role="presentation"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) setProfileOpen(false);
+          }}
+        >
+          <aside
+            className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-[#202c33]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wa-profile-title"
+          >
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#e9edef] px-5 py-4 dark:border-[#2a3942]">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#008f72] dark:text-[#8dd9c5]">
+                  Informações
+                </p>
+                <h2
+                  id="wa-profile-title"
+                  className="truncate text-lg font-semibold text-[#111b21] dark:text-[#e9edef]"
+                >
+                  {profileQuery.data?.group?.isCommunity ||
+                  (selectedPhone &&
+                    profilePhotosById.get(selectedPhone)?.isCommunity)
+                    ? "Perfil da comunidade"
+                    : profileQuery.data?.isGroup
+                      ? "Perfil do grupo"
+                      : "Perfil do contato"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProfileOpen(false)}
+                className="rounded-full p-2 text-[#54656f] transition hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
+                aria-label="Fechar perfil"
+                title="Fechar perfil"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+              {profileQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-16 text-sm text-[#667781] dark:text-[#8696a0]">
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  Carregando perfil…
+                </div>
+              ) : profileQuery.isError ? (
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-8 text-center text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200">
+                  <AlertCircle className="h-6 w-6" />
+                  <p>
+                    {profileQuery.error?.message ||
+                      "Não foi possível consultar o perfil agora."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void profileQuery.refetch()}
+                    className="inline-flex items-center gap-2 rounded-full border border-current px-3 py-1.5 text-xs font-semibold transition hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Tentar novamente
+                  </button>
+                </div>
+              ) : profileQuery.data ? (
+                (() => {
+                  const profile = profileQuery.data;
+                  const displayName =
+                    profile.name?.trim() || selectedConversation.name;
+                  const isCommunity = Boolean(
+                    profile.group?.isCommunity ??
+                      profilePhotosById.get(profile.conversationId)
+                        ?.isCommunity
+                  );
+                  const cachedPhotoUrl =
+                    profilePhotosById.get(profile.conversationId)?.photoUrl ??
+                    null;
+                  const photoUrl =
+                    (profile.photoUrl || cachedPhotoUrl) &&
+                    !profilePhotoFailed
+                      ? (profile.photoUrl || cachedPhotoUrl)
+                      : null;
+                  const openProfilePhoto = () => {
+                    if (!photoUrl) return;
+                    setLightboxImage({
+                      id: `perfil-${profile.conversationId}`,
+                      src: photoUrl,
+                      caption: displayName,
+                      sender: profile.isGroup
+                        ? isCommunity
+                          ? "Foto da comunidade"
+                          : "Foto do grupo"
+                        : "Foto do contato",
+                    });
+                  };
+                  return (
+                    <>
+                      <div className="flex flex-col items-center text-center">
+                        {photoUrl ? (
+                          <button
+                            type="button"
+                            onClick={openProfilePhoto}
+                            className="group relative h-28 w-28 overflow-hidden rounded-full shadow-inner focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a884]"
+                            aria-label="Visualizar foto em tela cheia"
+                            title="Visualizar foto em tela cheia"
+                          >
+                            <img
+                              src={photoUrl}
+                              alt={`Foto de ${displayName}`}
+                              onError={() => setProfilePhotoFailed(true)}
+                              className="h-full w-full bg-[#e9edef] object-cover dark:bg-[#2a3942]"
+                            />
+                            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/50 text-[11px] font-medium text-white opacity-0 transition group-hover:opacity-100">
+                              <ImageIcon className="h-5 w-5" />
+                              Ver foto
+                            </span>
+                          </button>
+                        ) : (
+                          <div
+                            className={`flex h-28 w-28 flex-col items-center justify-center rounded-full ${avatarTone(displayName)}`}
+                          >
+                            <span className="text-2xl font-semibold">
+                              {getInitials(displayName)}
+                            </span>
+                            <span className="mt-1 px-2 text-[10px] opacity-80">
+                              Sem foto
+                            </span>
+                          </div>
+                        )}
+                        {photoUrl && (
+                          <button
+                            type="button"
+                            onClick={openProfilePhoto}
+                            className="mt-2 text-xs font-medium text-[#008f72] hover:underline dark:text-[#8dd9c5]"
+                          >
+                            Visualizar foto em tela cheia
+                          </button>
+                        )}
+                        <h3 className="mt-4 break-words text-lg font-semibold text-[#111b21] dark:text-[#e9edef]">
+                          {displayName}
+                        </h3>
+                        <p className="mt-0.5 break-all text-xs text-[#667781] dark:text-[#8696a0]">
+                          {profile.isGroup
+                            ? isCommunity
+                              ? "Comunidade do WhatsApp"
+                              : "Grupo do WhatsApp"
+                            : formatPhone(
+                                profile.phone ?? selectedConversation.phone
+                              )}
+                        </p>
+                        {!profile.connected && (
+                          <p className="mt-3 rounded-lg bg-[#fff7e6] px-3 py-2 text-[11px] leading-5 text-[#7a5412] dark:bg-[#3b3322] dark:text-[#f3d48a]">
+                            O WhatsApp está desconectado. Algumas informações
+                            do perfil podem não estar disponíveis.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-6 space-y-3">
+                        {profile.isGroup && profile.group ? (
+                          <>
+                            <ProfileInfoRow
+                              label={
+                                isCommunity ? "Nome da comunidade" : "Nome do grupo"
+                              }
+                            >
+                              {profile.group.subject || displayName}
+                            </ProfileInfoRow>
+                            <ProfileInfoRow
+                              label={
+                                isCommunity
+                                  ? "Identificador da comunidade"
+                                  : "Identificador do grupo"
+                              }
+                            >
+                              <span className="break-all font-mono text-[11px]">
+                                {profile.jid}
+                              </span>
+                            </ProfileInfoRow>
+                            <ProfileInfoRow label="Descrição">
+                              {profile.group.description ||
+                                profile.statusMessage ||
+                                "Sem descrição disponível"}
+                            </ProfileInfoRow>
+                            <ProfileInfoRow label="Participantes">
+                              {profile.group.participantsCount != null
+                                ? `${profile.group.participantsCount} participante${
+                                    profile.group.participantsCount === 1
+                                      ? ""
+                                      : "s"
+                                  }`
+                                : "Indisponível"}
+                            </ProfileInfoRow>
+                            {profile.group.owner && (
+                              <ProfileInfoRow label="Criador">
+                                <span className="break-all">
+                                  {profile.group.owner}
+                                </span>
+                              </ProfileInfoRow>
+                            )}
+                            {profile.group.createdAt && (
+                              <ProfileInfoRow label="Criado em">
+                                {new Date(
+                                  profile.group.createdAt
+                                ).toLocaleDateString("pt-BR")}
+                              </ProfileInfoRow>
+                            )}
+                            {(profile.group.announce ||
+                              profile.group.restrict ||
+                              profile.group.isCommunity) && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {profile.group.isCommunity && (
+                                  <span className="rounded-full bg-[#e7f8f3] px-2.5 py-1 text-[11px] font-medium text-[#176b56] dark:bg-[#1d3833] dark:text-[#8dd9c5]">
+                                    Comunidade
+                                  </span>
+                                )}
+                                {profile.group.announce && (
+                                  <span className="rounded-full bg-[#e7f8f3] px-2.5 py-1 text-[11px] font-medium text-[#176b56] dark:bg-[#1d3833] dark:text-[#8dd9c5]">
+                                    Somente admins enviam mensagens
+                                  </span>
+                                )}
+                                {profile.group.restrict && (
+                                  <span className="rounded-full bg-[#e7f8f3] px-2.5 py-1 text-[11px] font-medium text-[#176b56] dark:bg-[#1d3833] dark:text-[#8dd9c5]">
+                                    Somente admins editam o grupo
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <ProfileInfoRow label="Recado">
+                              {profile.statusMessage ||
+                                (profile.connected
+                                  ? "Sem recado disponível"
+                                  : "Indisponível sem conexão")}
+                            </ProfileInfoRow>
+                            <ProfileInfoRow label="Número">
+                              {formatPhone(
+                                profile.phone ?? selectedConversation.phone
+                              )}
+                            </ProfileInfoRow>
+                            <ProfileInfoRow label="JID">
+                              <span className="break-all font-mono text-[11px]">
+                                {profile.jid}
+                              </span>
+                            </ProfileInfoRow>
+                            {profile.username && (
+                              <ProfileInfoRow label="Usuário">
+                                @{profile.username.replace(/^@/, "")}
+                              </ProfileInfoRow>
+                            )}
+                            {profile.notify &&
+                              profile.notify.trim() !== displayName && (
+                                <ProfileInfoRow label="Nome no WhatsApp">
+                                  {profile.notify}
+                                </ProfileInfoRow>
+                              )}
+                          </>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()
+              ) : null}
+            </div>
+            <footer className="shrink-0 border-t border-[#e9edef] p-4 dark:border-[#2a3942]">
+              <button
+                type="button"
+                onClick={replyToContact}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#00a884] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#008f72] disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={!isConnected}
+                title={
+                  isConnected
+                    ? "Focar o campo de mensagem para responder"
+                    : "Conecte o WhatsApp para responder"
+                }
+              >
+                <Reply className="h-4 w-4" />
+                Responder contato
+              </button>
+            </footer>
+          </aside>
         </div>
       )}
 
@@ -2376,7 +3125,11 @@ function WhatsAppInbox({
             <div className="flex items-center gap-2">
               <a
                 href={lightboxImage.src}
-                download={`whatsapp-imagem-${lightboxImage.id}`}
+                download={
+                  typeof lightboxImage.id === "number"
+                    ? `whatsapp-imagem-${lightboxImage.id}`
+                    : "whatsapp-perfil"
+                }
                 className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/25"
               >
                 <Download className="h-4 w-4" />
@@ -2405,6 +3158,227 @@ function WhatsAppInbox({
             />
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileInfoRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-[#e9edef] bg-[#f7f8fa] px-3 py-2 dark:border-[#2a3942] dark:bg-[#182229]">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#667781] dark:text-[#8696a0]">
+        {label}
+      </p>
+      <div className="mt-0.5 break-words text-sm text-[#111b21] dark:text-[#e9edef]">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function MessageActionsMenu({
+  messageId,
+  style,
+  isAdmin,
+  isConnected,
+  hasWaId,
+  myReaction,
+  isReacting,
+  isDeleting,
+  onReply,
+  onReaction,
+  onDelete,
+}: {
+  messageId: number;
+  style: CSSProperties;
+  isAdmin: boolean;
+  isConnected: boolean;
+  hasWaId: boolean;
+  myReaction: string | null;
+  isReacting: boolean;
+  isDeleting: boolean;
+  onReply: () => void;
+  onReaction: (emoji: string) => void;
+  onDelete: () => void;
+}) {
+  const [view, setView] = useState<"menu" | "reaction" | "confirm-delete">(
+    "menu"
+  );
+  const [customReaction, setCustomReaction] = useState("");
+  const canSend = isConnected && hasWaId;
+
+  const submitCustomReaction = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const emoji = [...customReaction.trim()].slice(0, 8).join("");
+    if (!emoji) {
+      toast.error("Escolha ou digite um emoji para reagir");
+      return;
+    }
+    onReaction(emoji);
+  };
+
+  return (
+    <div
+      data-wa-message-menu
+      role="menu"
+      aria-label={`Ações da mensagem ${messageId}`}
+      style={style}
+      className="fixed z-[95] w-64 overflow-hidden rounded-xl border border-[#e9edef] bg-white p-1.5 text-left shadow-2xl dark:border-[#2a3942] dark:bg-[#233138]"
+    >
+      {view === "reaction" ? (
+        <div className="p-1">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#111b21] dark:text-[#e9edef]">
+              Escolher reação
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setView("menu");
+                setCustomReaction("");
+              }}
+              disabled={isReacting}
+              className="rounded-full p-1 text-[#54656f] transition hover:bg-black/5 disabled:opacity-50 dark:text-[#aebac1] dark:hover:bg-white/10"
+              aria-label="Voltar"
+              title="Voltar"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-6 gap-1">
+            {QUICK_REACTIONS.map(emoji => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => onReaction(emoji)}
+                disabled={!canSend || isReacting}
+                className="flex h-9 items-center justify-center rounded-lg text-lg transition hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10"
+                aria-label={`Reagir com ${emoji}`}
+                title={`Reagir com ${emoji}`}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          {myReaction && (
+            <button
+              type="button"
+              onClick={() => onReaction("")}
+              disabled={!canSend || isReacting}
+              className="mt-2 w-full rounded-lg border border-[#e9edef] px-2.5 py-2 text-left text-xs text-[#54656f] transition hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#2a3942] dark:text-[#aebac1] dark:hover:bg-white/10"
+            >
+              Remover minha reação ({myReaction})
+            </button>
+          )}
+          <form onSubmit={submitCustomReaction} className="mt-2 flex items-center gap-1.5">
+            <input
+              type="text"
+              value={customReaction}
+              onChange={event => setCustomReaction(event.target.value)}
+              placeholder="Outro emoji"
+              aria-label="Outro emoji"
+              maxLength={16}
+              disabled={!canSend || isReacting}
+              className="h-8 min-w-0 flex-1 rounded-lg border border-[#d1d7db] bg-white px-2 text-sm text-[#111b21] outline-none placeholder:text-[#8696a0] focus:border-[#00a884] disabled:opacity-50 dark:border-[#3b4a54] dark:bg-[#2a3942] dark:text-[#e9edef]"
+            />
+            <button
+              type="submit"
+              disabled={!canSend || isReacting || !customReaction.trim()}
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-[#00a884] px-2.5 text-xs font-semibold text-white transition hover:bg-[#008f72] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isReacting ? (
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                "Enviar"
+              )}
+            </button>
+          </form>
+          {!canSend && (
+            <p className="mt-2 text-[11px] leading-4 text-[#667781] dark:text-[#8696a0]">
+              {!hasWaId
+                ? "Aguarde a confirmação do envio para reagir."
+                : "Conecte o WhatsApp para reagir."}
+            </p>
+          )}
+        </div>
+      ) : view === "confirm-delete" ? (
+        <div className="p-2">
+          <p className="text-sm font-semibold text-[#111b21] dark:text-[#e9edef]">
+            Apagar para todos?
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#667781] dark:text-[#8696a0]">
+            A mensagem será removida para todos no WhatsApp e substituída por
+            “Mensagem apagada” neste histórico. O WhatsApp pode recusar se o
+            prazo de exclusão tiver expirado.
+          </p>
+          <div className="mt-3 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setView("menu")}
+              disabled={isDeleting}
+              className="rounded-lg border border-[#d1d7db] px-3 py-1.5 text-xs font-medium text-[#111b21] transition hover:bg-black/5 disabled:opacity-50 dark:border-[#3b4a54] dark:text-[#e9edef] dark:hover:bg-white/10"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={!canSend || isDeleting}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isDeleting && (
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              )}
+              Apagar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={onReply}
+            disabled={!hasWaId}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-[#111b21] transition hover:bg-[#f5f6f6] disabled:cursor-not-allowed disabled:opacity-50 dark:text-[#e9edef] dark:hover:bg-[#2a3942]"
+          >
+            <Reply className="h-4 w-4 text-[#54656f] dark:text-[#aebac1]" />
+            Responder
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => setView("reaction")}
+            disabled={!canSend}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-[#111b21] transition hover:bg-[#f5f6f6] disabled:cursor-not-allowed disabled:opacity-50 dark:text-[#e9edef] dark:hover:bg-[#2a3942]"
+          >
+            <Smile className="h-4 w-4 text-[#d97706]" />
+            Reagir
+          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => setView("confirm-delete")}
+              disabled={!canSend || isDeleting}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/30"
+            >
+              <Trash2 className="h-4 w-4" />
+              Apagar para todos
+            </button>
+          )}
+          {!hasWaId && (
+            <p className="px-2.5 pb-1 pt-1 text-[11px] leading-4 text-[#667781] dark:text-[#8696a0]">
+              Aguarde a confirmação do envio para usar as ações.
+            </p>
+          )}
+        </>
       )}
     </div>
   );
