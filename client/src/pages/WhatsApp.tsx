@@ -12,6 +12,7 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   LoaderCircle,
+  Mic,
   MessageCircle,
   MoreVertical,
   Music,
@@ -23,6 +24,7 @@ import {
   Send,
   Settings2,
   Smile,
+  Square,
   Sticker,
   Video,
   Wifi,
@@ -338,6 +340,8 @@ function WhatsAppInbox({
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [newChatSearch, setNewChatSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const contactsQuery = trpc.whatsapp.listContacts.useQuery(undefined, {
     enabled: newChatOpen,
     refetchInterval: newChatOpen ? 10_000 : false,
@@ -369,6 +373,11 @@ function WhatsAppInbox({
   const pendingAttachModeRef = useRef<"image" | "audio" | "document" | "auto">(
     "auto"
   );
+  const audioRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const discardRecordingRef = useRef(false);
+  const recordingTimerRef = useRef<number | null>(null);
   const messageDraftsRef = useRef(new Map<string, string>());
   const selectedMessagesQuery = trpc.whatsapp.listMessages.useQuery(
     {
@@ -598,6 +607,16 @@ function WhatsAppInbox({
     };
   }, [pendingAttachment]);
 
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current !== null) {
+        window.clearInterval(recordingTimerRef.current);
+      }
+      audioStreamRef.current?.getTracks().forEach(track => track.stop());
+      audioRecorderRef.current = null;
+    };
+  }, []);
+
   const newestMessageId =
     selectedThreadMessages[selectedThreadMessages.length - 1]?.id ?? null;
 
@@ -806,7 +825,9 @@ function WhatsAppInbox({
       kind,
       file,
       previewUrl,
-      ptt: kind === "audio" && file.type.includes("ogg"),
+      ptt:
+        kind === "audio" &&
+        (file.type.includes("ogg") || file.name.startsWith("gravacao-")),
     });
     setAttachMenuOpen(false);
     setTimeout(() => messageInputRef.current?.focus(), 30);
@@ -825,6 +846,94 @@ function WhatsAppInbox({
     input.value = "";
     input.click();
   };
+
+  const stopAudioStream = () => {
+    audioStreamRef.current?.getTracks().forEach(track => track.stop());
+    audioStreamRef.current = null;
+    audioRecorderRef.current = null;
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  };
+
+  const startAudioRecording = async () => {
+    if (!selectedConversation || !isConnected || isSending || pendingAttachment) {
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      toast.error("Este navegador não suporta gravação de áudio");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = [
+        "audio/ogg;codecs=opus",
+        "audio/webm;codecs=opus",
+        "audio/webm",
+      ].find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType } : undefined
+      );
+      audioStreamRef.current = stream;
+      audioRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      discardRecordingRef.current = false;
+      setRecordingSeconds(0);
+      setIsRecordingAudio(true);
+      recordingTimerRef.current = window.setInterval(
+        () => setRecordingSeconds(seconds => seconds + 1),
+        1000
+      );
+      recorder.ondataavailable = event => {
+        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        discardRecordingRef.current = true;
+        stopAudioStream();
+        setIsRecordingAudio(false);
+        setRecordingSeconds(0);
+        toast.error("Não foi possível gravar o áudio");
+      };
+      recorder.onstop = () => {
+        const shouldDiscard = discardRecordingRef.current;
+        const chunks = audioChunksRef.current;
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        stopAudioStream();
+        setIsRecordingAudio(false);
+        setRecordingSeconds(0);
+        audioChunksRef.current = [];
+        if (shouldDiscard || !chunks.length) return;
+        const extension = type.includes("ogg") ? "ogg" : "webm";
+        const file = new File(
+          [new Blob(chunks, { type })],
+          `gravacao-${Date.now()}.${extension}`,
+          { type }
+        );
+        selectAttachmentFile(file, "audio");
+      };
+      recorder.start();
+    } catch (error) {
+      stopAudioStream();
+      setIsRecordingAudio(false);
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        toast.error("Permita o acesso ao microfone para gravar um áudio");
+      } else {
+        toast.error("Não foi possível acessar o microfone");
+      }
+    }
+  };
+
+  const stopAudioRecording = (discard = false) => {
+    const recorder = audioRecorderRef.current;
+    if (!recorder) return;
+    discardRecordingRef.current = discard;
+    if (recorder.state !== "inactive") recorder.stop();
+  };
+
+  const formatRecordingTime = (seconds: number) =>
+    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   const submitMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1980,6 +2089,15 @@ function WhatsAppInbox({
                 >
                   <Smile className="h-5 w-5" />
                 </button>
+                {isRecordingAudio && (
+                  <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-white px-4 text-sm text-[#54656f] dark:bg-[#2a3942] dark:text-[#aebac1]" aria-live="polite">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
+                    <span>Gravando {formatRecordingTime(recordingSeconds)}</span>
+                    <span className="hidden text-xs text-[#8696a0] sm:inline">
+                      Clique no quadrado para finalizar
+                    </span>
+                  </div>
+                )}
                 <textarea
                   ref={messageInputRef}
                   value={message}
@@ -2004,15 +2122,52 @@ function WhatsAppInbox({
                   disabled={
                     !isConnected ||
                     isSending ||
+                    isRecordingAudio ||
                     pendingAttachment?.kind === "audio"
                   }
-                  className="max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-lg border border-transparent bg-white px-4 py-3 text-[14px] leading-5 text-[#111b21] outline-none placeholder:text-[#667781] focus:border-[#00a884]/40 disabled:opacity-60 dark:bg-[#2a3942] dark:text-[#e9edef] dark:placeholder:text-[#8696a0]"
+                  className={`max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-lg border border-transparent bg-white px-4 py-3 text-[14px] leading-5 text-[#111b21] outline-none placeholder:text-[#667781] focus:border-[#00a884]/40 disabled:opacity-60 dark:bg-[#2a3942] dark:text-[#e9edef] dark:placeholder:text-[#8696a0] ${isRecordingAudio ? "hidden" : ""}`}
                 />
+                {isRecordingAudio && (
+                  <button
+                    type="button"
+                    onClick={() => stopAudioRecording(true)}
+                    className="mb-1 rounded-full p-2 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
+                    aria-label="Cancelar gravação"
+                    title="Cancelar gravação"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                )}
+                {!pendingAttachment && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isRecordingAudio
+                        ? stopAudioRecording()
+                        : void startAudioRecording()
+                    }
+                    disabled={!isConnected || isSending}
+                    className={`mb-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${isRecordingAudio ? "bg-red-500 text-white hover:bg-red-600" : "text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"}`}
+                    aria-label={
+                      isRecordingAudio ? "Finalizar gravação" : "Gravar áudio"
+                    }
+                    title={
+                      isRecordingAudio ? "Finalizar gravação" : "Gravar áudio"
+                    }
+                  >
+                    {isRecordingAudio ? (
+                      <Square className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Mic className="h-5 w-5" />
+                    )}
+                  </button>
+                )}
                 <button
                   type="submit"
                   disabled={
                     !isConnected ||
                     isSending ||
+                    isRecordingAudio ||
                     (!pendingAttachment && !message.trim())
                   }
                   className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white transition hover:bg-[#008f72] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#00a884]"
