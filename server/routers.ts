@@ -68,9 +68,11 @@ import { BUILTIN_SNMP_PROFILES } from "./snmpProfiles";
 import {
   authenticateLocalUser,
   createLocalSession,
+  revokeLocalSession,
   LOCAL_COOKIE_NAME,
 } from "./_core/localAuth";
 import { hashPassword } from "./passwords";
+import { normalizeBrazilianPhone } from "./phone";
 import { runDiagnostic } from "./diagnostics";
 import { collectNetworkLocator } from "./snmpLocator";
 import {
@@ -152,6 +154,8 @@ export const appRouter = router({
         return { success: true as const };
       }),
     logout: publicProcedure.mutation(({ ctx }) => {
+      const localCookie = ctx.req.headers.cookie?.match(/(?:^|;\s*)snmpwatch_local_session=([^;]+)/)?.[1];
+      revokeLocalSession(localCookie);
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       ctx.res.clearCookie(LOCAL_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
@@ -173,6 +177,8 @@ export const appRouter = router({
           password: z.string().min(1).max(200),
           name: z.string().trim().max(120).optional(),
           role: z.enum(["user", "admin"]),
+          phone: z.string().trim().optional(),
+          whatsappAlerts: z.boolean().default(false),
         })
       )
       .mutation(async ({ input }) =>
@@ -181,6 +187,8 @@ export const appRouter = router({
           passwordHash: await hashPassword(input.password),
           name: input.name,
           role: input.role,
+          phone: input.phone ? normalizeBrazilianPhone(input.phone) : null,
+          whatsappAlerts: input.whatsappAlerts,
         })
       ),
     setRole: adminProcedure
@@ -211,6 +219,8 @@ export const appRouter = router({
           name: z.string().trim().max(120).optional(),
           role: z.enum(["user", "admin"]),
           isActive: z.boolean(),
+          phone: z.string().trim().optional(),
+          whatsappAlerts: z.boolean().default(false),
           password: z.string().max(200).optional(),
         })
       )
@@ -226,6 +236,8 @@ export const appRouter = router({
           name: input.name,
           role: input.role,
           isActive: input.isActive,
+          phone: input.phone ? normalizeBrazilianPhone(input.phone) : null,
+          whatsappAlerts: input.whatsappAlerts,
           passwordHash: input.password
             ? await hashPassword(input.password)
             : undefined,

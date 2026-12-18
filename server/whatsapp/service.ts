@@ -11,6 +11,7 @@ import crypto from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
+import { maskPhone } from "../phone";
 import {
   createIncomingWhatsAppMessage,
   createWhatsAppMessage,
@@ -923,6 +924,7 @@ class WhatsAppService {
     message: string;
     userId: number;
     userName: string | null;
+    signed?: boolean;
   }): Promise<{ id: number; status: "sent" }> {
     const socket = this.socket;
     if (this.status !== "connected" || !socket) {
@@ -932,10 +934,10 @@ class WhatsAppService {
     }
     const conversationId = normalizeWhatsAppConversationId(input.phoneNumber);
     const isGroup = conversationId.endsWith("@g.us");
-    const signedText = formatSignedWhatsAppMessage(
-      input.userName,
-      input.message
-    );
+    const signedText = input.signed === false
+      ? input.message.trim()
+      : formatSignedWhatsAppMessage(input.userName, input.message);
+    if (!signedText) throw new Error("Digite uma mensagem antes de enviar");
     const rowId = await createWhatsAppMessage({
       waMessageId: null,
       direction: "outbound",
@@ -971,6 +973,22 @@ class WhatsAppService {
       throw new Error(
         "Falha ao enviar a mensagem. Verifique a conexão e o histórico antes de tentar novamente"
       );
+    }
+  }
+
+  async sendAlertMessage(input: {
+    phoneNumber: string;
+    message: string;
+    userId: number;
+    userName: string | null;
+  }) {
+    try {
+      const result = await this.sendMessage({ ...input, signed: false });
+      console.info(`[WhatsAppAlert] enviado para ${maskPhone(input.phoneNumber)} (usuário ${input.userId})`);
+      return result;
+    } catch (error) {
+      console.warn(`[WhatsAppAlert] falha para ${maskPhone(input.phoneNumber)} (usuário ${input.userId}):`, error instanceof Error ? error.message : error);
+      throw error;
     }
   }
 

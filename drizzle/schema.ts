@@ -23,6 +23,8 @@ export const users = sqliteTable("users", {
     .default("user")
     .notNull(),
   isActive: integer("isActive").default(1).notNull(),
+  phone: text("phone"),
+  whatsappAlerts: integer("whatsappAlerts").default(0).notNull(),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)

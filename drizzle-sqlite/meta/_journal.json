@@ -141,6 +141,13 @@
       "when": 1797540000000,
       "tag": "0019_whatsapp_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797573567047,
+      "tag": "0020_user-whatsapp-alerts",
+      "breakpoints": true
     }
   ]
 }

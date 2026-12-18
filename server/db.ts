@@ -168,6 +168,8 @@ export async function createLocalUser(input: {
   passwordHash: string;
   name?: string | null;
   role: "user" | "admin";
+  phone?: string | null;
+  whatsappAlerts?: boolean;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -178,6 +180,8 @@ export async function createLocalUser(input: {
     name: input.name ?? input.username,
     loginMethod: "local",
     role: input.role,
+    phone: input.phone ?? null,
+    whatsappAlerts: input.whatsappAlerts ? 1 : 0,
   });
   return { success: true as const };
 }
@@ -195,6 +199,8 @@ export async function listUsers() {
       loginMethod: users.loginMethod,
       role: users.role,
       isActive: users.isActive,
+      phone: users.phone,
+      whatsappAlerts: users.whatsappAlerts,
       createdAt: users.createdAt,
       lastSignedIn: users.lastSignedIn,
     })
@@ -229,6 +235,8 @@ export async function updateLocalUser(input: {
   name?: string | null;
   role: "user" | "admin";
   isActive: boolean;
+  phone?: string | null;
+  whatsappAlerts?: boolean;
   passwordHash?: string;
 }) {
   const db = await getDb();
@@ -265,6 +273,8 @@ export async function updateLocalUser(input: {
       name: input.name ?? input.username,
       role: input.role,
       isActive: input.isActive ? 1 : 0,
+      phone: input.phone ?? null,
+      whatsappAlerts: input.whatsappAlerts ? 1 : 0,
       ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
     })
     .where(eq(users.id, input.userId));

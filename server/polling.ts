@@ -14,6 +14,7 @@ import {
 } from "./db";
 import { notifyOwner } from "./_core/notification";
 import { inferManufacturer, pollDevice, type TopologyCollection } from "./snmp";
+import { notifyWhatsAppUsers } from "./whatsapp/alerts";
 
 const running = new Set<number>();
 const consecutiveFailures = new Map<number, number>();
@@ -113,6 +114,17 @@ function notifyStatusChange(
         : notificationError
     );
   });
+
+  if (status === "offline") {
+    void notifyWhatsAppUsers(content).catch(notificationError => {
+      console.warn(
+        `[Polling] Could not notify WhatsApp transition for ${device.name}:`,
+        notificationError instanceof Error
+          ? notificationError.message
+          : notificationError
+      );
+    });
+  }
 }
 
 type CollectedMetric = {
