@@ -9,7 +9,7 @@ import makeWASocket, {
 import pino from "pino";
 import crypto from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { maskPhone } from "../phone";
 import {
@@ -988,6 +988,53 @@ class WhatsAppService {
       return result;
     } catch (error) {
       console.warn(`[WhatsAppAlert] falha para ${maskPhone(input.phoneNumber)} (usuário ${input.userId}):`, error instanceof Error ? error.message : error);
+      throw error;
+    }
+  }
+
+  async sendAlertAudio(input: {
+    phoneNumber: string;
+    audioPath: string;
+    userId: number;
+    userName: string | null;
+  }) {
+    const audioPath = resolve(input.audioPath);
+    if (!existsSync(audioPath)) {
+      throw new Error("O arquivo de áudio configurado para alertas não existe");
+    }
+    const audio = await readFile(audioPath);
+    if (!audio.length) {
+      throw new Error("O arquivo de áudio configurado para alertas está vazio");
+    }
+
+    try {
+      const lowerPath = audioPath.toLowerCase();
+      const mimeType = lowerPath.endsWith(".mp3")
+        ? "audio/mpeg"
+        : lowerPath.endsWith(".m4a")
+          ? "audio/mp4"
+          : lowerPath.endsWith(".wav")
+            ? "audio/wav"
+            : "audio/ogg";
+      const result = await this.sendAttachment({
+        phoneNumber: input.phoneNumber,
+        kind: "audio",
+        fileName: audioPath.split(/[\\/]/).pop() || "alerta.ogg",
+        mimeType,
+        dataBase64: audio.toString("base64"),
+        ptt: true,
+        userId: input.userId,
+        userName: input.userName,
+      });
+      console.info(
+        `[WhatsAppAlert] áudio enviado para ${maskPhone(input.phoneNumber)} (usuário ${input.userId})`
+      );
+      return result;
+    } catch (error) {
+      console.warn(
+        `[WhatsAppAlert] falha no áudio para ${maskPhone(input.phoneNumber)} (usuário ${input.userId}):`,
+        error instanceof Error ? error.message : error
+      );
       throw error;
     }
   }

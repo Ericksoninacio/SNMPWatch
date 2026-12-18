@@ -26,6 +26,7 @@ export function isEligibleForWhatsAppAlert(
 
 export async function notifyWhatsAppUsers(content: string): Promise<void> {
   const users = await listUsers();
+  const audioPath = process.env.WHATSAPP_ALERT_AUDIO_FILE?.trim();
   const deliveries = users
     .filter(user =>
       isEligibleForWhatsAppAlert(
@@ -34,14 +35,23 @@ export async function notifyWhatsAppUsers(content: string): Promise<void> {
       )
     )
     .map(user =>
-      whatsappService
-        .sendAlertMessage({
-          phoneNumber: normalizeBrazilianAlertPhone(user.phone!),
+      (async () => {
+        const phoneNumber = normalizeBrazilianAlertPhone(user.phone!);
+        await whatsappService.sendAlertMessage({
+          phoneNumber,
           message: content,
           userId: user.id,
           userName: user.name,
-        })
-        .catch(() => undefined)
+        });
+        if (audioPath) {
+          await whatsappService.sendAlertAudio({
+            phoneNumber,
+            audioPath,
+            userId: user.id,
+            userName: user.name,
+          });
+        }
+      })().catch(() => undefined)
     );
   await Promise.all(deliveries);
 }
