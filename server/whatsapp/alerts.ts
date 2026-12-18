@@ -1,6 +1,6 @@
 import { listUsers } from "../db";
 import { isLocalUserLoggedIn } from "../_core/localAuth";
-import { isValidBrazilianPhone } from "../phone";
+import { isValidBrazilianPhone, normalizeBrazilianAlertPhone } from "../phone";
 import { whatsappService } from "./service";
 
 export type WhatsAppAlertRecipient = {
@@ -36,7 +36,7 @@ export async function notifyWhatsAppUsers(content: string): Promise<void> {
     .map(user =>
       whatsappService
         .sendAlertMessage({
-          phoneNumber: user.phone!,
+          phoneNumber: normalizeBrazilianAlertPhone(user.phone!),
           message: content,
           userId: user.id,
           userName: user.name,

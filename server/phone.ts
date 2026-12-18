@@ -19,6 +19,17 @@ export function normalizeBrazilianPhone(value: string): string {
   return `55${national}`;
 }
 
+export function normalizeBrazilianAlertPhone(value: string): string {
+  const normalized = normalizeBrazilianPhone(value);
+  const national = normalized.slice(2);
+  const ddd = national.slice(0, 2);
+  const subscriber = national.slice(2);
+  if (subscriber.length === 8 && !subscriber.startsWith("9")) {
+    return `55${ddd}9${subscriber}`;
+  }
+  return normalized;
+}
+
 export function maskPhone(phone: string | null | undefined): string {
   if (!phone) return "telefone ausente";
   const digits = phone.replace(/\D/g, "");
