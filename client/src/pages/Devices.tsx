@@ -2457,93 +2457,95 @@ function NetworkInterfaceMetrics({
   };
 
   return (
-    <div>
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-          Interfaces
-        </p>
-        <span className="font-mono text-[10px] text-muted-foreground">
-          {groupedPorts.length} {groupedPorts.length === 1 ? "porta" : "portas"}
-        </span>
-      </div>
-      <div className="overflow-hidden rounded-lg border border-muted bg-card">
-        <div>
-          <div className="grid grid-cols-[minmax(90px,1.2fr)_minmax(110px,1.5fr)_repeat(6,minmax(60px,1fr))] gap-2 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            <span>Porta</span>
-            <span>Descrição</span>
-            {fieldOrder.map(field => (
-              <span key={field}>{fieldLabels[field]}</span>
-            ))}
+    <div className="space-y-3">
+      <MetricGroup title="Interfaces" columns="two">
+        <div className="col-span-full space-y-2">
+          <div className="flex justify-end">
+            <span className="font-mono text-[10px] text-muted-foreground">
+              {groupedPorts.length}{" "}
+              {groupedPorts.length === 1 ? "porta" : "portas"}
+            </span>
           </div>
-          <div className="divide-y divide-muted/70">
-            {groupedPorts.length === 0 && (
-              <p className="px-3 py-3 text-xs text-muted-foreground">
-                Nenhuma interface registrada na última coleta.
-              </p>
-            )}
-            {groupedPorts.map(([index, port]) =>
-              (() => {
-                const hasErrors = ["in_errors", "out_discards"].some(
-                  field => (port.metrics.get(field)?.valueNumeric ?? 0) > 0
-                );
-                const rowClass = hasErrors
-                  ? "bg-[#FFE4E1] text-[#7f1d1d] hover:bg-[#FFE4E1]"
-                  : "text-foreground hover:bg-muted/20";
-                return (
-                  <div
-                    key={index}
-                    className={`grid grid-cols-[minmax(90px,1.2fr)_minmax(110px,1.5fr)_repeat(6,minmax(60px,1fr))] items-center gap-2 px-3 py-2 text-xs ${rowClass}`}
-                  >
-                    <span
-                      className="flex min-w-0 items-center gap-1 truncate font-mono font-semibold"
-                      title={port.name}
-                    >
-                      <span className="truncate">{port.name}</span>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-6 w-6 shrink-0 rounded-md"
-                        title={`Investigar ${port.name}`}
-                        disabled={investigate.isPending}
-                        onClick={() =>
-                          void investigate.mutate({
-                            deviceId,
-                            ifIndex: Number(index),
-                            windowMinutes: "60",
-                          })
-                        }
+          <div className="overflow-hidden rounded-lg border border-muted bg-card">
+            <div>
+              <div className="grid grid-cols-[minmax(90px,1.2fr)_minmax(110px,1.5fr)_repeat(6,minmax(60px,1fr))] gap-2 border-b border-muted bg-muted/35 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                <span>Porta</span>
+                <span>Descrição</span>
+                {fieldOrder.map(field => (
+                  <span key={field}>{fieldLabels[field]}</span>
+                ))}
+              </div>
+              <div className="divide-y divide-muted/70">
+                {groupedPorts.length === 0 && (
+                  <p className="px-3 py-3 text-xs text-muted-foreground">
+                    Nenhuma interface registrada na última coleta.
+                  </p>
+                )}
+                {groupedPorts.map(([index, port]) =>
+                  (() => {
+                    const hasErrors = ["in_errors", "out_discards"].some(
+                      field => (port.metrics.get(field)?.valueNumeric ?? 0) > 0
+                    );
+                    const rowClass = hasErrors
+                      ? "bg-[#FFE4E1] text-[#7f1d1d] hover:bg-[#FFE4E1]"
+                      : "text-foreground hover:bg-muted/20";
+                    return (
+                      <div
+                        key={index}
+                        className={`grid grid-cols-[minmax(90px,1.2fr)_minmax(110px,1.5fr)_repeat(6,minmax(60px,1fr))] items-center gap-2 px-3 py-2 text-xs ${rowClass}`}
                       >
-                        {investigate.isPending &&
-                        investigate.variables?.ifIndex === Number(index) ? (
-                          <RefreshCw className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <Activity className="h-3 w-3" />
-                        )}
-                      </Button>
-                    </span>
-                    <span className="truncate" title={port.description}>
-                      {port.description}
-                    </span>
-                    {fieldOrder.map(field => {
-                      const metric = port.metrics.get(field);
-                      return (
                         <span
-                          key={`${index}-${field}`}
-                          className={`truncate ${hasErrors ? "text-[#7f1d1d]" : field === "status" ? `font-semibold ${statusTone(metric)}` : "text-foreground"}`}
-                          title={formatMetricValue(metric)}
+                          className="flex min-w-0 items-center gap-1 truncate font-mono font-semibold"
+                          title={port.name}
                         >
-                          {formatMetricValue(metric)}
+                          <span className="truncate">{port.name}</span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-6 w-6 shrink-0 rounded-md"
+                            title={`Investigar ${port.name}`}
+                            disabled={investigate.isPending}
+                            onClick={() =>
+                              void investigate.mutate({
+                                deviceId,
+                                ifIndex: Number(index),
+                                windowMinutes: "60",
+                              })
+                            }
+                          >
+                            {investigate.isPending &&
+                            investigate.variables?.ifIndex === Number(index) ? (
+                              <RefreshCw className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Activity className="h-3 w-3" />
+                            )}
+                          </Button>
                         </span>
-                      );
-                    })}
-                  </div>
-                );
-              })()
-            )}
+                        <span className="truncate" title={port.description}>
+                          {port.description}
+                        </span>
+                        {fieldOrder.map(field => {
+                          const metric = port.metrics.get(field);
+                          return (
+                            <span
+                              key={`${index}-${field}`}
+                              className={`truncate ${hasErrors ? "text-[#7f1d1d]" : field === "status" ? `font-semibold ${statusTone(metric)}` : "text-foreground"}`}
+                              title={formatMetricValue(metric)}
+                            >
+                              {formatMetricValue(metric)}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()
+                )}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </MetricGroup>
       <NetworkNeighborMetrics deviceId={deviceId} metrics={metrics} />
     </div>
   );
@@ -2668,96 +2670,98 @@ function NetworkNeighborMetrics({
   };
 
   return (
-    <section className="mt-4 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-          Relação de enlaces · recebendo e enviando
-        </p>
-        {rows.length > 0 && (
-          <span className="font-mono text-[10px] text-muted-foreground">
-            {rows.length} {rows.length === 1 ? "enlace" : "enlaces"} observado
-            {rows.length === 1 ? "" : "s"}
-          </span>
-        )}
-      </div>
-      <div className="overflow-hidden rounded-lg border border-muted bg-card">
-        {topologyQuery.isLoading ? (
-          <p className="px-3 py-3 text-xs text-muted-foreground">
-            Consultando enlaces LLDP…
-          </p>
-        ) : topologyQuery.isError ? (
-          <p className="px-3 py-3 text-xs text-destructive">
-            Não foi possível consultar os enlaces agora. Atualize as métricas e
-            tente novamente.
-          </p>
-        ) : rows.length === 0 ? (
-          <p className="px-3 py-3 text-xs text-amber-700 dark:text-amber-300">
-            Sem resposta de enlace: nenhuma relação de vizinhança foi registrada
-            para este equipamento na última coleta.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-xs">
-              <thead className="bg-muted/35 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2">Interface local</th>
-                  <th className="px-3 py-2">Recebendo de</th>
-                  <th className="px-3 py-2">Enviando para</th>
-                  <th className="px-3 py-2">RX local</th>
-                  <th className="px-3 py-2">TX local</th>
-                  <th className="px-3 py-2">Fonte / última observação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-muted/70">
-                {rows.map(row => (
-                  <tr key={row.key} className="align-top text-foreground">
-                    <td className="px-3 py-2 font-mono font-semibold">
-                      {row.localPortName}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="font-medium">{row.remoteName}</span>
-                      <span className="block text-muted-foreground">
-                        {row.remotePortName} → {deviceName} ·{" "}
-                        {row.localPortName}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="font-medium">
-                        {deviceName} · {row.localPortName}
-                      </span>
-                      <span className="block text-muted-foreground">
-                        → {row.remoteName} · {row.remotePortName}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-primary">
-                      ↓ {rateFor(row.localPortIndex, "in")}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-[#a76c16]">
-                      ↑ {rateFor(row.localPortIndex, "out")}
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      <span>
-                        {row.source === "mikrotik-neighbor"
-                          ? "MikroTik"
-                          : "LLDP"}
-                      </span>
-                      <span className="block text-[10px]">
-                        {formatObservedAt(row.observedAt)}
-                      </span>
-                    </td>
+    <MetricGroup
+      title="Relação de enlaces · recebendo e enviando"
+      columns="two"
+    >
+      <div className="col-span-full space-y-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {rows.length > 0 && (
+            <span className="font-mono text-[10px] text-muted-foreground">
+              {rows.length} {rows.length === 1 ? "enlace" : "enlaces"} observado
+              {rows.length === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+        <div className="overflow-hidden rounded-lg border border-muted bg-card">
+          {topologyQuery.isLoading ? (
+            <p className="px-3 py-3 text-xs text-muted-foreground">
+              Consultando enlaces LLDP…
+            </p>
+          ) : topologyQuery.isError ? (
+            <p className="px-3 py-3 text-xs text-destructive">
+              Não foi possível consultar os enlaces agora. Atualize as métricas
+              e tente novamente.
+            </p>
+          ) : rows.length === 0 ? (
+            <p className="px-3 py-3 text-xs text-amber-700 dark:text-amber-300">
+              Sem resposta de enlace: nenhuma relação de vizinhança foi
+              registrada para este equipamento na última coleta.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] text-left text-xs">
+                <thead className="bg-muted/35 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2">Interface local</th>
+                    <th className="px-3 py-2">Recebendo de</th>
+                    <th className="px-3 py-2">Enviando para</th>
+                    <th className="px-3 py-2">RX local</th>
+                    <th className="px-3 py-2">TX local</th>
+                    <th className="px-3 py-2">Fonte / última observação</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody className="divide-y divide-muted/70">
+                  {rows.map(row => (
+                    <tr key={row.key} className="align-top text-foreground">
+                      <td className="px-3 py-2 font-mono font-semibold">
+                        {row.localPortName}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="font-medium">{row.remoteName}</span>
+                        <span className="block text-muted-foreground">
+                          {row.remotePortName} → {deviceName} ·{" "}
+                          {row.localPortName}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="font-medium">
+                          {deviceName} · {row.localPortName}
+                        </span>
+                        <span className="block text-muted-foreground">
+                          → {row.remoteName} · {row.remotePortName}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-primary">
+                        ↓ {rateFor(row.localPortIndex, "in")}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-[#a76c16]">
+                        ↑ {rateFor(row.localPortIndex, "out")}
+                      </td>
+                      <td className="px-3 py-2 text-muted-foreground">
+                        <span>
+                          {row.source === "mikrotik-neighbor"
+                            ? "MikroTik"
+                            : "LLDP"}
+                        </span>
+                        <span className="block text-[10px]">
+                          {formatObservedAt(row.observedAt)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+        <p className="text-[10px] leading-4 text-muted-foreground">
+          “Recebendo de” e “Enviando para” descrevem o enlace anunciado pelo
+          vizinho; RX/TX são taxas medidas nesta interface local. O enlace não
+          identifica qual aplicação ou fluxo gerou o tráfego.
+        </p>
       </div>
-      <p className="text-[10px] leading-4 text-muted-foreground">
-        “Recebendo de” e “Enviando para” descrevem o enlace anunciado pelo
-        vizinho; RX/TX são taxas medidas nesta interface local. O enlace não
-        identifica qual aplicação ou fluxo gerou o tráfego.
-      </p>
-    </section>
+    </MetricGroup>
   );
 }
 
@@ -2897,49 +2901,48 @@ function ExecutiveNetworkSummary({
         </div>
       </div>
       <div className="mt-3">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-          Hardware
-        </p>
-        <div className="mt-2 grid gap-x-8 gap-y-1 text-sm md:grid-cols-2">
-          {temperatures.map(metric => (
-            <p key={metric.metricKey}>
-              <span className="font-semibold">
-                {sensorTitle(metric, "Temperatura")}:
-              </span>{" "}
-              {display(metric)} –{" "}
-              {metric.valueNumeric === null
-                ? "NÃO INFORMADO"
-                : "VALOR COLETADO"}
-              .
-            </p>
-          ))}
-          {fans.map(metric => (
-            <p key={metric.metricKey}>
-              <span className="font-semibold">
-                {sensorTitle(metric, "Ventoinha")}:
-              </span>{" "}
-              {display(metric)} –{" "}
-              {sensorState(metric, failedFans.includes(metric))}.
-            </p>
-          ))}
-          {power.map(metric => (
-            <p key={metric.metricKey}>
-              <span className="font-semibold">
-                {sensorTitle(metric, "Fonte")}:
-              </span>{" "}
-              {display(metric)} –{" "}
-              {sensorState(metric, failedPower.includes(metric))}.
-            </p>
-          ))}
-          {temperatures.length === 0 &&
-            fans.length === 0 &&
-            power.length === 0 && (
-              <p className="text-muted-foreground md:col-span-2">
-                Nenhum sensor de hardware compatível foi informado pelo
-                equipamento.
+        <MetricGroup title="Hardware" columns="two">
+          <div className="col-span-full grid gap-x-8 gap-y-1 text-sm md:grid-cols-2">
+            {temperatures.map(metric => (
+              <p key={metric.metricKey}>
+                <span className="font-semibold">
+                  {sensorTitle(metric, "Temperatura")}:
+                </span>{" "}
+                {display(metric)} –{" "}
+                {metric.valueNumeric === null
+                  ? "NÃO INFORMADO"
+                  : "VALOR COLETADO"}
+                .
               </p>
-            )}
-        </div>
+            ))}
+            {fans.map(metric => (
+              <p key={metric.metricKey}>
+                <span className="font-semibold">
+                  {sensorTitle(metric, "Ventoinha")}:
+                </span>{" "}
+                {display(metric)} –{" "}
+                {sensorState(metric, failedFans.includes(metric))}.
+              </p>
+            ))}
+            {power.map(metric => (
+              <p key={metric.metricKey}>
+                <span className="font-semibold">
+                  {sensorTitle(metric, "Fonte")}:
+                </span>{" "}
+                {display(metric)} –{" "}
+                {sensorState(metric, failedPower.includes(metric))}.
+              </p>
+            ))}
+            {temperatures.length === 0 &&
+              fans.length === 0 &&
+              power.length === 0 && (
+                <p className="text-muted-foreground md:col-span-2">
+                  Nenhum sensor de hardware compatível foi informado pelo
+                  equipamento.
+                </p>
+              )}
+          </div>
+        </MetricGroup>
       </div>
       {(failedFans.length > 0 ||
         failedPower.length > 0 ||
