@@ -1560,10 +1560,15 @@ function DeviceRow({
                 …
               </p>
             ) : metrics.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhuma métrica registrada ainda. Aguarde o próximo ciclo de
-                polling.
-              </p>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma métrica registrada ainda. Aguarde o próximo ciclo de
+                  polling.
+                </p>
+                {isNetworkDevice && (
+                  <NetworkInterfaceMetrics deviceId={device.id} metrics={[]} />
+                )}
+              </div>
             ) : (
               <div className="space-y-3">
                 {isUps ? (
@@ -2434,7 +2439,6 @@ function NetworkInterfaceMetrics({
   const groupedPorts = [...ports.entries()].sort(
     ([left], [right]) => Number(left) - Number(right)
   );
-  if (groupedPorts.length === 0) return null;
 
   const formatMetricValue = (metric?: PortMetric) => {
     if (!metric) return "—";
@@ -2472,6 +2476,11 @@ function NetworkInterfaceMetrics({
             ))}
           </div>
           <div className="divide-y divide-muted/70">
+            {groupedPorts.length === 0 && (
+              <p className="px-3 py-3 text-xs text-muted-foreground">
+                Nenhuma interface registrada na última coleta.
+              </p>
+            )}
             {groupedPorts.map(([index, port]) =>
               (() => {
                 const hasErrors = ["in_errors", "out_discards"].some(
@@ -2535,7 +2544,220 @@ function NetworkInterfaceMetrics({
           </div>
         </div>
       </div>
+      <NetworkNeighborMetrics deviceId={deviceId} metrics={metrics} />
     </div>
+  );
+}
+
+function NetworkNeighborMetrics({
+  deviceId,
+  metrics,
+}: {
+  deviceId: number;
+  metrics: Array<{
+    metricKey: string;
+    label: string;
+    valueNumeric: number | null;
+    valueText: string | null;
+  }>;
+}) {
+  const topologyQuery = trpc.devices.topology.useQuery(undefined, {
+    enabled: deviceId > 0,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    staleTime: 10_000,
+  });
+  const graph = topologyQuery.data;
+  const ownLinks = (graph?.links ?? []).filter(
+    link => link.deviceId === deviceId
+  );
+  const ownNeighborIds = new Set(
+    ownLinks
+      .map(link => link.remoteDeviceId)
+      .filter((id): id is number => id !== null)
+  );
+  const inboundOnlyLinks = (graph?.links ?? []).filter(
+    link =>
+      link.remoteDeviceId === deviceId && !ownNeighborIds.has(link.deviceId)
+  );
+  const ports = new Map(
+    metrics.flatMap(metric => {
+      const match = /^port_(\d+)_(.+)$/.exec(metric.metricKey);
+      return match
+        ? [
+            [
+              match[1],
+              metric.label.split(" · ")[0] || `ifIndex ${match[1]}`,
+            ] as const,
+          ]
+        : [];
+    })
+  );
+  const rows = [
+    ...ownLinks.map(link => {
+      const remote = graph?.devices.find(
+        device => device.id === link.remoteDeviceId
+      );
+      const portIndex = link.localPort > 0 ? String(link.localPort) : null;
+      return {
+        key: `local-${link.id}`,
+        localPortIndex: portIndex,
+        localPortName:
+          link.localPortName ||
+          (portIndex ? ports.get(portIndex) : undefined) ||
+          (link.localPort > 0
+            ? `ifIndex ${link.localPort}`
+            : "porta não informada"),
+        remoteName:
+          remote?.name ||
+          link.remoteSystemName ||
+          link.remoteManagementAddress ||
+          link.remoteChassisId ||
+          "Vizinho não identificado",
+        remotePortName: link.remotePortId || "porta não informada",
+        observedAt: link.observedAt,
+        source: link.source,
+      };
+    }),
+    ...inboundOnlyLinks.map(link => {
+      const remote = graph?.devices.find(device => device.id === link.deviceId);
+      const remoteLocalPort =
+        link.localPortName ||
+        (link.localPort > 0
+          ? `ifIndex ${link.localPort}`
+          : "porta não informada");
+      const localPortName = link.remotePortId || "porta local não informada";
+      const matchingPort = [...ports.entries()].find(
+        ([, name]) =>
+          name.toLocaleLowerCase() === localPortName.toLocaleLowerCase()
+      );
+      return {
+        key: `remote-${link.id}`,
+        localPortIndex: matchingPort?.[0] ?? null,
+        localPortName: matchingPort?.[1] ?? localPortName,
+        remoteName:
+          remote?.name ||
+          link.remoteSystemName ||
+          link.remoteManagementAddress ||
+          link.remoteChassisId ||
+          "Vizinho não identificado",
+        remotePortName: remoteLocalPort,
+        observedAt: link.observedAt,
+        source: link.source,
+      };
+    }),
+  ];
+  const deviceName =
+    graph?.devices.find(device => device.id === deviceId)?.name ??
+    "Este equipamento";
+  const formatObservedAt = (value: Date | string) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? "horário não informado"
+      : date.toLocaleString("pt-BR");
+  };
+  const rateFor = (portIndex: string | null, direction: "in" | "out") => {
+    if (!portIndex) return "Sem leitura";
+    const metric = metrics.find(
+      item => item.metricKey === `port_${portIndex}_${direction}_rate`
+    );
+    return (
+      metric?.valueText ||
+      (metric?.valueNumeric === 0 ? "0 bps" : "Sem leitura")
+    );
+  };
+
+  return (
+    <section className="mt-4 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+          Relação de enlaces · recebendo e enviando
+        </p>
+        {rows.length > 0 && (
+          <span className="font-mono text-[10px] text-muted-foreground">
+            {rows.length} {rows.length === 1 ? "enlace" : "enlaces"} observado
+            {rows.length === 1 ? "" : "s"}
+          </span>
+        )}
+      </div>
+      <div className="overflow-hidden rounded-lg border border-muted bg-card">
+        {topologyQuery.isLoading ? (
+          <p className="px-3 py-3 text-xs text-muted-foreground">
+            Consultando enlaces LLDP…
+          </p>
+        ) : topologyQuery.isError ? (
+          <p className="px-3 py-3 text-xs text-destructive">
+            Não foi possível consultar os enlaces agora. Atualize as métricas e
+            tente novamente.
+          </p>
+        ) : rows.length === 0 ? (
+          <p className="px-3 py-3 text-xs text-amber-700 dark:text-amber-300">
+            Sem resposta de enlace: nenhuma relação de vizinhança foi registrada
+            para este equipamento na última coleta.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] text-left text-xs">
+              <thead className="bg-muted/35 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2">Interface local</th>
+                  <th className="px-3 py-2">Recebendo de</th>
+                  <th className="px-3 py-2">Enviando para</th>
+                  <th className="px-3 py-2">RX local</th>
+                  <th className="px-3 py-2">TX local</th>
+                  <th className="px-3 py-2">Fonte / última observação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-muted/70">
+                {rows.map(row => (
+                  <tr key={row.key} className="align-top text-foreground">
+                    <td className="px-3 py-2 font-mono font-semibold">
+                      {row.localPortName}
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="font-medium">{row.remoteName}</span>
+                      <span className="block text-muted-foreground">
+                        {row.remotePortName} → {deviceName} ·{" "}
+                        {row.localPortName}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="font-medium">
+                        {deviceName} · {row.localPortName}
+                      </span>
+                      <span className="block text-muted-foreground">
+                        → {row.remoteName} · {row.remotePortName}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-primary">
+                      ↓ {rateFor(row.localPortIndex, "in")}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[#a76c16]">
+                      ↑ {rateFor(row.localPortIndex, "out")}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      <span>
+                        {row.source === "mikrotik-neighbor"
+                          ? "MikroTik"
+                          : "LLDP"}
+                      </span>
+                      <span className="block text-[10px]">
+                        {formatObservedAt(row.observedAt)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <p className="text-[10px] leading-4 text-muted-foreground">
+        “Recebendo de” e “Enviando para” descrevem o enlace anunciado pelo
+        vizinho; RX/TX são taxas medidas nesta interface local. O enlace não
+        identifica qual aplicação ou fluxo gerou o tráfego.
+      </p>
+    </section>
   );
 }
 
