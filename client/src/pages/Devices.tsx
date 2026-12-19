@@ -2668,6 +2668,26 @@ function NetworkNeighborMetrics({
       (metric?.valueNumeric === 0 ? "0 bps" : "Sem leitura")
     );
   };
+  const mapCenter = { x: 500, y: 380 };
+  const innerRingCount = Math.min(rows.length, 7);
+  const mapNodes = rows.map((row, index) => {
+    const isInnerRing = index < innerRingCount;
+    const ringIndex = isInnerRing ? index : index - innerRingCount;
+    const ringCount = isInnerRing
+      ? innerRingCount
+      : rows.length - innerRingCount;
+    const angleOffset = isInnerRing ? 0 : Math.PI / 6;
+    const angle =
+      -Math.PI / 2 + angleOffset + (ringIndex * 2 * Math.PI) / ringCount;
+    const radius = isInnerRing ? 165 : 330;
+    return {
+      row,
+      x: mapCenter.x + Math.cos(angle) * radius,
+      y: mapCenter.y + Math.sin(angle) * radius,
+    };
+  });
+  const compactMapLabel = (value: string, maxLength: number) =>
+    value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 
   return (
     <MetricGroup
@@ -2683,6 +2703,141 @@ function NetworkNeighborMetrics({
             </span>
           )}
         </div>
+        {!topologyQuery.isLoading &&
+          !topologyQuery.isError &&
+          rows.length > 0 && (
+            <section
+              aria-label="Mini mapa de enlaces observados"
+              className="overflow-hidden rounded-lg border border-muted bg-card"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-muted px-3 py-2">
+                <div>
+                  <p className="text-xs font-semibold">Mini mapa de enlaces</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    Vizinhos e portas anunciados pelo equipamento
+                  </p>
+                </div>
+                <span className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+                  <RefreshCw
+                    className={`h-3 w-3 ${topologyQuery.isFetching ? "animate-spin" : ""}`}
+                  />
+                  Atualiza a cada 30 s
+                </span>
+              </div>
+              <div className="overflow-x-auto px-2 py-1">
+                <svg
+                  viewBox="0 0 1000 760"
+                  className="mx-auto block h-auto w-full min-w-[720px] max-w-[1000px]"
+                  role="img"
+                  aria-label={`Mapa com ${rows.length} enlaces observados para ${deviceName}`}
+                >
+                  <title>Mini mapa de enlaces de {deviceName}</title>
+                  <desc>
+                    O equipamento monitorado aparece no centro, conectado aos
+                    vizinhos encontrados por LLDP ou MikroTik.
+                  </desc>
+                  {mapNodes.map(({ row, x, y }) => (
+                    <line
+                      key={`edge-${row.key}`}
+                      x1={mapCenter.x}
+                      y1={mapCenter.y}
+                      x2={x}
+                      y2={y}
+                      stroke="var(--primary)"
+                      strokeOpacity="0.55"
+                      strokeWidth="2"
+                      strokeDasharray="5 5"
+                    />
+                  ))}
+                  {mapNodes.map(({ row, x, y }) => {
+                    const sourceColor =
+                      row.source === "mikrotik-neighbor"
+                        ? "#c084fc"
+                        : "#38bdf8";
+                    const portPair = `${row.localPortName} ↔ ${row.remotePortName}`;
+                    return (
+                      <g key={`node-${row.key}`}>
+                        <title>
+                          {`${row.remoteName} · ${portPair} · ${row.source === "mikrotik-neighbor" ? "MikroTik" : "LLDP"} · ${formatObservedAt(row.observedAt)}`}
+                        </title>
+                        <rect
+                          x={x - 70}
+                          y={y - 29}
+                          width="140"
+                          height="58"
+                          rx="10"
+                          fill="var(--card)"
+                          stroke="var(--border)"
+                          strokeWidth="1.5"
+                        />
+                        <circle
+                          cx={x - 56}
+                          cy={y - 9}
+                          r="4"
+                          fill={sourceColor}
+                        />
+                        <text
+                          x={x + 7}
+                          y={y - 5}
+                          textAnchor="middle"
+                          fill="var(--foreground)"
+                          fontSize="11"
+                          fontWeight="600"
+                        >
+                          {compactMapLabel(row.remoteName, 18)}
+                        </text>
+                        <text
+                          x={x}
+                          y={y + 14}
+                          textAnchor="middle"
+                          fill="var(--muted-foreground)"
+                          fontSize="8"
+                          fontFamily="ui-monospace, SFMono-Regular, monospace"
+                        >
+                          {compactMapLabel(portPair, 23)}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  <g>
+                    <rect
+                      x={mapCenter.x - 88}
+                      y={mapCenter.y - 37}
+                      width="176"
+                      height="74"
+                      rx="14"
+                      fill="var(--primary)"
+                    />
+                    <text
+                      x={mapCenter.x}
+                      y={mapCenter.y - 3}
+                      textAnchor="middle"
+                      fill="var(--primary-foreground)"
+                      fontSize="13"
+                      fontWeight="700"
+                    >
+                      {compactMapLabel(deviceName, 22)}
+                    </text>
+                    <text
+                      x={mapCenter.x}
+                      y={mapCenter.y + 17}
+                      textAnchor="middle"
+                      fill="var(--primary-foreground)"
+                      fillOpacity="0.85"
+                      fontSize="10"
+                    >
+                      {rows.length} {rows.length === 1 ? "enlace" : "enlaces"}{" "}
+                      observados
+                    </text>
+                  </g>
+                </svg>
+              </div>
+              <p className="border-t border-muted px-3 py-2 text-[10px] text-muted-foreground">
+                Cada linha representa uma vizinhança anunciada; o desenho não
+                implica caminho roteado nem identifica o fluxo de tráfego.
+              </p>
+            </section>
+          )}
         <div className="overflow-hidden rounded-lg border border-muted bg-card">
           {topologyQuery.isLoading ? (
             <p className="px-3 py-3 text-xs text-muted-foreground">
