@@ -2649,9 +2649,18 @@ function NetworkNeighborMetrics({
       };
     }),
   ];
-  const deviceName =
-    graph?.devices.find(device => device.id === deviceId)?.name ??
-    "Este equipamento";
+  const selectedDevice = graph?.devices.find(device => device.id === deviceId);
+  const deviceName = selectedDevice?.name ?? "Este equipamento";
+  const deviceIdentity = `${selectedDevice?.manufacturer ?? ""} ${selectedDevice?.model ?? ""}`;
+  const isAruba = /aruba/i.test(deviceIdentity);
+  const isAccessPoint =
+    selectedDevice?.deviceType === "access_point" ||
+    (isAruba && /\b(?:ap|iap)\b/i.test(selectedDevice?.model ?? ""));
+  const deviceKindLabel = isAccessPoint
+    ? isAruba
+      ? "Aruba · Access point"
+      : "Access point"
+    : (typeLabels[selectedDevice?.deviceType ?? ""] ?? "Equipamento de rede");
   const formatObservedAt = (value: Date | string) => {
     const date = new Date(value);
     return Number.isNaN(date.getTime())
@@ -2684,6 +2693,9 @@ function NetworkNeighborMetrics({
       row,
       x: mapCenter.x + Math.cos(angle) * radius,
       y: mapCenter.y + Math.sin(angle) * radius,
+      isWireless: /\b(?:wlan|wireless|wi-?fi)\b/i.test(
+        `${row.localPortName} ${row.remotePortName}`
+      ),
     };
   });
   const compactMapLabel = (value: string, maxLength: number) =>
@@ -2717,12 +2729,20 @@ function NetworkNeighborMetrics({
                     Vizinhos e portas anunciados pelo equipamento
                   </p>
                 </div>
-                <span className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
-                  <RefreshCw
-                    className={`h-3 w-3 ${topologyQuery.isFetching ? "animate-spin" : ""}`}
-                  />
-                  Atualiza a cada 30 s
-                </span>
+                <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-muted-foreground">
+                  {mapNodes.some(node => node.isWireless) && (
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-[#8b5cf6]" />
+                      Enlace WLAN / sem fio
+                    </span>
+                  )}
+                  <span className="flex items-center gap-1.5">
+                    <RefreshCw
+                      className={`h-3 w-3 ${topologyQuery.isFetching ? "animate-spin" : ""}`}
+                    />
+                    Atualiza a cada 30 s
+                  </span>
+                </div>
               </div>
               <div className="overflow-x-auto px-2 py-1">
                 <svg
@@ -2736,29 +2756,30 @@ function NetworkNeighborMetrics({
                     O equipamento monitorado aparece no centro, conectado aos
                     vizinhos encontrados por LLDP ou MikroTik.
                   </desc>
-                  {mapNodes.map(({ row, x, y }) => (
+                  {mapNodes.map(({ row, x, y, isWireless }) => (
                     <line
                       key={`edge-${row.key}`}
                       x1={mapCenter.x}
                       y1={mapCenter.y}
                       x2={x}
                       y2={y}
-                      stroke="var(--primary)"
+                      stroke={isWireless ? "#8b5cf6" : "var(--primary)"}
                       strokeOpacity="0.55"
                       strokeWidth="2"
-                      strokeDasharray="5 5"
+                      strokeDasharray={isWireless ? "3 6" : "5 5"}
                     />
                   ))}
-                  {mapNodes.map(({ row, x, y }) => {
-                    const sourceColor =
-                      row.source === "mikrotik-neighbor"
+                  {mapNodes.map(({ row, x, y, isWireless }) => {
+                    const sourceColor = isWireless
+                      ? "#8b5cf6"
+                      : row.source === "mikrotik-neighbor"
                         ? "#c084fc"
                         : "#38bdf8";
                     const portPair = `${row.localPortName} ↔ ${row.remotePortName}`;
                     return (
                       <g key={`node-${row.key}`}>
                         <title>
-                          {`${row.remoteName} · ${portPair} · ${row.source === "mikrotik-neighbor" ? "MikroTik" : "LLDP"} · ${formatObservedAt(row.observedAt)}`}
+                          {`${row.remoteName} · ${portPair} · ${isWireless ? "WLAN sem fio" : row.source === "mikrotik-neighbor" ? "MikroTik" : "LLDP"} · ${formatObservedAt(row.observedAt)}`}
                         </title>
                         <rect
                           x={x - 70}
@@ -2810,7 +2831,7 @@ function NetworkNeighborMetrics({
                     />
                     <text
                       x={mapCenter.x}
-                      y={mapCenter.y - 3}
+                      y={mapCenter.y - 13}
                       textAnchor="middle"
                       fill="var(--primary-foreground)"
                       fontSize="13"
@@ -2820,11 +2841,21 @@ function NetworkNeighborMetrics({
                     </text>
                     <text
                       x={mapCenter.x}
-                      y={mapCenter.y + 17}
+                      y={mapCenter.y + 4}
                       textAnchor="middle"
                       fill="var(--primary-foreground)"
                       fillOpacity="0.85"
                       fontSize="10"
+                    >
+                      {deviceKindLabel}
+                    </text>
+                    <text
+                      x={mapCenter.x}
+                      y={mapCenter.y + 22}
+                      textAnchor="middle"
+                      fill="var(--primary-foreground)"
+                      fillOpacity="0.85"
+                      fontSize="9"
                     >
                       {rows.length} {rows.length === 1 ? "enlace" : "enlaces"}{" "}
                       observados
