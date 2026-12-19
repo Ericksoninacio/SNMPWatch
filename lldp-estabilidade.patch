@@ -1,0 +1,168 @@
+diff --git a/server/db.ts b/server/db.ts
+index 93e831a..5f7393c 100644
+--- a/server/db.ts
++++ b/server/db.ts
+@@ -39,7 +39,7 @@ import {
+ import type { GlpiMappedDeviceType, ImportedGlpiComputer } from "./glpi";
+ import { ENV } from "./_core/env";
+ import { hashPassword } from "./passwords";
+-import { inferReverseNeighbors } from "./topologyInference";
++import { inferReverseNeighbors, mergeLldpLinks } from "./topologyInference";
+ 
+ let _db: ReturnType<typeof drizzle> | null = null;
+ let _sqlite: Database.Database | null = null;
+@@ -1466,26 +1466,24 @@ export async function replaceTopology(deviceId: number, topology: {
+   const db = await getDb();
+   if (!db) return;
+   const observedAt = new Date();
+-  await db.delete(stpSnapshots).where(eq(stpSnapshots.deviceId, deviceId));
+-  await db.delete(stpPorts).where(eq(stpPorts.deviceId, deviceId));
+-  await db.delete(topologyLinks).where(eq(topologyLinks.deviceId, deviceId));
+   const { ports, ...snapshot } = topology.stp;
+-  await db.insert(stpSnapshots).values({ deviceId, ...snapshot, observedAt });
+-  if (ports.length)
+-    await db.insert(stpPorts).values(ports.map(port => ({ deviceId, ...port, observedAt })));
+-  if (topology.lldp.length)
+-    await db.insert(topologyLinks).values(topology.lldp.map(link => ({
+-      deviceId,
+-      localPort: link.localPort,
+-      localPortName: null,
+-      remoteChassisId: link.remoteChassisId,
+-      remotePortId: link.remotePortId,
+-      remoteSystemName: link.remoteSystemName,
+-      remoteManagementAddress: link.remoteManagementAddress,
+-      capabilities: link.capabilities,
+-      source: "lldp",
+-      observedAt,
+-    })));
++  const previousLinks = await db
++    .select()
++    .from(topologyLinks)
++    .where(eq(topologyLinks.deviceId, deviceId));
++  // Estabiliza o LLDP: uma leitura SNMP incompleta não pode apagar nem
++  // "desidentificar" enlaces que estavam corretos há pouco tempo.
++  const mergedLinks = mergeLldpLinks(previousLinks, topology.lldp, observedAt);
++  db.transaction(tx => {
++    tx.delete(stpSnapshots).where(eq(stpSnapshots.deviceId, deviceId)).run();
++    tx.delete(stpPorts).where(eq(stpPorts.deviceId, deviceId)).run();
++    tx.delete(topologyLinks).where(eq(topologyLinks.deviceId, deviceId)).run();
++    tx.insert(stpSnapshots).values({ deviceId, ...snapshot, observedAt }).run();
++    if (ports.length)
++      tx.insert(stpPorts).values(ports.map(port => ({ deviceId, ...port, observedAt }))).run();
++    if (mergedLinks.length)
++      tx.insert(topologyLinks).values(mergedLinks.map(link => ({ ...link, deviceId }))).run();
++  });
+ }
+ 
+ function normalizeTopologyValue(value: string | null | undefined) {
+diff --git a/server/topologyInference.test.ts b/server/topologyInference.test.ts
+index 8ee83db..398182e 100644
+--- a/server/topologyInference.test.ts
++++ b/server/topologyInference.test.ts
+@@ -45,3 +45,36 @@ describe("inferReverseNeighbors", () => {
+     expect(inferReverseNeighbors(links).size).toBe(0);
+   });
+ });
++
++import { mergeLldpLinks, LLDP_STALE_MS } from "./topologyInference";
++
++describe("mergeLldpLinks", () => {
++  const t0 = new Date("2026-12-19T10:00:00Z");
++  const stored = (over: object = {}) => ({
++    localPort: 9, localPortName: null, source: "lldp", observedAt: t0,
++    remotePortId: "Gi1/0/24", remoteChassisId: "aa:bb", remoteSystemName: "SW-X",
++    remoteManagementAddress: null, capabilities: null, ...over,
++  });
++  const fresh = (over: object = {}) => ({
++    localPort: 9, remotePortId: "Gi1/0/24", remoteChassisId: null,
++    remoteSystemName: null, remoteManagementAddress: null, capabilities: null, ...over,
++  });
++  it("leitura vazia não apaga enlaces recentes", () => {
++    const now = new Date(t0.getTime() + 60_000);
++    expect(mergeLldpLinks([stored()], [], now)).toHaveLength(1);
++  });
++  it("enlace antigo expira", () => {
++    const now = new Date(t0.getTime() + LLDP_STALE_MS + 1);
++    expect(mergeLldpLinks([stored()], [], now)).toHaveLength(0);
++  });
++  it("herda identidade quando a nova leitura veio sem ela", () => {
++    const now = new Date(t0.getTime() + 60_000);
++    const [link] = mergeLldpLinks([stored()], [fresh()], now);
++    expect(link.remoteSystemName).toBe("SW-X");
++  });
++  it("não herda identidade se o vizinho mudou de porta", () => {
++    const now = new Date(t0.getTime() + 60_000);
++    const [link] = mergeLldpLinks([stored()], [fresh({ remotePortId: "Gi1/0/1" })], now);
++    expect(link.remoteSystemName).toBeNull();
++  });
++});
+diff --git a/server/topologyInference.ts b/server/topologyInference.ts
+index 1e1c597..e5f1d24 100644
+--- a/server/topologyInference.ts
++++ b/server/topologyInference.ts
+@@ -71,3 +71,65 @@ export function inferReverseNeighbors(links: InferableLink[]) {
+   }
+   return inferred;
+ }
++
++// ---------------------------------------------------------------------------
++// Estabilidade entre coletas
++// ---------------------------------------------------------------------------
++
++/** Enlace some do banco só depois de ficar este tempo sem ser visto. */
++export const LLDP_STALE_MS = 30 * 60 * 1000;
++
++type NewLldp = {
++  localPort: number;
++  remoteChassisId: string | null;
++  remotePortId: string | null;
++  remoteSystemName: string | null;
++  remoteManagementAddress: string | null;
++  capabilities: string | null;
++};
++
++type StoredLldp = NewLldp & {
++  localPortName: string | null;
++  source: string;
++  observedAt: Date;
++};
++
++/**
++ * Junta o que acabou de ser lido com o que já estava salvo:
++ * - campos de identidade que vieram vazios herdam o valor anterior da mesma
++ *   porta (se o Port ID remoto não mudou);
++ * - enlaces que não apareceram nesta leitura são mantidos até LLDP_STALE_MS,
++ *   preservando o observedAt original, para que expirem de verdade se o cabo
++ *   foi retirado.
++ */
++export function mergeLldpLinks(
++  previous: StoredLldp[],
++  collected: NewLldp[],
++  now: Date
++) {
++  const previousByPort = new Map(previous.map(link => [link.localPort, link]));
++  const seen = new Set<number>();
++  const merged: StoredLldp[] = collected.map(link => {
++    seen.add(link.localPort);
++    const old = previousByPort.get(link.localPort);
++    const samePeer =
++      !!old && (!link.remotePortId || old.remotePortId === link.remotePortId);
++    return {
++      localPort: link.localPort,
++      localPortName: old?.localPortName ?? null,
++      remotePortId: link.remotePortId ?? (samePeer ? old!.remotePortId : null),
++      remoteChassisId: link.remoteChassisId ?? (samePeer ? old!.remoteChassisId : null),
++      remoteSystemName: link.remoteSystemName ?? (samePeer ? old!.remoteSystemName : null),
++      remoteManagementAddress:
++        link.remoteManagementAddress ?? (samePeer ? old!.remoteManagementAddress : null),
++      capabilities: link.capabilities ?? (samePeer ? old!.capabilities : null),
++      source: "lldp",
++      observedAt: now,
++    };
++  });
++  for (const old of previous) {
++    if (seen.has(old.localPort)) continue;
++    if (now.getTime() - old.observedAt.getTime() < LLDP_STALE_MS) merged.push(old);
++  }
++  return merged;
++}
