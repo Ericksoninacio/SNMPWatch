@@ -1381,6 +1381,26 @@ export async function collectTopology(input: {
       lldpByPort.set(localPort, current);
     }
   };
+  // Alguns switches respondem o Port ID mas perdem as colunas de identidade
+  // quando as quatro varreduras LLDP rodam em paralelo (timeout/descarte).
+  // Se faltou Chassis ID ou System Name, repete essas colunas uma a uma.
+  if (lldpRows[0].length > 0) {
+    const retryColumns: Array<[number, string]> = [
+      [1, TOPOLOGY_OIDS.lldpChassisId],
+      [2, TOPOLOGY_OIDS.lldpSystemName],
+    ];
+    for (const [position, oid] of retryColumns) {
+      if (lldpRows[position].length > 0) continue;
+      console.warn(`[SNMP] ${input.ipAddress} ${oid}: vazio com Port ID presente; repetindo em sequência`);
+      lldpRows[position] = await readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        oid
+      );
+    }
+  }
   readLldp(lldpRows[0], "remotePortId", TOPOLOGY_OIDS.lldpPortId);
   readLldp(lldpRows[1], "remoteChassisId", TOPOLOGY_OIDS.lldpChassisId);
   readLldp(lldpRows[2], "remoteSystemName", TOPOLOGY_OIDS.lldpSystemName);

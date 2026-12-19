@@ -39,6 +39,7 @@ import {
 import type { GlpiMappedDeviceType, ImportedGlpiComputer } from "./glpi";
 import { ENV } from "./_core/env";
 import { hashPassword } from "./passwords";
+import { inferReverseNeighbors, mergeLldpLinks } from "./topologyInference";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let _sqlite: Database.Database | null = null;
@@ -1465,26 +1466,24 @@ export async function replaceTopology(deviceId: number, topology: {
   const db = await getDb();
   if (!db) return;
   const observedAt = new Date();
-  await db.delete(stpSnapshots).where(eq(stpSnapshots.deviceId, deviceId));
-  await db.delete(stpPorts).where(eq(stpPorts.deviceId, deviceId));
-  await db.delete(topologyLinks).where(eq(topologyLinks.deviceId, deviceId));
   const { ports, ...snapshot } = topology.stp;
-  await db.insert(stpSnapshots).values({ deviceId, ...snapshot, observedAt });
-  if (ports.length)
-    await db.insert(stpPorts).values(ports.map(port => ({ deviceId, ...port, observedAt })));
-  if (topology.lldp.length)
-    await db.insert(topologyLinks).values(topology.lldp.map(link => ({
-      deviceId,
-      localPort: link.localPort,
-      localPortName: null,
-      remoteChassisId: link.remoteChassisId,
-      remotePortId: link.remotePortId,
-      remoteSystemName: link.remoteSystemName,
-      remoteManagementAddress: link.remoteManagementAddress,
-      capabilities: link.capabilities,
-      source: "lldp",
-      observedAt,
-    })));
+  const previousLinks = await db
+    .select()
+    .from(topologyLinks)
+    .where(eq(topologyLinks.deviceId, deviceId));
+  // Estabiliza o LLDP: uma leitura SNMP incompleta não pode apagar nem
+  // "desidentificar" enlaces que estavam corretos há pouco tempo.
+  const mergedLinks = mergeLldpLinks(previousLinks, topology.lldp, observedAt);
+  db.transaction(tx => {
+    tx.delete(stpSnapshots).where(eq(stpSnapshots.deviceId, deviceId)).run();
+    tx.delete(stpPorts).where(eq(stpPorts.deviceId, deviceId)).run();
+    tx.delete(topologyLinks).where(eq(topologyLinks.deviceId, deviceId)).run();
+    tx.insert(stpSnapshots).values({ deviceId, ...snapshot, observedAt }).run();
+    if (ports.length)
+      tx.insert(stpPorts).values(ports.map(port => ({ deviceId, ...port, observedAt }))).run();
+    if (mergedLinks.length)
+      tx.insert(topologyLinks).values(mergedLinks.map(link => ({ ...link, deviceId }))).run();
+  });
 }
 
 function normalizeTopologyValue(value: string | null | undefined) {
@@ -1614,12 +1613,31 @@ export async function listTopologyGraph() {
       matchMethod: "mikrotik-neighbor",
     });
   }
-  const resolvedLinks = linkRows.map(link => {
+  const directLinks = linkRows.map(link => {
     const resolved = resolveTopologyRemote(link);
     return {
       ...link,
       remoteDeviceId: resolved.remote?.id ?? null,
-      matchMethod: resolved.matchMethod,
+      matchMethod: resolved.matchMethod as
+        | "system-name"
+        | "management-ip"
+        | "chassis-mac"
+        | "reverse-lldp"
+        | null,
+    };
+  });
+  // Switches que só informam o Port ID do vizinho: resolve pelo lado oposto.
+  const reverseNeighbors = inferReverseNeighbors(directLinks);
+  const resolvedLinks = directLinks.map(link => {
+    const inferredId = reverseNeighbors.get(link.id);
+    const remote = inferredId !== undefined ? deviceRows.find(device => device.id === inferredId) : undefined;
+    if (!remote) return link;
+    return {
+      ...link,
+      remoteSystemName: remote.name,
+      remoteManagementAddress: remote.ipAddress,
+      remoteDeviceId: remote.id,
+      matchMethod: "reverse-lldp" as const,
     };
   });
   const macByDevice = new Map<number, string>();
