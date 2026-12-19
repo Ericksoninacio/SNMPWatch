@@ -372,6 +372,124 @@ export default function Topology() {
     parts.forEach(([filename, data], index) => window.setTimeout(() => downloadJson(filename, data), (index + 1) * 180));
   }
 
+  function exportTopologyJson() {
+    if (!graph) return;
+    type ExportNeighbor = {
+      deviceId: number;
+      name: string;
+      ipAddress: string;
+      macAddress: string | null;
+      localPort: string | null;
+      localPortIndex: number | null;
+      remotePort: string | null;
+      source: string;
+      matchMethod: string | null;
+    };
+    type UnresolvedNeighbor = {
+      deviceId: null;
+      name: string | null;
+      ipAddress: string | null;
+      macAddress: string | null;
+      localPort: string | null;
+      localPortIndex: number;
+      remotePort: string | null;
+      source: string;
+      matchMethod: null;
+      resolved: false;
+    };
+
+    const devicesById = new Map(allNetworkDevices.map(device => [device.id, device]));
+    const devicesByName = new Map<string, number>();
+    const devicesByIp = new Map<string, number>();
+    allNetworkDevices.forEach(device => {
+      topologyIdentityKeys(device.name).forEach(key => devicesByName.set(key, device.id));
+      topologyIdentityKeys(device.ipAddress).forEach(key => devicesByIp.set(key, device.id));
+    });
+    const neighborsByDevice = new Map<number, Map<string, ExportNeighbor>>();
+    const unresolvedByDevice = new Map<number, Map<string, UnresolvedNeighbor>>();
+    allNetworkDevices.forEach(device => {
+      neighborsByDevice.set(device.id, new Map());
+      unresolvedByDevice.set(device.id, new Map());
+    });
+    const addResolvedNeighbor = (
+      deviceId: number,
+      neighborId: number,
+      localPort: string | null,
+      localPortIndex: number | null,
+      remotePort: string | null,
+      source: string,
+      matchMethod: string | null,
+    ) => {
+      const neighbor = devicesById.get(neighborId);
+      if (!neighbor || neighborId === deviceId) return;
+      const key = [neighborId, localPortIndex ?? "", localPort ?? "", remotePort ?? ""].join(":");
+      neighborsByDevice.get(deviceId)?.set(key, {
+        deviceId: neighbor.id,
+        name: neighbor.name,
+        ipAddress: neighbor.ipAddress,
+        macAddress: neighbor.macAddress,
+        localPort,
+        localPortIndex,
+        remotePort,
+        source,
+        matchMethod,
+      });
+    };
+
+    for (const link of graph.links) {
+      if (!topologyIds.has(link.deviceId)) continue;
+      const remoteId = link.remoteDeviceId
+        ?? topologyIdentityKeys(link.remoteSystemName).map(key => devicesByName.get(key)).find(id => id !== undefined)
+        ?? topologyIdentityKeys(link.remoteManagementAddress).map(key => devicesByIp.get(key)).find(id => id !== undefined);
+      const localPort = link.localPortName?.trim() || (link.localPort > 0 ? `ifIndex ${link.localPort}` : null);
+      const remotePort = link.remotePortId?.trim() || null;
+
+      if (remoteId !== undefined && devicesById.has(remoteId)) {
+        addResolvedNeighbor(link.deviceId, remoteId, localPort, link.localPort || null, remotePort, link.source, link.matchMethod);
+        // O LLDP é direcionado no banco, mas no mapa o enlace representa uma conexão
+        // entre dois equipamentos; registre a mesma conexão nos dois lados.
+        addResolvedNeighbor(remoteId, link.deviceId, remotePort, null, localPort, link.source, link.matchMethod);
+        continue;
+      }
+
+      const unresolvedKey = [link.remoteSystemName ?? "", link.remoteManagementAddress ?? "", link.remoteChassisId ?? "", link.localPort, link.remotePortId ?? ""].join(":");
+      unresolvedByDevice.get(link.deviceId)?.set(unresolvedKey, {
+        deviceId: null,
+        name: link.remoteSystemName,
+        ipAddress: link.remoteManagementAddress,
+        macAddress: link.remoteChassisId,
+        localPort,
+        localPortIndex: link.localPort,
+        remotePort,
+        source: link.source,
+        matchMethod: null,
+        resolved: false,
+      });
+    }
+
+    const exportedAt = new Date().toISOString();
+    const stamp = exportedAt.replace(/[:.]/g, "-");
+    downloadJson(`snmpwatch-topologia-dispositivos-${stamp}.json`, {
+      format: "snmpwatch-topology-json",
+      version: 1,
+      exportedAt,
+      counts: {
+        devices: allNetworkDevices.length,
+        resolvedNeighborEntries: [...neighborsByDevice.values()].reduce((total, entries) => total + entries.size, 0),
+        unresolvedNeighborEntries: [...unresolvedByDevice.values()].reduce((total, entries) => total + entries.size, 0),
+      },
+      devices: allNetworkDevices.map(device => ({
+        id: device.id,
+        name: device.name,
+        ipAddress: device.ipAddress,
+        macAddress: device.macAddress,
+        deviceType: device.deviceType,
+        neighbors: [...(neighborsByDevice.get(device.id)?.values() ?? [])],
+        unresolvedNeighbors: [...(unresolvedByDevice.get(device.id)?.values() ?? [])],
+      })),
+    });
+  }
+
   function toggleDeviceSelection(id: number) {
     setSelectedDeviceIds(current => {
       const next = new Set(current ?? topologyIds);
@@ -393,7 +511,7 @@ export default function Topology() {
             <h1 className="text-3xl font-semibold tracking-tight lg:text-[38px]">Topologia de rede</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. Âncora: <strong>{coreDevice?.name ?? "não identificado"}</strong> {manualCore ? "(definida no dispositivo)" : routerDevice ? "(roteador identificado pelo tipo)" : stpCore ? "(Root Bridge confirmado por STP)" : switchDevice ? "(switch identificado pelo tipo)" : ""}. O posicionamento segue a hierarquia roteador → switch → access point/cliente.</p>
           </div>
-          <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar em partes</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
+          <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar em partes</Button><Button variant="outline" onClick={exportTopologyJson} disabled={!graph} className="h-11 rounded-xl" title="Baixar equipamentos, vizinhos e portas em um único JSON"><Download className="mr-2 h-4 w-4" />Baixar JSON completo</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
         </header>
 
         <div className="mb-6 grid gap-4 md:grid-cols-4"><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Equipamentos</p><p className="mt-2 text-3xl font-semibold">{networkDevices.length}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Root Bridge</p><p className="mt-2 truncate text-lg font-semibold">{networkDevices.find(device => device.id === rootId)?.name ?? "Não identificado"}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Enlaces LLDP</p><p className="mt-2 text-3xl font-semibold">{graph?.links.length ?? 0}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Zoom</p><p className="mt-2 text-lg font-semibold">{Math.round(zoom * 100)}%</p></CardContent></Card></div>

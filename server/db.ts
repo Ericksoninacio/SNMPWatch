@@ -1622,6 +1622,19 @@ export async function listTopologyGraph() {
       matchMethod: resolved.matchMethod,
     };
   });
+  const macByDevice = new Map<number, string>();
+  for (const row of metricRows) {
+    if (row.metricKey !== "network_mac") continue;
+    const macAddress = row.valueText?.trim();
+    if (macAddress && normalizeTopologyValue(macAddress) !== "naoinformadopeloequipamento") {
+      macByDevice.set(row.deviceId, macAddress);
+    }
+  }
+  for (const snapshot of stpRows) {
+    if (!macByDevice.has(snapshot.deviceId) && snapshot.bridgeMac) {
+      macByDevice.set(snapshot.deviceId, snapshot.bridgeMac);
+    }
+  }
   const latencyByDevice = new Map(
     metricRows
       .filter(row => row.metricKey === "device_snmp_latency")
@@ -1630,6 +1643,7 @@ export async function listTopologyGraph() {
   return {
     devices: deviceRows.map(device => ({
       ...device,
+      macAddress: macByDevice.get(device.id) ?? null,
       snmpLatencyMs: latencyByDevice.get(device.id) ?? null,
     })),
     stp: stpRows,
