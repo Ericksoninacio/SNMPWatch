@@ -24,11 +24,11 @@ export async function createLocalSession(username: string, metadata?: { ipAddres
   const db = await getDb();
   const user = await getUserByUsername(username);
   if (!db || !user) throw new Error("Usuário local não encontrado");
-  const token = randomUUID() + "." + randomUUID();
   const sessionId = randomUUID();
   const expiresAt = new Date(Date.now() + SESSION_MS);
+  const token = await new SignJWT({ username, sid: sessionId, kind: "local" }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setIssuedAt().setExpirationTime(Math.floor(expiresAt.getTime() / 1000)).sign(secret());
   await db.insert(authSessions).values({ id: sessionId, userId: user.id, tokenHash: tokenHash(token), ipAddress: metadata?.ipAddress ?? null, userAgent: metadata?.userAgent ?? null, expiresAt });
-  return await new SignJWT({ username, sid: sessionId, kind: "local" }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setIssuedAt().setExpirationTime(Math.floor(expiresAt.getTime() / 1000)).sign(secret());
+  return token;
 }
 
 export async function verifyLocalSession(token?: string | null) {
