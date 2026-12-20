@@ -41,6 +41,9 @@ import {
   MonitorSmartphone,
   Thermometer,
   Droplets,
+  Eye,
+  EyeOff,
+  LoaderCircle,
   Settings2,
   Users,
   Sun,
@@ -120,41 +123,94 @@ function parseOperationalEvents(signature: string) {
 function LocalLoginForm() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [usernameError, setUsernameError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const login = trpc.auth.localLogin.useMutation({
     onSuccess: () => window.location.reload(),
   });
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const nextUsernameError = username.trim() ? "" : "Informe o usuário.";
+    const nextPasswordError = password ? "" : "Informe a senha.";
+    setUsernameError(nextUsernameError);
+    setPasswordError(nextPasswordError);
+    if (nextUsernameError || nextPasswordError) return;
+    login.mutate({ username, password });
+  };
+
   return (
     <form
-      className="mt-8 space-y-3"
-      onSubmit={event => {
-        event.preventDefault();
-        login.mutate({ username, password });
-      }}
+      className="mt-8 space-y-5"
+      onSubmit={handleSubmit}
+      noValidate
     >
-      <Input
-        value={username}
-        onChange={event => setUsername(event.target.value)}
-        placeholder="Usuário"
-        autoComplete="username"
-        required
-      />
-      <Input
-        value={password}
-        onChange={event => setPassword(event.target.value)}
-        placeholder="Senha"
-        type="password"
-        autoComplete="current-password"
-        required
-      />
-      {login.error && (
-        <p className="text-sm text-[#b94b42]">{login.error.message}</p>
-      )}
+      <div className="space-y-2">
+        <label htmlFor="login-username" className="text-sm font-medium text-foreground">
+          Usuário
+        </label>
+        <Input
+          id="login-username"
+          value={username}
+          onChange={event => {
+            setUsername(event.target.value);
+            if (event.target.value.trim()) setUsernameError("");
+          }}
+          placeholder="Digite seu usuário"
+          autoComplete="username"
+          aria-invalid={Boolean(usernameError)}
+          className={usernameError ? "border-destructive focus-visible:border-destructive" : "h-11 rounded-xl"}
+        />
+        <p className="min-h-5 text-xs text-destructive" role="alert">
+          {usernameError}
+        </p>
+      </div>
+      <div className="space-y-2">
+        <label htmlFor="login-password" className="text-sm font-medium text-foreground">
+          Senha
+        </label>
+        <div className="relative">
+          <Input
+            id="login-password"
+            value={password}
+            onChange={event => {
+              setPassword(event.target.value);
+              if (event.target.value) setPasswordError("");
+            }}
+            placeholder="Digite sua senha"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            aria-invalid={Boolean(passwordError || login.error)}
+            className={`h-11 rounded-xl pr-11 ${passwordError || login.error ? "border-destructive focus-visible:border-destructive" : ""}`}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword(value => !value)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+            title={showPassword ? "Ocultar senha" : "Mostrar senha"}
+          >
+            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+        <p className="min-h-5 text-xs text-destructive" role="alert">
+          {passwordError || login.error?.message || ""}
+        </p>
+      </div>
       <Button
         type="submit"
         disabled={login.isPending}
-        className="h-11 w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
+        className="h-11 w-full rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary/90"
       >
-        {login.isPending ? "Entrando…" : "Entrar no SNMPWatch"}
+        {login.isPending ? (
+          <>
+            <LoaderCircle className="h-4 w-4 animate-spin" />
+            Entrando…
+          </>
+        ) : (
+          "Entrar no SNMPWatch"
+        )}
       </Button>
     </form>
   );
@@ -187,37 +243,76 @@ export default function DashboardLayout({
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-9 shadow-xl">
-          <div className="mb-8 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Activity className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-primary">
-                SNMPWatch
+      <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6 lg:p-10">
+        <div className="grid w-full max-w-6xl overflow-hidden rounded-3xl border border-border bg-card shadow-2xl lg:grid-cols-[1.05fr_.95fr]">
+          <aside className="relative hidden min-h-[640px] overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col lg:justify-between dark:bg-[#0b1220]">
+            <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/25 blur-3xl" />
+            <div className="absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-cyan-400/10 blur-3xl" />
+            <div className="relative">
+              <div className="mb-10 flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30">
+                  <Activity className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="font-mono text-xs font-bold uppercase tracking-[0.28em] text-primary-foreground">
+                    SNMPWatch
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Monitoramento de infraestrutura
+                  </p>
+                </div>
+              </div>
+              <p className="max-w-md text-sm font-medium uppercase tracking-[0.22em] text-primary/90">
+                Console operacional
               </p>
-              <p className="text-sm text-muted-foreground">
-                Monitoramento de infraestrutura
+              <h2 className="mt-5 max-w-lg text-4xl font-semibold leading-tight tracking-tight">
+                Visibilidade para manter sua operação sempre disponível.
+              </h2>
+              <p className="mt-6 max-w-md text-base leading-7 text-slate-400">
+                Acompanhe dispositivos, alertas e conectividade em um único ambiente de monitoramento.
               </p>
             </div>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            Acesso operacional
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Entre para acompanhar os equipamentos autorizados da sua rede.
-          </p>
-          {localAuth ? (
-            <LocalLoginForm />
-          ) : (
-            <Button
-              onClick={() => startLogin()}
-              className="mt-8 h-11 w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Entrar no SNMPWatch
-            </Button>
-          )}
+            <div className="relative flex items-center gap-3 text-sm text-slate-400">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,.8)]" />
+              Ambiente protegido e monitorado
+            </div>
+          </aside>
+          <main className="flex min-h-[640px] items-center justify-center bg-card p-6 sm:p-10 lg:p-14">
+            <div className="w-full max-w-md">
+              <div className="mb-8 flex items-center gap-3 lg:hidden">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                  <Activity className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-primary">
+                    SNMPWatch
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Monitoramento de infraestrutura
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">
+                Acesso operacional
+              </p>
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+                Bem-vindo de volta
+              </h1>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                Entre para acompanhar os equipamentos autorizados da sua rede.
+              </p>
+              {localAuth ? (
+                <LocalLoginForm />
+              ) : (
+                <Button
+                  onClick={() => startLogin()}
+                  className="mt-8 h-11 w-full rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90"
+                >
+                  Entrar no SNMPWatch
+                </Button>
+              )}
+            </div>
+          </main>
         </div>
       </div>
     );
