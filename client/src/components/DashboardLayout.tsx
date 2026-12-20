@@ -170,11 +170,18 @@ export default function DashboardLayout({
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
   const { loading, user } = useAuth();
+  const [, setLocation] = useLocation();
   const localAuth = window.__MANUS_CONFIG__?.authMode === "local";
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
   }, [sidebarWidth]);
+
+  useEffect(() => {
+    if (!loading && !user && window.location.pathname !== "/login") {
+      setLocation("/login");
+    }
+  }, [loading, setLocation, user]);
 
   if (loading) return <DashboardLayoutSkeleton />;
 

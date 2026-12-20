@@ -15,6 +15,8 @@ import WindowsComputerDetail from "@/pages/WindowsComputerDetail";
 import WhatsApp from "@/pages/WhatsApp";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
+import DashboardLayout from "./components/DashboardLayout";
+import { useAuth } from "./_core/hooks/useAuth";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
@@ -29,9 +31,25 @@ function ScrollToTop() {
   return null;
 }
 
+function LoginRoute() {
+  const { loading, user } = useAuth();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (!loading && user) setLocation("/");
+  }, [loading, setLocation, user]);
+
+  return (
+    <DashboardLayout>
+      <div />
+    </DashboardLayout>
+  );
+}
+
 function Router() {
   return (
     <Switch>
+      <Route path="/login" component={LoginRoute} />
       <Route path="/" component={Home} />
       <Route path="/dispositivos">
         <Devices />
