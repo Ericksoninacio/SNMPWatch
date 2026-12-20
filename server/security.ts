@@ -109,7 +109,9 @@ export async function saveTwoFactorSecret(userId: number, secret: string) {
 }
 export async function enableTwoFactor(userId: number, step: number) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
-  await db.update(userTwoFactor).set({ enabled: true, lastUsedStep: step, updatedAt: new Date() }).where(eq(userTwoFactor.userId, userId));
+  // O código usado no cadastro confirma a posse do dispositivo, mas não deve
+  // consumir a primeira janela TOTP do login seguinte.
+  await db.update(userTwoFactor).set({ enabled: true, lastUsedStep: null, updatedAt: new Date() }).where(eq(userTwoFactor.userId, userId));
 }
 export async function consumeTotp(userId: number, step: number) {
   const db = await getDb(); if (!db) return false;
