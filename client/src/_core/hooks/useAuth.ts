@@ -19,11 +19,11 @@ export function useAuth(options?: UseAuthOptions) {
   const meQuery = trpc.auth.me.useQuery(undefined, {
     retry: false,
     refetchOnWindowFocus: false,
-  });
+  }) as ReturnType<typeof trpc["auth/me"]>;
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
-      utils.auth.me.setData(undefined, null);
+      utils.auth.me?.setData(undefined, null);
     },
   });
 
@@ -45,8 +45,8 @@ export function useAuth(options?: UseAuthOptions) {
       try {
         sessionStorage.removeItem("manus-cookie");
       } catch {}
-      utils.auth.me.setData(undefined, null);
-      await utils.auth.me.invalidate();
+      utils.auth.me?.setData(undefined, null);
+      await utils.auth.me?.invalidate();
     }
   }, [logoutMutation, utils]);
 
