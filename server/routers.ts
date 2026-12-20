@@ -54,7 +54,10 @@ import {
   getGroqAiSettings,
   removeGroqAiToken,
   saveGroqAiSettings,
+  getDb,
 } from "./db";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { authSessions, securityAuditLogs } from "../drizzle/schema";
 import { getComputerAnalytics, listDeviceAuditSnapshots, listDeviceMetricSnapshots } from "./agentDb";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
 import {
@@ -72,6 +75,8 @@ import {
   createLocalSession,
   revokeLocalSession,
   LOCAL_COOKIE_NAME,
+  createTwoFactorChallenge,
+  verifyTwoFactorChallenge,
 } from "./_core/localAuth";
 import { hashPassword } from "./passwords";
 import { normalizeBrazilianAlertPhone, normalizeBrazilianPhone, isValidBrazilianPhone } from "./phone";
@@ -85,6 +90,19 @@ import {
 import { syncConfiguredGlpi } from "./glpiSync";
 import { decryptGroqToken, encryptGroqToken, explainWithGroq, getGroqAiConfigForClient, GROQ_DEFAULTS, testGroqConnection } from "./groqAi";
 import { whatsappService } from "./whatsapp/service";
+import {
+  checkLoginAllowed,
+  clearLoginFailures,
+  createRecoveryCodes,
+  decryptSecret,
+  enableTwoFactor,
+  generateTotpSecret,
+  getTwoFactor,
+  recordAudit,
+  recordLoginFailure,
+  saveTwoFactorSecret,
+  verifyTotp,
+} from "./security";
 
 const deviceTypeSchema = z.enum([
   "printer",
@@ -122,6 +140,10 @@ const ipv4CidrSchema = z
   }, "Informe uma rede IPv4 válida com prefixo entre /0 e /32");
 const localProcedure = protectedProcedure;
 const localAdminProcedure = adminProcedure;
+function requestIp(req: { ip?: string; headers: Record<string, unknown> }) {
+  const forwarded = req.headers["x-forwarded-for"];
+  return (typeof forwarded === "string" ? forwarded.split(",")[0] : req.ip) || "unknown";
+}
 
 export const appRouter = router({
   system: systemRouter,
@@ -139,20 +161,45 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
+        const ipAddress = requestIp(ctx.req);
+        const allowed = await checkLoginAllowed(input.username, ipAddress);
+        if (!allowed.allowed) {
+          await recordAudit({ eventType: "LOGIN_BLOCKED", result: "BLOCKED", description: "Tentativa bloqueada por excesso de falhas", username: input.username, ipAddress, userAgent: ctx.req.get("user-agent") });
+          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Não foi possível autenticar. Tente novamente mais tarde." });
+        }
         const user = await authenticateLocalUser(
           input.username,
           input.password
         );
-        if (!user)
+        if (!user) {
+          const failure = await recordLoginFailure(input.username, ipAddress);
+          await recordAudit({ eventType: failure.blocked ? "LOGIN_BLOCKED" : "LOGIN_FAILED", result: failure.blocked ? "BLOCKED" : "FAILURE", description: "Credenciais inválidas", username: input.username, ipAddress, userAgent: ctx.req.get("user-agent") });
           throw new TRPCError({
             code: "UNAUTHORIZED",
             message: "Usuário ou senha inválidos",
           });
-        const token = await createLocalSession(user.username!);
+        }
+        await clearLoginFailures(input.username, ipAddress);
+        const factor = await getTwoFactor(user.id);
+        if (factor?.enabled) return { success: true as const, requiresTwoFactor: true as const, challengeToken: await createTwoFactorChallenge(user.id) };
+        const token = await createLocalSession(user.username!, { ipAddress, userAgent: ctx.req.get("user-agent") });
         ctx.res.cookie(LOCAL_COOKIE_NAME, token, {
           ...getSessionCookieOptions(ctx.req),
-          maxAge: 365 * 24 * 60 * 60 * 1000,
+          maxAge: 8 * 60 * 60 * 1000,
         });
+        await recordAudit({ eventType: "LOGIN_SUCCESS", result: "SUCCESS", description: "Login local concluído", userId: user.id, username: user.username, ipAddress, userAgent: ctx.req.get("user-agent") });
+        return { success: true as const, requiresTwoFactor: false as const };
+      }),
+    verifyTwoFactor: publicProcedure
+      .input(z.object({ challengeToken: z.string().min(1), code: z.string().trim().min(6).max(20) }))
+      .mutation(async ({ input, ctx }) => {
+        const userId = await verifyTwoFactorChallenge(input.challengeToken, input.code);
+        if (!userId) throw new TRPCError({ code: "UNAUTHORIZED", message: "Código inválido ou expirado" });
+        const user = await getUserById(userId);
+        if (!user || user.isActive !== 1 || !user.username) throw new TRPCError({ code: "UNAUTHORIZED", message: "Não foi possível concluir a autenticação" });
+        const token = await createLocalSession(user.username, { ipAddress: requestIp(ctx.req), userAgent: ctx.req.get("user-agent") });
+        ctx.res.cookie(LOCAL_COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: 8 * 60 * 60 * 1000 });
+        await recordAudit({ eventType: "LOGIN_SUCCESS", result: "SUCCESS", description: "Login com 2FA concluído", userId: user.id, username: user.username, ipAddress: requestIp(ctx.req), userAgent: ctx.req.get("user-agent") });
         return { success: true as const };
       }),
     logout: publicProcedure.mutation(({ ctx }) => {
@@ -163,6 +210,32 @@ export const appRouter = router({
       ctx.res.clearCookie(LOCAL_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+    twoFactorSetup: protectedProcedure.mutation(async ({ ctx }) => {
+      const secret = generateTotpSecret();
+      await saveTwoFactorSecret(ctx.user.id, secret);
+      return { secret, issuer: "SNMPWatch", account: ctx.user.username || ctx.user.email || String(ctx.user.id), otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(ctx.user.username || String(ctx.user.id))}?secret=${secret}&issuer=SNMPWatch` };
+    }),
+    twoFactorConfirm: protectedProcedure.input(z.object({ code: z.string().regex(/^\d{6}$/) })).mutation(async ({ input, ctx }) => {
+      const factor = await getTwoFactor(ctx.user.id);
+      if (!factor?.secretEncrypted) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Inicie a configuração do 2FA" });
+      const step = verifyTotp(decryptSecret(factor.secretEncrypted), input.code);
+      if (step === null) throw new TRPCError({ code: "BAD_REQUEST", message: "Código inválido" });
+      await enableTwoFactor(ctx.user.id, step);
+      const codes = await createRecoveryCodes(ctx.user.id);
+      await recordAudit({ eventType: "2FA_ENABLED", result: "SUCCESS", description: "Segundo fator ativado", userId: ctx.user.id, username: ctx.user.username });
+      return { codes };
+    }),
+  }),
+
+  security: router({
+    audit: localAdminProcedure.input(z.object({ userId: z.number().int().positive().optional(), eventType: z.string().max(60).optional(), result: z.string().max(20).optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.number().int().min(1).max(500).default(100) }).optional()).query(async ({ input, ctx }) => {
+      const db = await getDb(); if (!db) return [];
+      await recordAudit({ eventType: "AUDIT_VIEWED", result: "SUCCESS", description: "Consulta da central de auditoria", userId: ctx.user.id, username: ctx.user.username });
+      const filters = [input?.userId ? eq(securityAuditLogs.userId, input.userId) : undefined, input?.eventType ? eq(securityAuditLogs.eventType, input.eventType) : undefined, input?.result ? eq(securityAuditLogs.result, input.result) : undefined, input?.from ? gte(securityAuditLogs.occurredAt, input.from) : undefined, input?.to ? lte(securityAuditLogs.occurredAt, input.to) : undefined].filter(Boolean) as any[];
+      return db.select().from(securityAuditLogs).where(filters.length ? and(...filters) : undefined).orderBy(desc(securityAuditLogs.occurredAt)).limit(input?.limit ?? 100);
+    }),
+    sessions: localAdminProcedure.query(async () => { const db = await getDb(); if (!db) return []; return db.select().from(authSessions).where(sql`${authSessions.revokedAt} IS NULL AND ${authSessions.expiresAt} > unixepoch() * 1000`).orderBy(desc(authSessions.lastSeenAt)); }),
+    revokeSession: localAdminProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ input, ctx }) => { const db = await getDb(); if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" }); await db.update(authSessions).set({ revokedAt: new Date() }).where(eq(authSessions.id, input.id)); await recordAudit({ eventType: "SESSION_REVOKED", result: "SUCCESS", description: "Sessão revogada pelo administrador", userId: ctx.user.id, username: ctx.user.username, sessionId: input.id }); return { success: true as const }; }),
   }),
 
   users: router({

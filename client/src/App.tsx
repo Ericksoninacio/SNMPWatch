@@ -8,6 +8,7 @@ import NetworkRanges from "@/pages/NetworkRanges";
 import Discovery from "@/pages/Discovery";
 import Settings from "@/pages/Settings";
 import Users from "@/pages/Users";
+import SecurityAudit from "@/pages/SecurityAudit";
 import Topology from "@/pages/Topology";
 import Alertas from "@/pages/Alertas";
 import WindowsComputers from "@/pages/WindowsComputers";
@@ -93,6 +94,7 @@ function Router() {
       <Route path="/usuarios">
         <Users />
       </Route>
+      <Route path="/seguranca-auditoria" component={SecurityAudit} />
       <Route path="/whatsapp">
         <WhatsApp />
       </Route>

@@ -554,3 +554,75 @@ export type WhatsAppContact = typeof whatsappContacts.$inferSelect;
 export type InsertWhatsAppContact = typeof whatsappContacts.$inferInsert;
 export type WhatsAppContactSyncState =
   typeof whatsappContactSyncState.$inferSelect;
+
+export const authSessions = sqliteTable(
+  "authSessions",
+  {
+    id: text("id").primaryKey(),
+    userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("tokenHash").notNull().unique(),
+    ipAddress: text("ipAddress"),
+    userAgent: text("userAgent"),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    lastSeenAt: timestamp("lastSeenAt").default(now).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    revokedAt: timestamp("revokedAt"),
+  },
+  table => ({ userIdx: index("authSessions_user_idx").on(table.userId) })
+);
+
+export const loginAttempts = sqliteTable(
+  "loginAttempts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    usernameKey: text("usernameKey").notNull(),
+    ipAddress: text("ipAddress").notNull(),
+    failedCount: integer("failedCount").default(0).notNull(),
+    firstFailedAt: timestamp("firstFailedAt"),
+    lastFailedAt: timestamp("lastFailedAt"),
+    blockedUntil: timestamp("blockedUntil"),
+  },
+  table => ({ keyIdx: uniqueIndex("loginAttempts_username_ip_unique").on(table.usernameKey, table.ipAddress) })
+);
+
+export const userTwoFactor = sqliteTable("userTwoFactor", {
+  userId: integer("userId").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  secretEncrypted: text("secretEncrypted"),
+  enabled: integer("enabled", { mode: "boolean" }).default(false).notNull(),
+  lastUsedStep: integer("lastUsedStep"),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt").default(now).notNull(),
+});
+
+export const recoveryCodes = sqliteTable(
+  "recoveryCodes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("codeHash").notNull(),
+    usedAt: timestamp("usedAt"),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+  },
+  table => ({ userIdx: index("recoveryCodes_user_idx").on(table.userId) })
+);
+
+export const securityAuditLogs = sqliteTable(
+  "securityAuditLogs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    occurredAt: timestamp("occurredAt").default(now).notNull(),
+    userId: integer("userId").references(() => users.id, { onDelete: "set null" }),
+    username: text("username"),
+    ipAddress: text("ipAddress"),
+    userAgent: text("userAgent"),
+    sessionId: text("sessionId"),
+    eventType: text("eventType").notNull(),
+    result: text("result").notNull(),
+    description: text("description").notNull(),
+    integrityHash: text("integrityHash"),
+  },
+  table => ({ occurredIdx: index("securityAuditLogs_occurred_idx").on(table.occurredAt), eventIdx: index("securityAuditLogs_event_idx").on(table.eventType) })
+);
+
+export type AuthSession = typeof authSessions.$inferSelect;
+export type SecurityAuditLog = typeof securityAuditLogs.$inferSelect;

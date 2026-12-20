@@ -53,6 +53,7 @@ import {
   Mail,
   MessageCircle,
   Linkedin,
+  ShieldCheck,
 } from "lucide-react";
 import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -80,6 +81,7 @@ const menuItems = [
   { icon: Router, label: "Grupos e setores", path: "/grupos" },
   { icon: Settings2, label: "Configurações", path: "/configuracoes" },
   { icon: Users, label: "Usuários", path: "/usuarios" },
+  { icon: ShieldCheck, label: "Segurança e auditoria", path: "/seguranca-auditoria" },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
@@ -123,10 +125,18 @@ function parseOperationalEvents(signature: string) {
 function LocalLoginForm() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [usernameError, setUsernameError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const login = trpc.auth.localLogin.useMutation({
+    onSuccess: result => {
+      if (result.requiresTwoFactor) setChallengeToken(result.challengeToken);
+      else window.location.reload();
+    },
+  });
+  const verifyTwoFactor = trpc.auth.verifyTwoFactor.useMutation({
     onSuccess: () => window.location.reload(),
   });
 
@@ -139,6 +149,25 @@ function LocalLoginForm() {
     if (nextUsernameError || nextPasswordError) return;
     login.mutate({ username, password });
   };
+
+  if (challengeToken) {
+    return (
+      <form className="mt-8 space-y-5" onSubmit={event => { event.preventDefault(); verifyTwoFactor.mutate({ challengeToken, code: twoFactorCode }); }} noValidate>
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-muted-foreground">
+          A autenticação em dois fatores está ativada. Informe o código de 6 dígitos do Google Authenticator ou Microsoft Authenticator.
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="login-2fa-code" className="text-sm font-medium text-foreground">Código de verificação</label>
+          <Input id="login-2fa-code" value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="000000" className="h-11 rounded-xl tracking-[0.35em]" />
+          <p className="min-h-5 text-xs text-destructive" role="alert">{verifyTwoFactor.error?.message || ""}</p>
+        </div>
+        <Button type="submit" disabled={verifyTwoFactor.isPending || twoFactorCode.length < 6} className="h-11 w-full rounded-xl bg-primary text-primary-foreground">
+          {verifyTwoFactor.isPending ? "Validando…" : "Confirmar código"}
+        </Button>
+        <button type="button" className="w-full text-sm text-muted-foreground hover:text-foreground" onClick={() => setChallengeToken(null)}>Voltar</button>
+      </form>
+    );
+  }
 
   return (
     <form
@@ -655,7 +684,7 @@ function DashboardLayoutContent({
             <SidebarMenu className="px-2">
               {menuItems
                 .filter(
-                  item => item.path !== "/usuarios" || user?.role === "admin"
+                  item => (["/usuarios", "/seguranca-auditoria"].includes(item.path) ? user?.role === "admin" : true)
                 )
                 .map(item => {
                   const isActive = location === item.path;
