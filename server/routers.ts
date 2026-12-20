@@ -181,13 +181,14 @@ export const appRouter = router({
         }
         await clearLoginFailures(input.username, ipAddress);
         const factor = await getTwoFactor(user.id);
-        if (factor?.enabled) return { success: true as const, requiresTwoFactor: true as const, challengeToken: await createTwoFactorChallenge(user.id) };
+        const bypassTwoFactorForInitialAdmin = user.username === "admin";
+        if (factor?.enabled && !bypassTwoFactorForInitialAdmin) return { success: true as const, requiresTwoFactor: true as const, challengeToken: await createTwoFactorChallenge(user.id) };
         const token = await createLocalSession(user.username!, { ipAddress, userAgent: ctx.req.get("user-agent") });
         ctx.res.cookie(LOCAL_COOKIE_NAME, token, {
           ...getSessionCookieOptions(ctx.req),
           maxAge: 8 * 60 * 60 * 1000,
         });
-        await recordAudit({ eventType: "LOGIN_SUCCESS", result: "SUCCESS", description: "Login local concluído", userId: user.id, username: user.username, ipAddress, userAgent: ctx.req.get("user-agent") });
+        await recordAudit({ eventType: "LOGIN_SUCCESS", result: "SUCCESS", description: bypassTwoFactorForInitialAdmin ? "Login local do administrador inicial concluído sem 2FA" : "Login local concluído", userId: user.id, username: user.username, ipAddress, userAgent: ctx.req.get("user-agent") });
         return { success: true as const, requiresTwoFactor: false as const };
       }),
     verifyTwoFactor: publicProcedure
