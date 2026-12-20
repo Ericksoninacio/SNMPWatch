@@ -240,6 +240,16 @@ export const appRouter = router({
 
   users: router({
     list: adminProcedure.query(() => listUsers()),
+    twoFactorSetup: adminProcedure
+      .input(z.object({ userId: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        const target = await getUserById(input.userId);
+        if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado" });
+        const secret = generateTotpSecret();
+        await saveTwoFactorSecret(target.id, secret);
+        await recordAudit({ eventType: "ADMIN_ACTION", result: "SUCCESS", description: "Cadastro 2FA criado ou renovado por administrador", userId: ctx.user.id, username: ctx.user.username });
+        return { secret, account: target.username || target.email || String(target.id), otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(target.username || String(target.id))}?secret=${secret}&issuer=SNMPWatch` };
+      }),
     create: adminProcedure
       .input(
         z.object({

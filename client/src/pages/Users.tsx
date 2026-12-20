@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { QRCodeSVG } from "qrcode.react";
 
 function formatPhone(value: string) {
   const digits = value.replace(/\D/g, "").slice(0, 11);
@@ -78,6 +79,7 @@ export default function Users() {
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [twoFactorSetup, setTwoFactorSetup] = useState<{ account: string; secret: string; otpauthUrl: string } | null>(null);
 
   const refreshUsers = async () => {
     await utils.users.list.invalidate();
@@ -112,6 +114,10 @@ export default function Users() {
     onSuccess: () => toast.success("Mensagem de teste enviada pelo WhatsApp"),
     onError: error => toast.error(error.message),
   });
+  const setupTwoFactor = trpc.users.twoFactorSetup.useMutation({
+    onSuccess: result => { setTwoFactorSetup(result); toast.success("Cadastro 2FA criado/renovado. Entregue o QR Code ao usuário."); },
+    onError: error => toast.error(error.message),
+  });
 
   const openEdit = (user: UserRecord) => {
     setEditing({
@@ -119,6 +125,7 @@ export default function Users() {
       phone: user.phone ? formatPhone(user.phone.slice(2)) : null,
     });
     setEditPassword("");
+    setTwoFactorSetup(null);
   };
 
   const filteredUsers = useMemo(() => {
@@ -207,9 +214,13 @@ export default function Users() {
                   <label className={labelClass}>Usuário<input className={inputClass} value={editing.username ?? ""} onChange={event => setEditing({ ...editing, username: event.target.value })} required autoComplete="off" /></label>
                   <label className={labelClass}>Nova senha<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Deixe vazio para manter" type={showEditPassword ? "text" : "password"} value={editPassword} onChange={event => setEditPassword(event.target.value)} autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowEditPassword(value => !value)} aria-label={showEditPassword ? "Ocultar senha" : "Mostrar senha"}>{showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></label>
                   <label className={labelClass}>Telefone com DDD<input className={inputClass} value={editing.phone ?? ""} onChange={event => { const next = formatPhone(event.target.value); setEditing({ ...editing, phone: next, whatsappAlerts: isValidPhone(next) ? editing.whatsappAlerts : 0 }); }} inputMode="tel" autoComplete="off" /><span className="flex items-center gap-2 pt-1 text-xs text-muted-foreground"><input type="checkbox" checked={Boolean(editing.whatsappAlerts)} disabled={!isValidPhone(editing.phone ?? "")} onChange={event => setEditing({ ...editing, whatsappAlerts: event.target.checked ? 1 : 0 })} /> Receber alertas por WhatsApp</span></label>
-                  <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-4"><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={editing.role === "admin"} onChange={event => setEditing({ ...editing, role: event.target.checked ? "admin" : "user" })} disabled={editing.id === me.data.id} /> Administrador</label><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={Boolean(editing.isActive)} onChange={event => setEditing({ ...editing, isActive: event.target.checked ? 1 : 0 })} disabled={editing.id === me.data.id} /> Usuário ativo</label><Button type="submit" disabled={update.isPending} className="ml-auto"><Check className="mr-2 h-4 w-4" />Salvar alterações</Button></div>
+                  <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-4"><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={editing.role === "admin"} onChange={event => setEditing({ ...editing, role: event.target.checked ? "admin" : "user" })} disabled={editing.id === me.data.id} /> Administrador</label><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={Boolean(editing.isActive)} onChange={event => setEditing({ ...editing, isActive: event.target.checked ? 1 : 0 })} disabled={editing.id === me.data.id} /> Usuário ativo</label><Button type="button" variant="outline" disabled={setupTwoFactor.isPending} onClick={() => setupTwoFactor.mutate({ userId: editing.id })}><ShieldCheck className="mr-2 h-4 w-4" />{setupTwoFactor.isPending ? "Gerando…" : "Configurar / renovar 2FA"}</Button><Button type="submit" disabled={update.isPending} className="ml-auto"><Check className="mr-2 h-4 w-4" />Salvar alterações</Button></div>
                 </form></CardContent>
               </Card>
+            )}
+
+            {twoFactorSetup && editing && (
+              <Card className="rounded-2xl border-primary/30 bg-primary/[0.03] shadow-sm"><CardHeader><CardTitle className="text-base">Novo cadastro 2FA para @{editing.username}</CardTitle></CardHeader><CardContent className="flex flex-wrap items-center gap-6"><QRCodeSVG value={twoFactorSetup.otpauthUrl} size={168} includeMargin /><div className="space-y-2 text-sm"><p>Escaneie o QR Code no aplicativo autenticador e confirme o primeiro código no fluxo de 2FA.</p><p className="font-mono text-xs break-all">Chave manual: {twoFactorSetup.secret}</p><Button type="button" variant="ghost" size="sm" onClick={() => setTwoFactorSetup(null)}>Fechar</Button></div></CardContent></Card>
             )}
 
             <Card className="rounded-2xl border-border bg-card shadow-sm">
