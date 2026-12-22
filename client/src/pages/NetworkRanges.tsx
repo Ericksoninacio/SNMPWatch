@@ -56,8 +56,9 @@ export default function NetworkRanges() {
               Redes monitoradas
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Cadastre manualmente as redes autorizadas para que a descoberta
-              SNMP possa verificar os endereços dessas faixas.
+              Ao adicionar uma nova rede autorizada, o SNMPWatch inicia a
+              descoberta SNMP e cadastra os equipamentos encontrados como
+              “Outro dispositivo” em /outros.
             </p>
           </div>
           <Button
@@ -178,8 +179,9 @@ export default function NetworkRanges() {
           </CardContent>
         </Card>
         <p className="mt-5 text-xs leading-5 text-muted-foreground">
-          Apenas redes inseridas por você serão consideradas na descoberta. O
-          cadastro desta tela não inicia varredura automaticamente.
+          Somente as redes cadastradas aqui são varridas. A descoberta automática
+          usa SNMPv2c, comunidade “public” e porta 161; para outra comunidade ou
+          versão, use /descoberta.
         </p>
       </div>
       <NetworkRangeDialog
@@ -214,14 +216,52 @@ function NetworkRangeDialog({
   const [cidr, setCidr] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const automaticScan = trpc.discovery.scan.useMutation();
+  const registerDiscovered = trpc.discovery.register.useMutation();
   const createMutation = trpc.networkRanges.create.useMutation({
-    onSuccess: () => {
-      toast.success("Rede cadastrada");
+    onSuccess: async createdRange => {
+      toast.success("Rede cadastrada; iniciando descoberta SNMP automática");
       onSaved();
       onOpenChange(false);
       setCidr("");
       setName("");
       setDescription("");
+      try {
+        const scan = await automaticScan.mutateAsync({
+          networkRangeId: createdRange.id,
+          community: "public",
+          snmpVersion: "v2c",
+          port: 161,
+          timeoutMs: 1200,
+          retries: 0,
+        });
+        const devices = scan.results.map(item => {
+          const snmpLocation = item.sysLocation?.trim();
+          return {
+            ipAddress: item.ipAddress,
+            name: item.name || item.ipAddress,
+            deviceType: "other" as const,
+            manufacturer: item.manufacturer,
+            model: item.model,
+            port: 161,
+            snmpVersion: "v2c" as const,
+            snmpCommunity: "public",
+            location: snmpLocation ? snmpLocation.slice(0, 200) : null,
+          };
+        });
+        if (devices.length === 0) {
+          toast("Descoberta concluída; nenhum novo IP respondeu ao SNMP public.");
+          return;
+        }
+        const registered = await registerDiscovered.mutateAsync({ devices });
+        toast.success(
+          `${registered.count} dispositivo(s) cadastrado(s) em /outros${registered.skipped ? ` · ${registered.skipped} duplicado(s) ignorado(s)` : ""}`
+        );
+      } catch (error) {
+        toast.error(
+          `A rede foi cadastrada, mas a descoberta automática falhou: ${error instanceof Error ? error.message : "erro desconhecido"}. Você ainda pode tentar em /descoberta.`
+        );
+      }
     },
     onError: error =>
       toast.error(error.message || "Não foi possível cadastrar a rede"),
