@@ -7,6 +7,7 @@ import {
   alerts,
   alertOccurrences,
   devices,
+  deviceIdentitySettings,
   deviceMetrics,
   interfaceMetricHistory,
   emailNotificationRecipients,
@@ -1082,6 +1083,31 @@ export async function getWeatherSettings() {
   return rows[0];
 }
 
+export async function getDeviceIdentitySettings() {
+  const db = await getDb();
+  if (!db) return { autoUpdate: true };
+  const rows = await db.select().from(deviceIdentitySettings).limit(1);
+  return { autoUpdate: rows[0]?.autoUpdate ?? true };
+}
+
+export async function saveDeviceIdentitySettings(input: { autoUpdate: boolean }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const current = await db
+    .select({ id: deviceIdentitySettings.id })
+    .from(deviceIdentitySettings)
+    .limit(1);
+  if (current[0]) {
+    await db
+      .update(deviceIdentitySettings)
+      .set({ autoUpdate: input.autoUpdate })
+      .where(eq(deviceIdentitySettings.id, current[0].id));
+    return { id: current[0].id };
+  }
+  const result = await db.insert(deviceIdentitySettings).values(input);
+  return { id: Number(result.lastInsertRowid) };
+}
+
 export async function saveWeatherSettings(input: {
   enabled: boolean;
   latitude: number;
@@ -1127,6 +1153,7 @@ export async function exportApplicationBackup() {
     recipientRows,
     networkRows,
     weatherRows,
+    deviceIdentitySettingRows,
     profileRows,
     glpiComputerTypeRows,
   ] = await Promise.all([
@@ -1139,11 +1166,12 @@ export async function exportApplicationBackup() {
     db.select().from(emailNotificationRecipients),
     db.select().from(networkRanges),
     db.select().from(weatherSettings),
+    db.select().from(deviceIdentitySettings),
     db.select().from(snmpProfiles),
     db.select().from(glpiComputerTypes),
   ]);
   return {
-    version: 3 as const,
+    version: 4 as const,
     exportedAt: new Date().toISOString(),
     tables: {
       devices: deviceRows,
@@ -1157,6 +1185,7 @@ export async function exportApplicationBackup() {
       emailNotificationRecipients: recipientRows,
       networkRanges: networkRows,
       weatherSettings: weatherRows,
+      deviceIdentitySettings: deviceIdentitySettingRows,
       snmpProfiles: profileRows,
       glpiComputerTypes: glpiComputerTypeRows,
     },
@@ -1165,7 +1194,7 @@ export async function exportApplicationBackup() {
 
 type BackupRow = Record<string, unknown>;
 type ApplicationBackup = {
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   tables: Record<string, BackupRow[]>;
 };
 
@@ -1230,6 +1259,7 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     tx.delete(emailNotificationSettings).run();
     tx.delete(networkRanges).run();
     tx.delete(weatherSettings).run();
+    tx.delete(deviceIdentitySettings).run();
     tx.delete(snmpProfiles).run();
     tx.delete(glpiComputerTypes).run();
     if (tables.devices?.length)
@@ -1273,6 +1303,10 @@ export async function restoreApplicationBackup(backup: ApplicationBackup) {
     if (tables.weatherSettings?.length)
       tx.insert(weatherSettings)
         .values(normalizeRows(tables.weatherSettings) as never)
+        .run();
+    if (tables.deviceIdentitySettings?.length)
+      tx.insert(deviceIdentitySettings)
+        .values(normalizeRows(tables.deviceIdentitySettings) as never)
         .run();
     if (tables.snmpProfiles?.length)
       tx.insert(snmpProfiles)

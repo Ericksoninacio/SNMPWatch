@@ -32,6 +32,7 @@ export default function Settings() {
       : "email";
   const query = trpc.emailNotifications.config.useQuery();
   const weatherQuery = trpc.weather.config.useQuery();
+  const identitySyncQuery = trpc.deviceIdentitySync.config.useQuery();
   const glpiQuery = trpc.glpi.config.useQuery();
   const aiQuery = trpc.ai.config.useQuery();
   const backupQuery = trpc.backup.export.useQuery(undefined, {
@@ -44,6 +45,7 @@ export default function Settings() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [enabled, setEnabled] = useState(false);
+  const [identityAutoUpdate, setIdentityAutoUpdate] = useState(true);
   const [recipient, setRecipient] = useState("");
   const [weatherEnabled, setWeatherEnabled] = useState(true);
   const [weatherSearch, setWeatherSearch] = useState("");
@@ -73,6 +75,11 @@ export default function Settings() {
     setEmail(query.data.senderEmail);
     setEnabled(query.data.enabled);
   }, [query.data]);
+
+  useEffect(() => {
+    if (identitySyncQuery.data)
+      setIdentityAutoUpdate(identitySyncQuery.data.autoUpdate);
+  }, [identitySyncQuery.data]);
 
   useEffect(() => {
     if (!weatherQuery.data) return;
@@ -136,6 +143,16 @@ export default function Settings() {
       toast.success("Configuração climática salva");
     },
     onError: error => toast.error(error.message),
+  });
+  const identitySyncSave = trpc.deviceIdentitySync.save.useMutation({
+    onSuccess: async () => {
+      await utils.deviceIdentitySync.config.invalidate();
+      toast.success("Atualização automática do inventário salva");
+    },
+    onError: error => {
+      setIdentityAutoUpdate(identitySyncQuery.data?.autoUpdate ?? true);
+      toast.error(error.message);
+    },
   });
   const glpiSave = trpc.glpi.save.useMutation({
     onSuccess: async () => {
@@ -220,7 +237,7 @@ export default function Settings() {
           tables?: unknown;
         };
         if (
-          ![1, 2, 3].includes(backup.version ?? 0) ||
+          ![1, 2, 3, 4].includes(backup.version ?? 0) ||
           !backup.tables ||
           typeof backup.tables !== "object"
         )
@@ -295,10 +312,49 @@ export default function Settings() {
           </TabsList>
           <TabsContent value="general">
             <div className="space-y-6">
-              <Card className="rounded-2xl">
+              <Card className="rounded-2xl border-border bg-card">
+                <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <RefreshCw className="h-5 w-5 text-primary" />
+                      Atualização automática do cadastro SNMP
+                    </CardTitle>
+                    <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+                      Em cada coleta bem-sucedida, compara a identificação
+                      anunciada pelo equipamento no IP cadastrado. Atualiza
+                      fabricante, modelo e tipo quando detectar uma alteração —
+                      por exemplo, ao substituir um switch Dell por um Intelbras.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={
+                        identityAutoUpdate
+                          ? "border-emerald-300 text-emerald-700"
+                          : ""
+                      }
+                    >
+                      {identityAutoUpdate ? "Ativo" : "Desativado"}
+                    </Badge>
+                    <Switch
+                      checked={identityAutoUpdate}
+                      disabled={
+                        identitySyncQuery.isLoading || identitySyncSave.isPending
+                      }
+                      onCheckedChange={checked => {
+                        setIdentityAutoUpdate(checked);
+                        identitySyncSave.mutate({ autoUpdate: checked });
+                      }}
+                      aria-label="Atualizar automaticamente o cadastro SNMP"
+                    />
+                  </div>
+                </CardHeader>
                 <CardContent className="p-6 text-sm text-muted-foreground">
-                  As configurações gerais do monitoramento permanecem no canal
-                  existente.
+                  O nome do cadastro, IP, localização, comunidade e demais
+                  configurações manuais são preservados. A atualização ocorre
+                  no próximo ciclo de monitoramento; se desativada, os campos
+                  deixam de ser alterados automaticamente.
                 </CardContent>
               </Card>
               <Card className="rounded-2xl border-border bg-card">

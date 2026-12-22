@@ -1,5 +1,6 @@
 import {
   countRecentAlerts,
+  getDeviceIdentitySettings,
   expireStaleAgentDevices,
   getStpSnapshot,
   listDevicesForPolling,
@@ -13,7 +14,7 @@ import {
   resolveOperationalAlert,
 } from "./db";
 import { notifyOwner } from "./_core/notification";
-import { inferManufacturer, pollDevice, type TopologyCollection } from "./snmp";
+import { inferDeviceIdentity, pollDevice, type TopologyCollection } from "./snmp";
 import { notifyWhatsAppUsers } from "./whatsapp/alerts";
 
 const running = new Set<number>();
@@ -684,7 +685,8 @@ async function evaluateTopologyAlert(
 }
 
 async function checkDevice(
-  device: Awaited<ReturnType<typeof listDevicesForPolling>>[number]
+  device: Awaited<ReturnType<typeof listDevicesForPolling>>[number],
+  autoUpdateIdentity = true
 ) {
   if (running.has(device.id)) return;
   // Computadores importados do GLPI são monitorados pelo heartbeat do agente
@@ -717,14 +719,25 @@ async function checkDevice(
   try {
     const result = await pollDevice(device);
     let collectedMetrics: CollectedMetric[] = [];
-    if (!device.manufacturer || !device.model) {
-      const discoveredManufacturer = inferManufacturer(
-        `${result.sysDescr ?? ""} ${result.sysName ?? ""}`
-      );
-      await updateDevice(device.id, {
-        manufacturer: device.manufacturer ?? discoveredManufacturer,
-        model: device.model ?? result.sysDescr?.slice(0, 160) ?? null,
+    if (autoUpdateIdentity) {
+      const identity = inferDeviceIdentity({
+        sysDescr: result.sysDescr,
+        sysName: result.sysName,
+        sysObjectID: result.sysObjectID,
       });
+      const identityChanges: {
+        manufacturer?: string;
+        model?: string;
+        deviceType?: typeof device.deviceType;
+      } = {};
+      if (identity.manufacturer && identity.manufacturer !== device.manufacturer)
+        identityChanges.manufacturer = identity.manufacturer;
+      if (identity.model && identity.model !== device.model)
+        identityChanges.model = identity.model;
+      if (identity.deviceType && identity.deviceType !== device.deviceType)
+        identityChanges.deviceType = identity.deviceType;
+      if (Object.keys(identityChanges).length > 0)
+        await updateDevice(device.id, identityChanges);
     }
     const latencyMetric: CollectedMetric | null =
       result.snmpLatencyMs !== undefined
@@ -858,6 +871,8 @@ export async function runPollingCycle(options?: { concurrency?: number }) {
   cycleInFlight = (async () => {
     await expireStaleAgentDevices();
     const devices = await listDevicesForPolling();
+    const identitySettings = await getDeviceIdentitySettings();
+    const autoUpdateIdentity = identitySettings.autoUpdate;
     const now = Date.now();
     const dueDevices = devices.filter(device => {
       const intervalSec =
@@ -874,7 +889,9 @@ export async function runPollingCycle(options?: { concurrency?: number }) {
     const concurrency = getPollingConcurrency(
       options?.concurrency !== undefined ? String(options.concurrency) : undefined
     );
-    await runWithConcurrencyLimit(dueDevices, concurrency, checkDevice);
+    await runWithConcurrencyLimit(dueDevices, concurrency, device =>
+      checkDevice(device, autoUpdateIdentity)
+    );
   })().finally(() => {
     cycleInFlight = null;
   });

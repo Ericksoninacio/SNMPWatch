@@ -2784,6 +2784,34 @@ export function inferManufacturer(text: string) {
   );
 }
 
+export function inferDeviceIdentity(input: {
+  sysDescr: string | null;
+  sysName: string | null;
+  sysObjectID: string | null;
+}) {
+  const description = input.sysDescr?.trim() ?? "";
+  const text = `${description} ${input.sysName ?? ""}`;
+  const objectId = normalizeOid(input.sysObjectID ?? "");
+  const enterpriseManufacturer = [
+    ["1.3.6.1.4.1.9", "Cisco"],
+    ["1.3.6.1.4.1.674", "Dell"],
+    ["1.3.6.1.4.1.26138", "Intelbras"],
+    ["1.3.6.1.4.1.14988", "MikroTik"],
+    ["1.3.6.1.4.1.41112", "Ubiquiti"],
+    ["1.3.6.1.4.1.11863", "TP-Link"],
+    ["1.3.6.1.4.1.11", "HP"],
+  ].find(([prefix]) => objectId === prefix || objectId.startsWith(`${prefix}.`))?.[1];
+  const inferredType = classifyDevice({
+    sysDescr: input.sysDescr,
+    sysName: input.sysName,
+  });
+  return {
+    manufacturer: enterpriseManufacturer ?? inferManufacturer(text),
+    model: description.slice(0, 160) || null,
+    deviceType: inferredType === "other" ? null : inferredType,
+  };
+}
+
 export async function discoverHost(input: {
   ipAddress: string;
   port: number;

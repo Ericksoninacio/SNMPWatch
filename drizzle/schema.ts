@@ -323,6 +323,15 @@ export const networkRanges = sqliteTable("networkRanges", {
     .$onUpdate(() => new Date()),
 });
 
+export const deviceIdentitySettings = sqliteTable("deviceIdentitySettings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  autoUpdate: integer("autoUpdate", { mode: "boolean" }).default(true).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
 export const glpiSettings = sqliteTable("glpiSettings", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   baseUrl: text("baseUrl").notNull(),
@@ -542,6 +551,7 @@ export type EmailNotificationRecipient =
 export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;
 export type WeatherSetting = typeof weatherSettings.$inferSelect;
+export type DeviceIdentitySetting = typeof deviceIdentitySettings.$inferSelect;
 export type GlpiSetting = typeof glpiSettings.$inferSelect;
 export type GlpiComputerType = typeof glpiComputerTypes.$inferSelect;
 export type InsertGlpiComputerType = typeof glpiComputerTypes.$inferInsert;

@@ -41,6 +41,8 @@ import {
   deleteNetworkRange,
   getWeatherSettings,
   saveWeatherSettings,
+  getDeviceIdentitySettings,
+  saveDeviceIdentitySettings,
   getGlpiSettings,
   getWindowsComputerOverview,
   saveGlpiSettings,
@@ -1039,6 +1041,13 @@ export const appRouter = router({
       .mutation(({ input }) => deleteNetworkRange(input.id)),
   }),
 
+  deviceIdentitySync: router({
+    config: localAdminProcedure.query(() => getDeviceIdentitySettings()),
+    save: localAdminProcedure
+      .input(z.object({ autoUpdate: z.boolean() }))
+      .mutation(({ input }) => saveDeviceIdentitySettings(input)),
+  }),
+
   emailNotifications: router({
     config: localAdminProcedure.query(async () => {
       const { settings, recipients } = await getEmailNotificationConfig();
@@ -1341,7 +1350,12 @@ export const appRouter = router({
     restore: localAdminProcedure
       .input(
         z.object({
-          version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+          version: z.union([
+            z.literal(1),
+            z.literal(2),
+            z.literal(3),
+            z.literal(4),
+          ]),
           exportedAt: z.string().optional(),
           tables: z.object({
             devices: z.array(z.record(z.string(), z.any())),
@@ -1356,6 +1370,10 @@ export const appRouter = router({
             emailNotificationRecipients: z.array(z.record(z.string(), z.any())),
             networkRanges: z.array(z.record(z.string(), z.any())),
             weatherSettings: z.array(z.record(z.string(), z.any())),
+            deviceIdentitySettings: z
+              .array(z.record(z.string(), z.any()))
+              .optional()
+              .default([]),
             snmpProfiles: z
               .array(z.record(z.string(), z.any()))
               .optional()

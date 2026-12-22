@@ -190,6 +190,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
 
     vi.doMock("./db", () => ({
       countRecentAlerts: vi.fn(async () => 0),
+      getDeviceIdentitySettings: vi.fn(async () => ({ autoUpdate: true })),
       expireStaleAgentDevices: vi.fn(async () => 0),
       getStpSnapshot: vi.fn(async () => undefined),
       listDevicesForPolling: listDevicesForPollingMock,
@@ -204,6 +205,11 @@ describe("runPollingCycle concurrency and cycle guard", () => {
     }));
 
     vi.doMock("./snmp", () => ({
+      inferDeviceIdentity: vi.fn(() => ({
+        manufacturer: "Dell",
+        model: "Dell Switch",
+        deviceType: "network",
+      })),
       inferManufacturer: vi.fn(() => "Dell"),
       pollDevice: vi.fn(async (device: { id: number }) => {
         active += 1;
