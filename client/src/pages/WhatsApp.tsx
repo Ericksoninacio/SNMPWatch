@@ -1431,28 +1431,16 @@ function WhatsAppInbox({
             role="status"
             aria-label={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
             title={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${apiUnavailable ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "border-border bg-card text-muted-foreground"}`}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground shadow-xs transition-all ${apiUnavailable ? "bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "bg-transparent hover:bg-accent dark:border-input dark:bg-transparent dark:hover:bg-input/50"}`}
           >
             {apiUnavailable ? (
               <WifiOff className="h-3.5 w-3.5" />
-            ) : historyIsFetching ? (
-              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Wifi className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <RefreshCw
+                className={`h-4 w-4 ${historyIsFetching ? "animate-spin" : ""}`}
+              />
             )}
           </span>
-          <button
-            type="button"
-            onClick={() => void refreshHistory()}
-            disabled={historyIsFetching}
-            aria-label="Atualizar histórico do WhatsApp"
-            title="Atualizar histórico"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:bg-muted disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${historyIsFetching ? "animate-spin" : ""}`}
-            />
-          </button>
         </div>
       </header>
 
