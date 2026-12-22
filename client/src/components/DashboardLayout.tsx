@@ -797,7 +797,7 @@ function DashboardLayoutContent({
           {children}
         </main>
         <footer
-          className={`fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-4 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur lg:left-[var(--sidebar-width)] ${
+          className={`fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-4 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur ${isCollapsed ? "lg:left-[var(--sidebar-width-icon)]" : "lg:left-[var(--sidebar-width)]"} ${
             isWhatsAppRoute ? "max-md:hidden" : ""
           }`}
         >

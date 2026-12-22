@@ -1404,7 +1404,7 @@ function WhatsAppInbox({
   };
 
   return (
-    <div className="mx-auto flex max-w-[1600px] flex-col px-5 py-7 pb-28 lg:px-9 lg:py-9 max-md:mx-0 max-md:h-full max-md:min-h-0 max-md:max-w-none max-md:gap-0 max-md:overflow-hidden max-md:px-0 max-md:py-0 max-md:pb-0">
+    <div className="mx-auto flex w-full max-w-none flex-col px-5 py-7 pb-28 lg:px-9 lg:py-9 max-md:mx-0 max-md:h-full max-md:min-h-0 max-md:max-w-none max-md:gap-0 max-md:overflow-hidden max-md:px-0 max-md:py-0 max-md:pb-0">
       <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end max-md:hidden">
         <div>
           <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
@@ -1420,16 +1420,18 @@ function WhatsAppInbox({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium ${isConnected ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}
+            role="status"
+            aria-label={`WhatsApp · ${connectionLabel(status)}`}
+            title={`WhatsApp · ${connectionLabel(status)}`}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${isConnected ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}
           >
-            <span
-              className={`h-2 w-2 rounded-full ${isConnected ? "bg-emerald-500" : "bg-amber-500"}`}
-            />
-            WhatsApp · {connectionLabel(status)}
+            {isConnected ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
           </span>
           <span
             role="status"
-            className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium ${apiUnavailable ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "border-border bg-card text-muted-foreground"}`}
+            aria-label={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
+            title={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${apiUnavailable ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "border-border bg-card text-muted-foreground"}`}
           >
             {apiUnavailable ? (
               <WifiOff className="h-3.5 w-3.5" />
@@ -1438,24 +1440,18 @@ function WhatsAppInbox({
             ) : (
               <Wifi className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             )}
-            {apiUnavailable
-              ? "API indisponível · reconectando"
-              : initialHistoryLoading
-                ? "Carregando histórico"
-                : historyIsFetching
-                  ? "Sincronizando histórico"
-                  : "Histórico sincronizado"}
           </span>
           <button
             type="button"
             onClick={() => void refreshHistory()}
             disabled={historyIsFetching}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground transition hover:bg-muted disabled:opacity-60"
+            aria-label="Atualizar histórico do WhatsApp"
+            title="Atualizar histórico"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:bg-muted disabled:opacity-60"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${historyIsFetching ? "animate-spin" : ""}`}
             />
-            Atualizar
           </button>
         </div>
       </header>
@@ -1480,7 +1476,7 @@ function WhatsAppInbox({
         </div>
       )}
 
-      <div className="flex h-[calc(100dvh-19rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(28,46,49,0.05)] lg:flex-row max-md:h-auto max-md:min-h-0 max-md:flex-1 max-md:rounded-none max-md:border-0 max-md:shadow-none">
+      <div className="flex h-[calc(100dvh-19rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgba(28,46,49,0.05)] lg:h-[calc(100dvh-15rem)] lg:flex-row max-md:h-auto max-md:min-h-0 max-md:flex-1 max-md:rounded-none max-md:border-0 max-md:shadow-none">
         <aside
           className={`min-h-0 w-full flex-1 flex-col border-r border-[#e9edef] bg-white dark:border-[#2a3942] dark:bg-[#202c33] lg:flex lg:w-[390px] lg:flex-none xl:w-[430px] ${mobileView === "list" ? "flex" : "hidden"}`}
         >
