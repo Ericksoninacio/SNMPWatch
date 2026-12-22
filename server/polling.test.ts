@@ -168,7 +168,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
       ipAddress: `192.0.2.${index + 1}`,
       source: "manual",
       port: 161,
-      deviceType: "network",
+      deviceType: index === 0 ? "facial" : "network",
       manufacturer: "Dell",
       model: "N2048",
       location: null,
@@ -187,6 +187,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
 
     const replaceDeviceMetricsMock = vi.fn(async () => undefined);
     const listDevicesForPollingMock = vi.fn(async () => mockDevices);
+    const updateDeviceMock = vi.fn(async () => undefined);
 
     vi.doMock("./db", () => ({
       countRecentAlerts: vi.fn(async () => 0),
@@ -200,7 +201,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
       replaceDeviceMetrics: replaceDeviceMetricsMock,
       replaceTopology: vi.fn(async () => undefined),
       upsertPrinterCollectionState: vi.fn(async () => undefined),
-      updateDevice: vi.fn(async () => undefined),
+      updateDevice: updateDeviceMock,
       resolveOperationalAlert: vi.fn(async () => undefined),
     }));
 
@@ -250,5 +251,8 @@ describe("runPollingCycle concurrency and cycle guard", () => {
     expect(peak).toBeLessThanOrEqual(3);
     expect(polledIds.sort((a, b) => a - b)).toEqual(mockDevices.map(d => d.id));
     expect(replaceDeviceMetricsMock).toHaveBeenCalledTimes(mockDevices.length);
+    expect(updateDeviceMock).toHaveBeenCalledWith(1, { model: "Dell Switch" });
+    for (const [, changes] of updateDeviceMock.mock.calls)
+      expect(changes).not.toHaveProperty("deviceType");
   });
 });

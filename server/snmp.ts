@@ -2801,14 +2801,9 @@ export function inferDeviceIdentity(input: {
     ["1.3.6.1.4.1.11863", "TP-Link"],
     ["1.3.6.1.4.1.11", "HP"],
   ].find(([prefix]) => objectId === prefix || objectId.startsWith(`${prefix}.`))?.[1];
-  const inferredType = classifyDevice({
-    sysDescr: input.sysDescr,
-    sysName: input.sysName,
-  });
   return {
     manufacturer: enterpriseManufacturer ?? inferManufacturer(text),
     model: description.slice(0, 160) || null,
-    deviceType: inferredType === "other" ? null : inferredType,
   };
 }
 

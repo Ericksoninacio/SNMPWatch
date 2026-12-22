@@ -728,14 +728,11 @@ async function checkDevice(
       const identityChanges: {
         manufacturer?: string;
         model?: string;
-        deviceType?: typeof device.deviceType;
       } = {};
       if (identity.manufacturer && identity.manufacturer !== device.manufacturer)
         identityChanges.manufacturer = identity.manufacturer;
       if (identity.model && identity.model !== device.model)
         identityChanges.model = identity.model;
-      if (identity.deviceType && identity.deviceType !== device.deviceType)
-        identityChanges.deviceType = identity.deviceType;
       if (Object.keys(identityChanges).length > 0)
         await updateDevice(device.id, identityChanges);
     }

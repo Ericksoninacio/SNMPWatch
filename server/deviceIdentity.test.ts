@@ -12,7 +12,6 @@ describe("inferDeviceIdentity", () => {
     ).toEqual({
       manufacturer: "Intelbras",
       model: "24-Port Gigabit Smart Switch",
-      deviceType: "network",
     });
   });
 
@@ -26,13 +25,12 @@ describe("inferDeviceIdentity", () => {
     ).toEqual({
       manufacturer: "Cisco",
       model: "Cisco Business 220 Series Switch",
-      deviceType: "network",
     });
   });
 
-  it("does not invent a manufacturer, model, or device type when SNMP has no identity", () => {
+  it("does not invent a manufacturer or model when SNMP has no identity", () => {
     expect(
       inferDeviceIdentity({ sysDescr: null, sysName: null, sysObjectID: null })
-    ).toEqual({ manufacturer: null, model: null, deviceType: null });
+    ).toEqual({ manufacturer: null, model: null });
   });
 });

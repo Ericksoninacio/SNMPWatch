@@ -322,8 +322,8 @@ export default function Settings() {
                     <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
                       Em cada coleta bem-sucedida, compara a identificação
                       anunciada pelo equipamento no IP cadastrado. Atualiza
-                      fabricante, modelo e tipo quando detectar uma alteração —
-                      por exemplo, ao substituir um switch Dell por um Intelbras.
+                      fabricante e modelo quando detectar uma alteração — por
+                      exemplo, ao substituir um switch Dell por um Intelbras.
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -351,10 +351,11 @@ export default function Settings() {
                   </div>
                 </CardHeader>
                 <CardContent className="p-6 text-sm text-muted-foreground">
-                  O nome do cadastro, IP, localização, comunidade e demais
-                  configurações manuais são preservados. A atualização ocorre
-                  no próximo ciclo de monitoramento; se desativada, os campos
-                  deixam de ser alterados automaticamente.
+                  O nome do cadastro, tipo definido manualmente (por exemplo,
+                  “Servidor” ou “iDFace Facial”), IP, localização, comunidade e
+                  demais configurações são preservados. A atualização ocorre no
+                  próximo ciclo de monitoramento; se desativada, fabricante e
+                  modelo deixam de ser atualizados automaticamente.
                 </CardContent>
               </Card>
               <Card className="rounded-2xl border-border bg-card">
