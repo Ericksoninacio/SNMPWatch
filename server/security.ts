@@ -1,10 +1,10 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { authSessions, loginAttempts, recoveryCodes, securityAuditLogs, userTwoFactor } from "../drizzle/schema";
+import { authSessions, loginAttempts, recoveryCodes, securityAuditLogs, userTwoFactor, users } from "../drizzle/schema";
 
 const SECURITY_KEY = createHash("sha256").update(
-  process.env.SNMPWATCH_AUTH_SECRET || process.env.MANUS_JWT_SECRET || "snmpwatch-development-secret"
+  process.env.SNMPWATCH_2FA_ENCRYPTION_KEY || process.env.SNMPWATCH_AUTH_SECRET || process.env.MANUS_JWT_SECRET || "snmpwatch-development-secret"
 ).digest();
 
 export const AUDIT_EVENTS = [
@@ -101,26 +101,55 @@ export async function clearLoginFailures(username: string, ipAddress: string) {
 
 export async function getTwoFactor(userId: number) {
   const db = await getDb(); if (!db) return undefined;
-  return (await db.select().from(userTwoFactor).where(eq(userTwoFactor.userId, userId)).limit(1))[0];
+  const user = (await db.select({
+    enabled: users.twoFactorEnabled,
+    secretEncrypted: users.twoFactorSecret,
+    pendingSecretEncrypted: users.twoFactorPendingSecret,
+    confirmedAt: users.twoFactorConfirmedAt,
+  }).from(users).where(eq(users.id, userId)).limit(1))[0];
+  if (!user) return undefined;
+  const replayState = (await db.select({ lastUsedStep: userTwoFactor.lastUsedStep })
+    .from(userTwoFactor).where(eq(userTwoFactor.userId, userId)).limit(1))[0];
+  return { userId, ...user, lastUsedStep: replayState?.lastUsedStep ?? null };
 }
 export async function saveTwoFactorSecret(userId: number, secret: string) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
-  await db.insert(userTwoFactor).values({ userId, secretEncrypted: encryptSecret(secret), enabled: false }).onConflictDoUpdate({ target: userTwoFactor.userId, set: { secretEncrypted: encryptSecret(secret), enabled: false, lastUsedStep: null, updatedAt: new Date() } });
+  await db.update(users).set({ twoFactorPendingSecret: encryptSecret(secret) }).where(eq(users.id, userId));
+  await db.insert(userTwoFactor).values({ userId }).onConflictDoNothing();
 }
-export async function enableTwoFactor(userId: number, step: number) {
+export async function enableTwoFactor(userId: number, expectedPendingSecretEncrypted: string) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
-  // O código usado no cadastro confirma a posse do dispositivo, mas não deve
-  // consumir a primeira janela TOTP do login seguinte.
-  await db.update(userTwoFactor).set({ enabled: true, lastUsedStep: null, updatedAt: new Date() }).where(eq(userTwoFactor.userId, userId));
+  const updated = await db.update(users).set({
+    twoFactorSecret: expectedPendingSecretEncrypted,
+    twoFactorPendingSecret: null,
+    twoFactorEnabled: true,
+    twoFactorConfirmedAt: new Date(),
+  }).where(and(eq(users.id, userId), eq(users.twoFactorPendingSecret, expectedPendingSecretEncrypted))).returning({ id: users.id });
+  if (!updated.length) throw new Error("O segredo pendente mudou; inicie a configuração novamente");
+  // The setup code confirms device ownership but is not consumed for login.
+  await db.update(userTwoFactor).set({ lastUsedStep: null, updatedAt: new Date() }).where(eq(userTwoFactor.userId, userId));
+}
+export async function resetTwoFactor(userId: number) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  await db.update(users).set({
+    twoFactorEnabled: false,
+    twoFactorSecret: null,
+    twoFactorPendingSecret: null,
+    twoFactorConfirmedAt: null,
+  }).where(eq(users.id, userId));
+  await db.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId));
+  await db.update(userTwoFactor).set({ lastUsedStep: null, updatedAt: new Date() }).where(eq(userTwoFactor.userId, userId));
 }
 export async function consumeTotp(userId: number, step: number) {
   const db = await getDb(); if (!db) return false;
   const row = await getTwoFactor(userId);
-  if (!row || !row.enabled || (row.lastUsedStep !== null && step <= row.lastUsedStep)) return false;
-  const updated = await db.update(userTwoFactor).set({ lastUsedStep: step, updatedAt: new Date() }).where(and(eq(userTwoFactor.userId, userId), orStep(row.lastUsedStep, step))).returning({ userId: userTwoFactor.userId });
+  if (!row || !row.enabled || !row.confirmedAt || !row.secretEncrypted || (row.lastUsedStep !== null && step <= row.lastUsedStep)) return false;
+  await db.insert(userTwoFactor).values({ userId }).onConflictDoNothing();
+  const updated = await db.update(userTwoFactor).set({ lastUsedStep: step, updatedAt: new Date() })
+    .where(and(eq(userTwoFactor.userId, userId), or(isNull(userTwoFactor.lastUsedStep), lt(userTwoFactor.lastUsedStep, step))))
+    .returning({ userId: userTwoFactor.userId });
   return updated.length > 0;
 }
-function orStep(lastStep: number | null, step: number) { return lastStep === null ? sql`1 = 1` : lt(userTwoFactor.lastUsedStep, step); }
 
 export async function createRecoveryCodes(userId: number) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");

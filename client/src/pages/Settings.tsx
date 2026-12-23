@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import WhatsAppSettingsPanel from "@/components/WhatsAppSettingsPanel";
 import { trpc } from "@/lib/trpc";
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArchiveRestore,
   BrainCircuit,
@@ -26,11 +27,10 @@ import { useRef, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 export default function Settings() {
-  const defaultTab =
-    new URLSearchParams(window.location.search).get("tab") === "whatsapp"
-      ? "whatsapp"
-      : "email";
+  const requestedTab = new URLSearchParams(window.location.search).get("tab");
+  const defaultTab = requestedTab === "whatsapp" ? "whatsapp" : requestedTab === "email" ? "email" : "general";
   const query = trpc.emailNotifications.config.useQuery();
+  const twoFactorStatus = trpc.auth.twoFactorStatus.useQuery();
   const weatherQuery = trpc.weather.config.useQuery();
   const identitySyncQuery = trpc.deviceIdentitySync.config.useQuery();
   const glpiQuery = trpc.glpi.config.useQuery();
@@ -67,6 +67,9 @@ export default function Settings() {
   const [aiTemperature, setAiTemperature] = useState("0.3");
   const [aiMaxTokens, setAiMaxTokens] = useState("2048");
   const [aiTestResult, setAiTestResult] = useState<{ provider: string; model: string; durationMs: number; response: string } | null>(null);
+  const [twoFactorSetup, setTwoFactorSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
   useEffect(() => {
     if (!query.data) return;
@@ -187,6 +190,35 @@ export default function Settings() {
   const aiTest = trpc.ai.test.useMutation({
     onSuccess: result => { setAiTestResult(result); toast.success(`Conexão Groq aprovada · ${result.model} · ${result.durationMs} ms`); },
     onError: error => toast.error(`Falha na conexão Groq: ${error.message}`),
+  });
+  const startTwoFactorSetup = trpc.auth.twoFactorSetup.useMutation({
+    onSuccess: result => {
+      setTwoFactorSetup(result);
+      setTwoFactorCode("");
+      setRecoveryCodes([]);
+      toast.success("Escaneie o QR Code e confirme o código do aplicativo");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const confirmTwoFactor = trpc.auth.twoFactorConfirm.useMutation({
+    onSuccess: async result => {
+      setTwoFactorSetup(null);
+      setTwoFactorCode("");
+      setRecoveryCodes(result.codes);
+      await twoFactorStatus.refetch();
+      toast.success("Autenticação em dois fatores ativada");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const resetTwoFactor = trpc.auth.twoFactorReset.useMutation({
+    onSuccess: async () => {
+      setTwoFactorSetup(null);
+      setTwoFactorCode("");
+      setRecoveryCodes([]);
+      await twoFactorStatus.refetch();
+      toast.success("Configuração 2FA removida");
+    },
+    onError: error => toast.error(error.message),
   });
   const aiRemoveToken = trpc.ai.removeToken.useMutation({
     onSuccess: async () => {
@@ -312,6 +344,62 @@ export default function Settings() {
           </TabsList>
           <TabsContent value="general">
             <div className="space-y-6">
+              <Card className="rounded-2xl border-border bg-card">
+                <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <ShieldCheck className="h-5 w-5 text-primary" /> Autenticação em dois fatores
+                    </CardTitle>
+                    <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+                      Proteja seu login com um código temporário do aplicativo autenticador. O setup só passa a valer depois de confirmado.
+                    </p>
+                  </div>
+                  <Badge variant="outline" className={twoFactorStatus.data?.enabled ? "border-emerald-500/40 text-emerald-600" : ""}>
+                    {twoFactorStatus.isLoading ? "Verificando…" : twoFactorStatus.data?.enabled ? "Ativo" : twoFactorStatus.data?.setupPending ? "Pendente" : "Desativado"}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="space-y-4 p-6">
+                  {twoFactorStatus.data?.setupPending && !twoFactorSetup && (
+                    <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">
+                      Há um cadastro iniciado que ainda não foi confirmado. Ele não altera seu login. Gere um novo QR Code para continuar.
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-3">
+                    <Button type="button" variant="outline" disabled={startTwoFactorSetup.isPending} onClick={() => startTwoFactorSetup.mutate()}>
+                      <ShieldCheck className="mr-2 h-4 w-4" />{twoFactorStatus.data?.enabled ? "Configurar novo autenticador" : "Configurar 2FA"}
+                    </Button>
+                    {(twoFactorStatus.data?.enabled || twoFactorStatus.data?.setupPending) && (
+                      <Button type="button" variant="ghost" disabled={resetTwoFactor.isPending} onClick={() => {
+                        if (window.confirm("Isso removerá o 2FA e os códigos de recuperação desta conta. Deseja continuar?")) resetTwoFactor.mutate();
+                      }}>
+                        Desativar / reiniciar 2FA
+                      </Button>
+                    )}
+                  </div>
+                  {twoFactorSetup && (
+                    <div className="flex flex-col gap-5 rounded-xl border border-primary/20 bg-primary/[0.03] p-4 sm:flex-row sm:items-center">
+                      <QRCodeSVG value={twoFactorSetup.otpauthUrl} size={176} includeMargin aria-label="QR Code para configurar autenticação em dois fatores" />
+                      <div className="min-w-0 flex-1 space-y-3">
+                        <p className="text-sm text-muted-foreground">Escaneie o QR Code no Google Authenticator, Microsoft Authenticator ou outro app TOTP. Se o 2FA já estava ativo, o código atual continua sendo exigido até confirmar este novo cadastro.</p>
+                        <p className="break-all font-mono text-xs text-foreground">Chave manual: {twoFactorSetup.secret}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Input value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="Código de 6 dígitos" className="max-w-[220px]" aria-label="Código do aplicativo autenticador" />
+                          <Button type="button" disabled={twoFactorCode.length !== 6 || confirmTwoFactor.isPending} onClick={() => confirmTwoFactor.mutate({ code: twoFactorCode })}>
+                            {confirmTwoFactor.isPending ? "Validando…" : "Confirmar e ativar"}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {recoveryCodes.length > 0 && (
+                    <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+                      <p className="font-medium text-foreground">Guarde estes códigos de recuperação agora</p>
+                      <p className="text-sm text-muted-foreground">Cada código pode ser usado uma única vez. Eles não serão exibidos novamente.</p>
+                      <pre className="overflow-x-auto rounded-lg bg-background p-3 font-mono text-xs">{recoveryCodes.join("\n")}</pre>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
               <Card className="rounded-2xl border-border bg-card">
                 <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
                   <div>

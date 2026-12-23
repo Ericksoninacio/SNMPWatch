@@ -154,14 +154,14 @@ function LocalLoginForm() {
     return (
       <form className="mt-8 space-y-5" onSubmit={event => { event.preventDefault(); verifyTwoFactor.mutate({ challengeToken, code: twoFactorCode }); }} noValidate>
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-muted-foreground">
-          A autenticação em dois fatores está ativada. Informe o código de 6 dígitos do Google Authenticator ou Microsoft Authenticator.
+          A autenticação em dois fatores está ativada. Informe o código de 6 dígitos do aplicativo autenticador ou um código de recuperação.
         </div>
         <div className="space-y-2">
           <label htmlFor="login-2fa-code" className="text-sm font-medium text-foreground">Código de verificação</label>
-          <Input id="login-2fa-code" value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="000000" className="h-11 rounded-xl tracking-[0.35em]" />
+          <Input id="login-2fa-code" value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.slice(0, 20))} inputMode="text" autoComplete="one-time-code" autoFocus placeholder="000000 ou código de recuperação" className="h-11 rounded-xl font-mono" />
           <p className="min-h-5 text-xs text-destructive" role="alert">{verifyTwoFactor.error?.message || ""}</p>
         </div>
-        <Button type="submit" disabled={verifyTwoFactor.isPending || twoFactorCode.length < 6} className="h-11 w-full rounded-xl bg-primary text-primary-foreground">
+        <Button type="submit" disabled={verifyTwoFactor.isPending || twoFactorCode.trim().length < 6} className="h-11 w-full rounded-xl bg-primary text-primary-foreground">
           {verifyTwoFactor.isPending ? "Validando…" : "Confirmar código"}
         </Button>
         <button type="button" className="w-full text-sm text-muted-foreground hover:text-foreground" onClick={() => setChallengeToken(null)}>Voltar</button>

@@ -77,7 +77,7 @@ export async function verifyTwoFactorChallenge(token: string, code: string) {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
     if (payload.kind !== "2fa-challenge" || typeof payload.userId !== "number") return null;
     const factor = await getTwoFactor(payload.userId);
-    if (!factor?.enabled || !factor.secretEncrypted) return null;
+    if (!factor?.enabled || !factor.confirmedAt || !factor.secretEncrypted) return null;
     const secretValue = decryptSecret(factor.secretEncrypted);
     const step = verifyTotp(secretValue, code);
     if (step !== null && await consumeTotp(payload.userId, step)) return payload.userId;

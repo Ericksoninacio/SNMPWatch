@@ -16,6 +16,13 @@ export const users = sqliteTable("users", {
   openId: text("openId").notNull().unique(),
   username: text("username").unique(),
   passwordHash: text("passwordHash"),
+  twoFactorEnabled: integer("twoFactorEnabled", { mode: "boolean" })
+    .default(false)
+    .notNull(),
+  // These values store AES-GCM ciphertext only, never plaintext TOTP secrets.
+  twoFactorSecret: text("twoFactorSecret"),
+  twoFactorPendingSecret: text("twoFactorPendingSecret"),
+  twoFactorConfirmedAt: timestamp("twoFactorConfirmedAt"),
   name: text("name"),
   email: text("email"),
   loginMethod: text("loginMethod"),
