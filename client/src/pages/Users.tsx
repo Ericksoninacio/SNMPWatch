@@ -2,6 +2,14 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
@@ -14,6 +22,7 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  UserPlus,
   UserRound,
   X,
 } from "lucide-react";
@@ -85,6 +94,7 @@ export default function Users() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [phone, setPhone] = useState("");
   const [whatsappAlerts, setWhatsappAlerts] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<UserRecord | null>(null);
   const [editPassword, setEditPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -108,6 +118,7 @@ export default function Users() {
       setIsAdmin(false);
       setPhone("");
       setWhatsappAlerts(false);
+      setCreateOpen(false);
       await refreshUsers();
       toast.success("Usuário cadastrado");
     },
@@ -212,10 +223,18 @@ export default function Users() {
   return (
     <DashboardLayout>
       <div className="space-y-6 pt-4 sm:pt-7">
-        <div className="space-y-2">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary">Controle de acesso</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">Usuários e permissões</h1>
-          <p className="max-w-3xl text-sm leading-6 text-muted-foreground">Administre o acesso ao SNMPWatch, os canais de alerta e o estado operacional das contas sem perder o histórico.</p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary">Controle de acesso</p>
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground">Usuários e permissões</h1>
+            <p className="max-w-3xl text-sm leading-6 text-muted-foreground">Administre o acesso ao SNMPWatch, os canais de alerta e o estado operacional das contas sem perder o histórico.</p>
+          </div>
+          {me.data?.role === "admin" && (
+            <Button className="shrink-0" onClick={() => setCreateOpen(true)}>
+              <UserPlus className="mr-2 h-4 w-4" />
+              Novo usuário
+            </Button>
+          )}
         </div>
 
         {!me.data ? (
@@ -224,15 +243,18 @@ export default function Users() {
           <Card className="rounded-2xl border-border"><CardContent className="p-6 text-sm text-muted-foreground">Seu usuário não possui permissão de administrador para acessar esta tela.</CardContent></Card>
         ) : (
           <div className="space-y-5">
-            <Card className="rounded-2xl border-border bg-card shadow-sm">
-              <CardHeader className="border-b border-border/70 pb-4"><CardTitle className="text-base">Cadastrar usuário</CardTitle></CardHeader>
-              <CardContent className="space-y-6 pt-5">
+            <Dialog open={createOpen} onOpenChange={open => { setCreateOpen(open); if (!open) resetCreateForm(); }}>
+              <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-border bg-card sm:max-w-2xl">
+                <DialogHeader>
+                  <DialogTitle className="text-xl text-foreground">Cadastrar usuário</DialogTitle>
+                  <DialogDescription>Crie um novo acesso ao SNMPWatch com as permissões e canais de alerta adequados.</DialogDescription>
+                </DialogHeader>
                 <form className="space-y-6" onSubmit={submitCreate} autoComplete="off">
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid gap-4 md:grid-cols-2">
                     <label className={labelClass}>Nome<input className={inputClass} placeholder="Nome completo" value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
                     <label className={labelClass}>Usuário *<input className={inputClass} placeholder="ex.: operador.ti" value={username} onChange={event => setUsername(event.target.value)} required autoComplete="off" /></label>
-                    <label className={labelClass}>Senha *<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Senha de acesso" type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} required autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div><span className="text-[11px] text-muted-foreground">Recomendado: 8 ou mais caracteres, com letras e números.</span></label>
                   </div>
+                  <label className={labelClass}>Senha *<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Senha de acesso" type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} required autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div><span className="text-[11px] text-muted-foreground">Recomendado: 8 ou mais caracteres, com letras e números.</span></label>
 
                   <Separator />
 
@@ -254,7 +276,7 @@ export default function Users() {
 
                   <div className="space-y-3">
                     <p className="text-sm font-semibold text-foreground">Permissões</p>
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3 sm:max-w-sm">
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3">
                       <div>
                         <p className="text-sm font-medium text-foreground">Administrador</p>
                         <p className="text-xs text-muted-foreground">Acesso completo a usuários e auditoria.</p>
@@ -263,13 +285,14 @@ export default function Users() {
                     </div>
                   </div>
 
-                  <div className="flex justify-end gap-3">
-                    <Button type="button" variant="ghost" onClick={resetCreateForm} disabled={create.isPending}>Limpar</Button>
+                  <DialogFooter>
+                    <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancelar</Button>
+                    <Button type="button" variant="outline" onClick={resetCreateForm} disabled={create.isPending}>Limpar</Button>
                     <Button type="submit" disabled={create.isPending}>{create.isPending ? "Cadastrando…" : "Cadastrar"}</Button>
-                  </div>
+                  </DialogFooter>
                 </form>
-              </CardContent>
-            </Card>
+              </DialogContent>
+            </Dialog>
 
             {editing && (
               <Card className="rounded-2xl border-primary/30 bg-card shadow-sm">
