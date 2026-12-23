@@ -2,6 +2,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
 import {
   Check,
@@ -50,6 +51,7 @@ type UserRecord = {
   loginMethod: string | null;
   role: "user" | "admin";
   isActive: number;
+  twoFactorStatus: "enabled" | "pending" | "disabled";
   phone: string | null;
   whatsappAlerts: number;
   lastSignedIn: Date;
@@ -80,6 +82,8 @@ export default function Users() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [twoFactorSetup, setTwoFactorSetup] = useState<{ account: string; secret: string; otpauthUrl: string } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [twoFactorRecoveryCodes, setTwoFactorRecoveryCodes] = useState<string[]>([]);
 
   const refreshUsers = async () => {
     await utils.users.list.invalidate();
@@ -115,7 +119,17 @@ export default function Users() {
     onError: error => toast.error(error.message),
   });
   const setupTwoFactor = trpc.users.twoFactorSetup.useMutation({
-    onSuccess: result => { setTwoFactorSetup(result); toast.success("Cadastro 2FA criado/renovado. Entregue o QR Code ao usuário."); },
+    onSuccess: result => { setTwoFactorSetup(result); setTwoFactorCode(""); setTwoFactorRecoveryCodes([]); toast.success("Escaneie o QR Code e informe um código do aplicativo para confirmar o 2FA."); },
+    onError: error => toast.error(error.message),
+  });
+  const confirmTwoFactor = trpc.users.twoFactorConfirm.useMutation({
+    onSuccess: async result => {
+      setTwoFactorSetup(null);
+      setTwoFactorCode("");
+      setTwoFactorRecoveryCodes(result.codes);
+      await refreshUsers();
+      toast.success("Código validado e 2FA ativado para o usuário.");
+    },
     onError: error => toast.error(error.message),
   });
 
@@ -126,6 +140,8 @@ export default function Users() {
     });
     setEditPassword("");
     setTwoFactorSetup(null);
+    setTwoFactorCode("");
+    setTwoFactorRecoveryCodes([]);
   };
 
   const filteredUsers = useMemo(() => {
@@ -220,7 +236,10 @@ export default function Users() {
             )}
 
             {twoFactorSetup && editing && (
-              <Card className="rounded-2xl border-primary/30 bg-primary/[0.03] shadow-sm"><CardHeader><CardTitle className="text-base">Novo cadastro 2FA para @{editing.username}</CardTitle></CardHeader><CardContent className="flex flex-wrap items-center gap-6"><QRCodeSVG value={twoFactorSetup.otpauthUrl} size={168} includeMargin /><div className="space-y-2 text-sm"><p>Escaneie o QR Code no aplicativo autenticador e confirme o primeiro código no fluxo de 2FA.</p><p className="font-mono text-xs break-all">Chave manual: {twoFactorSetup.secret}</p><Button type="button" variant="ghost" size="sm" onClick={() => setTwoFactorSetup(null)}>Fechar</Button></div></CardContent></Card>
+              <Card className="rounded-2xl border-primary/30 bg-primary/[0.03] shadow-sm"><CardHeader><CardTitle className="text-base">Novo cadastro 2FA para @{editing.username}</CardTitle></CardHeader><CardContent className="flex flex-wrap items-center gap-6"><QRCodeSVG value={twoFactorSetup.otpauthUrl} size={168} includeMargin /><div className="min-w-0 flex-1 space-y-3 text-sm"><p>Escaneie o QR Code no aplicativo autenticador. Para ativar o 2FA, informe abaixo o código de 6 dígitos gerado pelo aplicativo.</p><p className="font-mono text-xs break-all">Chave manual: {twoFactorSetup.secret}</p><div className="flex flex-wrap items-center gap-2"><Input value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="Código de 6 dígitos" className="max-w-[220px]" aria-label="Código do aplicativo autenticador" /><Button type="button" disabled={twoFactorCode.length !== 6 || confirmTwoFactor.isPending} onClick={() => confirmTwoFactor.mutate({ userId: editing.id, code: twoFactorCode })}>{confirmTwoFactor.isPending ? "Validando…" : "Confirmar e ativar"}</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setTwoFactorSetup(null); setTwoFactorCode(""); }}>Cancelar</Button></div><p className="min-h-5 text-xs text-destructive" role="alert">{confirmTwoFactor.error?.message || ""}</p></div></CardContent></Card>
+            )}
+            {twoFactorRecoveryCodes.length > 0 && (
+              <Card className="rounded-2xl border-amber-500/30 bg-amber-500/[0.03] shadow-sm"><CardHeader><CardTitle className="text-base">Códigos de recuperação para @{editing?.username}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Entregue estes códigos ao usuário por um canal seguro. Cada código pode ser usado uma única vez e não será exibido novamente.</p><pre className="overflow-x-auto rounded-lg bg-background p-3 font-mono text-xs">{twoFactorRecoveryCodes.join("\n")}</pre><Button type="button" variant="outline" onClick={() => setTwoFactorRecoveryCodes([])}>Fechar códigos</Button></CardContent></Card>
             )}
 
             <Card className="rounded-2xl border-border bg-card shadow-sm">
@@ -232,11 +251,12 @@ export default function Users() {
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="hidden grid-cols-[minmax(220px,1.35fr)_150px_120px_minmax(190px,1fr)_180px_112px] gap-4 border-b border-border/70 px-6 py-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground xl:grid"><span>Usuário</span><span>Perfil</span><span>Status</span><span>WhatsApp / Telefone</span><span>Último acesso</span><span>Ações</span></div>
-                {users.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando usuários…</p> : filteredUsers.length ? <div className="divide-y divide-border/70">{filteredUsers.map(user => { const canTest = user.whatsappAlerts === 1 && Boolean(user.phone) && isValidPhone(user.phone!.slice(2)); return <div key={user.id} className="grid gap-4 px-6 py-4 xl:grid-cols-[minmax(220px,1.35fr)_150px_120px_minmax(190px,1fr)_180px_112px] xl:items-center">
+                <div className="hidden grid-cols-[minmax(190px,1.2fr)_130px_100px_112px_minmax(170px,1fr)_150px_100px] gap-4 border-b border-border/70 px-6 py-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground xl:grid"><span>Usuário</span><span>Perfil</span><span>Status</span><span>2FA</span><span>WhatsApp / Telefone</span><span>Último acesso</span><span>Ações</span></div>
+                {users.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando usuários…</p> : filteredUsers.length ? <div className="divide-y divide-border/70">{filteredUsers.map(user => { const canTest = user.whatsappAlerts === 1 && Boolean(user.phone) && isValidPhone(user.phone!.slice(2)); return <div key={user.id} className="grid gap-4 px-6 py-4 xl:grid-cols-[minmax(190px,1.2fr)_130px_100px_112px_minmax(170px,1fr)_150px_100px] xl:items-center">
                   <div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">{initials(user.name, user.username)}</div><div className="min-w-0"><p className="truncate text-sm font-semibold text-foreground">{user.name || "Usuário sem nome"}</p><p className="truncate text-xs text-muted-foreground">@{user.username || user.email || user.openId}</p></div></div>
                   <div><Badge variant="outline" className={user.role === "admin" ? "border-primary/50 text-primary" : ""}>{user.role === "admin" ? "Administrador" : "Operador"}</Badge></div>
                   <div><Badge variant={user.isActive ? "outline" : "secondary"} className={user.isActive ? "border-emerald-500/40 text-emerald-500" : ""}>{user.isActive ? "Ativo" : "Inativo"}</Badge></div>
+                  <div><Badge variant={user.twoFactorStatus === "enabled" ? "outline" : "secondary"} className={user.twoFactorStatus === "enabled" ? "border-emerald-500/40 text-emerald-500" : user.twoFactorStatus === "pending" ? "border-amber-500/40 text-amber-500" : "text-muted-foreground"}>{user.twoFactorStatus === "enabled" ? "2FA ativo" : user.twoFactorStatus === "pending" ? "2FA pendente" : "Sem 2FA"}</Badge></div>
                   <div className="text-xs text-muted-foreground"><p className="flex items-center gap-1.5 text-foreground"><Smartphone className="h-3.5 w-3.5 text-primary" />{user.phone ? formatPhone(user.phone.slice(2)) : "Não informado"}</p><p className="mt-1">WhatsApp: <span className={user.whatsappAlerts && user.phone ? "text-emerald-500" : "text-muted-foreground"}>{user.whatsappAlerts && user.phone ? "Ativo" : "Desativado"}</span></p></div>
                   <div className="text-xs text-muted-foreground">{user.lastSignedIn.toLocaleString("pt-BR")}</div>
                   <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => openEdit(user)}><Pencil className="mr-2 h-3.5 w-3.5" />Editar</Button>{user.whatsappAlerts === 1 && <Button variant="ghost" size="sm" disabled={!canTest || testWhatsApp.isPending} onClick={() => testWhatsApp.mutate({ userId: user.id })} title={canTest ? "Enviar mensagem de teste" : "Configure um telefone válido"}><Smartphone className="mr-1.5 h-3.5 w-3.5" />Teste</Button>}</div>

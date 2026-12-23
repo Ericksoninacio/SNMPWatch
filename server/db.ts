@@ -219,6 +219,11 @@ export async function listUsers() {
       loginMethod: users.loginMethod,
       role: users.role,
       isActive: users.isActive,
+      twoFactorStatus: sql<"enabled" | "pending" | "disabled">`CASE
+        WHEN ${users.twoFactorEnabled} = 1 AND ${users.twoFactorConfirmedAt} IS NOT NULL THEN 'enabled'
+        WHEN ${users.twoFactorPendingSecret} IS NOT NULL THEN 'pending'
+        ELSE 'disabled'
+      END`,
       phone: users.phone,
       whatsappAlerts: users.whatsappAlerts,
       createdAt: users.createdAt,

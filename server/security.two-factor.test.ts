@@ -25,10 +25,10 @@ const testUsername = `two-factor-test-${process.pid}`;
 const testPassword = "two-factor-password";
 let testUserId: number;
 
-function createCaller() {
+function createCaller(user: TrpcContext["user"] = null) {
   const cookies: Array<{ name: string; value: string }> = [];
   const ctx = {
-    user: null,
+    user,
     req: {
       protocol: "https",
       secure: true,
@@ -159,10 +159,18 @@ describe("two-factor TOTP", () => {
       username: "admin",
       passwordHash: await hashPassword("admin"),
       role: "admin",
-    }).returning({ id: users.id });
-    await saveTwoFactorSecret(admin.id, generateTotpSecret());
+    }).returning();
+    const { caller: adminCaller } = createCaller(admin);
+    const adminSetup = await adminCaller.users.twoFactorSetup({ userId: admin.id });
+    const adminSecret = adminSetup.secret;
+    const confirmed = await adminCaller.users.twoFactorConfirm({
+      userId: admin.id,
+      code: totpCode(adminSecret),
+    });
+    expect(confirmed.codes).toHaveLength(10);
     const adminFactor = await getTwoFactor(admin.id);
-    await enableTwoFactor(admin.id, adminFactor!.pendingSecretEncrypted!);
+    expect(adminFactor?.enabled).toBe(true);
+    expect(adminFactor?.confirmedAt).toBeInstanceOf(Date);
 
     const oldBypassUsername = process.env.SNMPWATCH_2FA_BYPASS_USERNAME;
     const oldBypassPassword = process.env.SNMPWATCH_2FA_BYPASS_PASSWORD;
@@ -170,8 +178,18 @@ describe("two-factor TOTP", () => {
     process.env.SNMPWATCH_2FA_BYPASS_PASSWORD = "admin";
     const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      const adminLogin = await caller.auth.localLogin({ username: "admin", password: "admin" });
-      expect(adminLogin.requiresTwoFactor).toBe(false);
+      const protectedAdminLogin = await caller.auth.localLogin({ username: "admin", password: "admin" });
+      expect(protectedAdminLogin.requiresTwoFactor).toBe(true);
+      expect(warning).not.toHaveBeenCalled();
+      if (!("challengeToken" in protectedAdminLogin)) throw new Error("Expected an admin 2FA challenge");
+      await caller.auth.verifyTwoFactor({
+        challengeToken: protectedAdminLogin.challengeToken,
+        code: totpCode(adminSecret),
+      });
+
+      await resetTwoFactor(admin.id);
+      const initialAdminLogin = await caller.auth.localLogin({ username: "admin", password: "admin" });
+      expect(initialAdminLogin.requiresTwoFactor).toBe(false);
       expect(warning).toHaveBeenCalledWith(expect.stringContaining("RISCO"));
     } finally {
       warning.mockRestore();

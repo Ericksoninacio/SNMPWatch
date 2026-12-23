@@ -189,19 +189,22 @@ export const appRouter = router({
         }
         await clearLoginFailures(input.username, ipAddress);
         const factor = await getTwoFactor(user.id);
-        // SECURITY RISK: the requested admin/admin 2FA bypass is deliberately
-        // retained as a legacy emergency path. Never expose this app publicly.
-        // Prefer configuring SNMPWATCH_2FA_BYPASS_USERNAME/PASSWORD in production.
+        // SECURITY RISK: the requested admin/admin bypass remains only for the
+        // initial account before 2FA is confirmed. It must never skip an active factor.
         const bypassUsername = process.env.SNMPWATCH_2FA_BYPASS_USERNAME || "admin";
         const bypassPassword = process.env.SNMPWATCH_2FA_BYPASS_PASSWORD || "admin";
+        const hasConfirmedTwoFactor = Boolean(
+          factor?.enabled && factor.confirmedAt && factor.secretEncrypted
+        );
         const bypassTwoFactorForInitialAdmin =
+          !hasConfirmedTwoFactor &&
           user.username === "admin" &&
           user.username === bypassUsername &&
           input.password === bypassPassword;
         if (bypassTwoFactorForInitialAdmin) {
           console.warn("[Security] RISCO: bypass 2FA admin/admin usado. Não exponha o SNMPWatch publicamente; configure SNMPWATCH_2FA_BYPASS_USERNAME/PASSWORD.");
         }
-        if (factor?.enabled && factor.confirmedAt && factor.secretEncrypted && !bypassTwoFactorForInitialAdmin) return { success: true as const, requiresTwoFactor: true as const, challengeToken: await createTwoFactorChallenge(user.id) };
+        if (hasConfirmedTwoFactor) return { success: true as const, requiresTwoFactor: true as const, challengeToken: await createTwoFactorChallenge(user.id) };
         const token = await createLocalSession(user.username!, { ipAddress, userAgent: ctx.req.get("user-agent") });
         ctx.res.cookie(LOCAL_COOKIE_NAME, token, {
           ...getSessionCookieOptions(ctx.req),
@@ -283,7 +286,21 @@ export const appRouter = router({
         await recordAudit({ eventType: "ADMIN_ACTION", result: "SUCCESS", description: "Cadastro 2FA criado ou renovado por administrador", userId: ctx.user.id, username: ctx.user.username });
         return { secret, account: target.username || target.email || String(target.id), otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(target.username || String(target.id))}?secret=${secret}&issuer=SNMPWatch` };
       }),
-    create: adminProcedure
+    twoFactorConfirm: adminProcedure
+      .input(z.object({ userId: z.number().int().positive(), code: z.string().regex(/^\d{6}$/) }))
+      .mutation(async ({ input, ctx }) => {
+        const target = await getUserById(input.userId);
+        if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado" });
+        const factor = await getTwoFactor(target.id);
+        if (!factor?.pendingSecretEncrypted) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Inicie a configuração do 2FA" });
+        const step = verifyTotp(decryptSecret(factor.pendingSecretEncrypted), input.code);
+        if (step === null) throw new TRPCError({ code: "BAD_REQUEST", message: "Código inválido" });
+        await enableTwoFactor(target.id, factor.pendingSecretEncrypted);
+        const codes = await createRecoveryCodes(target.id);
+        await recordAudit({ eventType: "ADMIN_ACTION", result: "SUCCESS", description: `2FA ativado pelo administrador para ${target.username || target.id}`, userId: ctx.user.id, username: ctx.user.username });
+        return { codes };
+      }),
+      create: adminProcedure
       .input(
         z.object({
           username: z
