@@ -11,6 +11,8 @@ export type Theme = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
 const STORAGE_KEY = "snmpwatch-theme";
+const GLASS_STORAGE_KEY = "snmpwatch-glass-intensity";
+export const DEFAULT_GLASS_INTENSITY = 45;
 
 interface ThemeContextType {
   theme: Theme;
@@ -18,6 +20,8 @@ interface ThemeContextType {
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
   switchable: boolean;
+  glassIntensity: number;
+  setGlassIntensity: (value: number) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -45,6 +49,21 @@ function readStoredTheme(defaultTheme: Theme): Theme {
   }
 }
 
+function clampGlassIntensity(value: number) {
+  if (!Number.isFinite(value)) return DEFAULT_GLASS_INTENSITY;
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+function readStoredGlassIntensity(): number {
+  try {
+    const raw = localStorage.getItem(GLASS_STORAGE_KEY);
+    if (raw === null) return DEFAULT_GLASS_INTENSITY;
+    return clampGlassIntensity(Number(raw));
+  } catch {
+    return DEFAULT_GLASS_INTENSITY;
+  }
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = "light",
@@ -56,6 +75,11 @@ export function ThemeProvider({
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() =>
     typeof window === "undefined" ? "light" : getSystemTheme()
   );
+  const [glassIntensity, setGlassIntensityState] = useState<number>(() =>
+    typeof window === "undefined"
+      ? DEFAULT_GLASS_INTENSITY
+      : readStoredGlassIntensity()
+  );
   const resolvedTheme: ResolvedTheme = theme === "system" ? systemTheme : theme;
 
   const applyTheme = useCallback((resolved: ResolvedTheme) => {
@@ -63,9 +87,20 @@ export function ThemeProvider({
     document.documentElement.style.colorScheme = resolved;
   }, []);
 
+  const applyGlassIntensity = useCallback((intensity: number) => {
+    const level = clampGlassIntensity(intensity);
+    const root = document.documentElement;
+    root.style.setProperty("--glass-level", String(level / 100));
+    root.dataset.liquidGlass = level > 0 ? "on" : "off";
+  }, []);
+
   useEffect(() => {
     applyTheme(resolvedTheme);
   }, [applyTheme, resolvedTheme]);
+
+  useEffect(() => {
+    applyGlassIntensity(glassIntensity);
+  }, [applyGlassIntensity, glassIntensity]);
 
   useEffect(() => {
     if (theme !== "system") return;
@@ -92,9 +127,35 @@ export function ThemeProvider({
     setTheme(resolvedTheme === "dark" ? "light" : "dark");
   }, [resolvedTheme, setTheme]);
 
+  const setGlassIntensity = useCallback((nextValue: number) => {
+    const clamped = clampGlassIntensity(nextValue);
+    setGlassIntensityState(clamped);
+    try {
+      localStorage.setItem(GLASS_STORAGE_KEY, String(clamped));
+    } catch {
+      // Preferência permanece em memória quando o armazenamento está indisponível.
+    }
+  }, []);
+
   const value = useMemo(
-    () => ({ theme, resolvedTheme, setTheme, toggleTheme, switchable }),
-    [theme, resolvedTheme, setTheme, toggleTheme, switchable]
+    () => ({
+      theme,
+      resolvedTheme,
+      setTheme,
+      toggleTheme,
+      switchable,
+      glassIntensity,
+      setGlassIntensity,
+    }),
+    [
+      theme,
+      resolvedTheme,
+      setTheme,
+      toggleTheme,
+      switchable,
+      glassIntensity,
+      setGlassIntensity,
+    ]
   );
 
   return (

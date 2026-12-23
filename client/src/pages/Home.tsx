@@ -26,6 +26,7 @@ import {
   Plus,
   RadioTower,
   RefreshCw,
+  Repeat,
   ServerCog,
   Sun,
   Sunrise,
@@ -103,6 +104,21 @@ type OperationalPriorityItem = {
   status: string;
 };
 
+type RecurringAlertItem = {
+  id: number;
+  deviceId: number;
+  deviceName: string | null;
+  deviceType: string | null;
+  ipAddress: string | null;
+  location: string | null;
+  type: string;
+  severity: string;
+  description: string;
+  status: string;
+  lastSeenAt: Date | string | null;
+  occurrenceCount: number;
+};
+
 export default function Home() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
@@ -113,6 +129,12 @@ export default function Home() {
   const devicesQuery = trpc.devices.list.useQuery(undefined, {
     enabled: Boolean(user),
     refetchInterval: 30_000,
+  });
+  const alertsQuery = trpc.alerts.list.useQuery(undefined, {
+    enabled: Boolean(user),
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
   const weatherConfigQuery = trpc.weather.config.useQuery(undefined, {
     enabled: Boolean(user),
@@ -251,6 +273,18 @@ export default function Home() {
   const collectorActive = Boolean(
     latestCheck && Date.now() - new Date(latestCheck).getTime() < 5 * 60 * 1000
   );
+  const recurringAlerts = (
+    (alertsQuery.data ?? []) as unknown as RecurringAlertItem[]
+  )
+    .filter(item => item.status !== "resolved" && item.occurrenceCount > 1)
+    .sort((left, right) => {
+      if (right.occurrenceCount !== left.occurrenceCount) {
+        return right.occurrenceCount - left.occurrenceCount;
+      }
+      const rightTime = right.lastSeenAt ? new Date(right.lastSeenAt).getTime() : 0;
+      const leftTime = left.lastSeenAt ? new Date(left.lastSeenAt).getTime() : 0;
+      return rightTime - leftTime;
+    });
 
   return (
     <DashboardLayout>
@@ -742,7 +776,191 @@ export default function Home() {
             </CardContent>
           </Card>
         </section>
+
+        <RecurringAlertsRow
+          items={recurringAlerts}
+          isLoading={alertsQuery.isLoading}
+          onViewAll={() => setLocation("/alertas?sort=recurrence")}
+          onOpenDevice={(deviceType, deviceId) =>
+            setLocation(devicePath(deviceType ?? "other", deviceId))
+          }
+        />
     </DashboardLayout>
+  );
+}
+
+function RecurringAlertsRow({
+  items,
+  isLoading,
+  onViewAll,
+  onOpenDevice,
+}: {
+  items: RecurringAlertItem[];
+  isLoading: boolean;
+  onViewAll: () => void;
+  onOpenDevice: (deviceType: string | null, deviceId: number) => void;
+}) {
+  const topItems = items.slice(0, 3);
+  const remaining = items.length - topItems.length;
+
+  return (
+    <Card className="overflow-hidden rounded-2xl border-violet-500/25 bg-card shadow-sm">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
+            <Repeat className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-violet-600 dark:text-violet-400">
+                Prioridade de ajustes TI
+              </p>
+              <Badge
+                variant="outline"
+                className="rounded-full border-violet-500/30 bg-violet-500/10 px-2 py-0 font-mono text-[10px] font-semibold text-violet-700 tabular-nums dark:text-violet-300"
+              >
+                {isLoading ? "…" : items.length}
+              </Badge>
+            </div>
+            <CardTitle className="mt-1 text-base font-semibold text-foreground">
+              Alertas reincidentes
+            </CardTitle>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onViewAll}
+          className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-violet-700 hover:bg-violet-500/10 dark:text-violet-300"
+        >
+          Ver em Alertas
+          <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+        </Button>
+      </CardHeader>
+
+      <CardContent className="p-0">
+        {isLoading ? (
+          <div className="divide-y divide-border/70">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex items-center gap-3 px-[var(--card-padding)] py-3"
+              >
+                <Skeleton className="h-7 w-12 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-1/3" />
+                  <Skeleton className="h-3 w-2/3" />
+                </div>
+                <Skeleton className="h-6 w-20 rounded-full" />
+              </div>
+            ))}
+          </div>
+        ) : topItems.length === 0 ? (
+          <div className="flex items-center gap-2.5 px-[var(--card-padding)] py-4 text-sm text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>
+              Nenhum alerta reincidente ativo no momento. Prioridades da TI em
+              dia.
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-border/70">
+              {topItems.map(item => {
+                const isCritical = item.severity === "critical";
+                const isWarning = item.severity === "warning";
+                const severityDot = isCritical
+                  ? "bg-[#e0403f]"
+                  : isWarning
+                    ? "bg-[#e8a317]"
+                    : "bg-[#2f80ed]";
+                const statusBadge =
+                  item.status === "acknowledged"
+                    ? {
+                        label: "Reconhecido",
+                        className:
+                          "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                      }
+                    : {
+                        label: "Aberto",
+                        className:
+                          "border-destructive/35 bg-destructive/10 text-destructive",
+                      };
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onOpenDevice(item.deviceType, item.deviceId)}
+                    className="flex w-full flex-col gap-2 px-[var(--card-padding)] py-3 text-left transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-4"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <span
+                        className={`inline-flex min-w-[3.25rem] shrink-0 items-center justify-center rounded-full border px-2 py-1 font-mono text-xs font-bold tabular-nums ${
+                          isCritical
+                            ? "border-destructive/35 bg-destructive/10 text-destructive"
+                            : "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                        }`}
+                        title={`${item.occurrenceCount} ocorrências registradas`}
+                      >
+                        ×{item.occurrenceCount}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${severityDot} ${isCritical ? "sev-ping" : ""}`}
+                          />
+                          <p className="truncate text-sm font-semibold text-foreground">
+                            {item.deviceName || `Equipamento #${item.deviceId}`}
+                          </p>
+                          <span className="truncate font-mono text-[11px] text-muted-foreground">
+                            {item.ipAddress || "IP não informado"}
+                            {item.location ? ` · ${item.location}` : ""}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {item.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2.5 pl-[4rem] sm:pl-0">
+                      <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {formatLastContact(item.lastSeenAt)}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${statusBadge.className}`}
+                      >
+                        {statusBadge.label}
+                      </Badge>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {remaining > 0 && (
+              <button
+                type="button"
+                onClick={onViewAll}
+                className="flex w-full items-center justify-between border-t border-border/70 px-[var(--card-padding)] py-2.5 text-xs font-medium text-violet-700 transition hover:bg-violet-500/5 dark:text-violet-300"
+              >
+                <span>
+                  + {remaining}{" "}
+                  {remaining === 1
+                    ? "outro alerta reincidente ativo"
+                    : "outros alertas reincidentes ativos"}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  Priorizar em Alertas
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

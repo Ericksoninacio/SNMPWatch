@@ -812,7 +812,7 @@ function DashboardLayoutContent({
           </div>
         </main>
         <footer
-          className={`fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-[var(--page-padding-x)] py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur ${isCollapsed ? "lg:left-[var(--sidebar-width-icon)]" : "lg:left-[var(--sidebar-width)]"} ${
+          className={`liquid-glass-chrome fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-[var(--page-padding-x)] py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur ${isCollapsed ? "lg:left-[var(--sidebar-width-icon)]" : "lg:left-[var(--sidebar-width)]"} ${
             isWhatsAppRoute ? "max-md:hidden" : ""
           }`}
         >
@@ -905,7 +905,7 @@ function EnvironmentTopbar({
       }`}
     >
       <div className="flex h-16 w-full items-center justify-end px-[var(--page-padding-x)] pt-3 max-md:h-14 max-md:px-0 max-md:pt-0">
-        <div className="flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-14 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
+        <div className="liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-14 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
           {isMobile && (
             <>
               <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />

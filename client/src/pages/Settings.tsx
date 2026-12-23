@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import WhatsAppSettingsPanel from "@/components/WhatsAppSettingsPanel";
+import { useTheme } from "@/contexts/ThemeContext";
 import { trpc } from "@/lib/trpc";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -21,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -336,6 +339,7 @@ export default function Settings() {
           </TabsList>
           <TabsContent value="general">
             <div className="space-y-6">
+              <LiquidGlassSettingsCard />
               <Card className="rounded-2xl border-border bg-card">
                 <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
                   <div>
@@ -928,5 +932,171 @@ export default function Settings() {
           </TabsContent>
         </Tabs>
     </DashboardLayout>
+  );
+}
+
+const LIQUID_GLASS_PRESETS = [
+  { label: "Off", value: 0 },
+  { label: "Sutil", value: 25 },
+  { label: "Equilibrado", value: 50 },
+  { label: "Forte", value: 75 },
+  { label: "Máximo", value: 100 },
+] as const;
+
+function LiquidGlassSettingsCard() {
+  const { glassIntensity, setGlassIntensity } = useTheme();
+  const lastEnabledIntensity = useRef(glassIntensity > 0 ? glassIntensity : 50);
+
+  useEffect(() => {
+    if (glassIntensity > 0) {
+      lastEnabledIntensity.current = glassIntensity;
+    }
+  }, [glassIntensity]);
+
+  const isEnabled = glassIntensity > 0;
+  const approxBlurPx = Math.round((glassIntensity / 100) * 24);
+
+  return (
+    <Card className="rounded-2xl border-border bg-card">
+      <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
+        <div>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Sparkles className="h-5 w-5 text-primary" />
+            Efeito Liquid Glass
+          </CardTitle>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+            Aplica superfícies translúcidas com desfoque, saturação e brilho
+            especular suave em cards, topbar, modais e menus. Funciona nos temas
+            claro e escuro.
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2.5">
+          <Badge
+            variant="outline"
+            className={
+              isEnabled
+                ? "border-primary/40 bg-primary/10 font-mono text-primary tabular-nums"
+                : "font-mono text-muted-foreground tabular-nums"
+            }
+          >
+            {isEnabled ? `${glassIntensity}%` : "Desativado"}
+          </Badge>
+          <Switch
+            checked={isEnabled}
+            onCheckedChange={checked =>
+              setGlassIntensity(checked ? lastEnabledIntensity.current : 0)
+            }
+            aria-label="Ativar efeito Liquid Glass"
+          />
+        </div>
+      </CardHeader>
+
+      <CardContent className="grid gap-6 p-6 lg:grid-cols-[1.25fr_0.95fr]">
+        <div className="space-y-5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label
+                htmlFor="liquid-glass-intensity"
+                className="text-sm font-medium text-foreground"
+              >
+                Intensidade do vidro
+              </Label>
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                {glassIntensity}% · blur {approxBlurPx}px
+              </span>
+            </div>
+            <Slider
+              id="liquid-glass-intensity"
+              value={[glassIntensity]}
+              min={0}
+              max={100}
+              step={5}
+              onValueChange={values => {
+                const next = values[0];
+                if (typeof next === "number") setGlassIntensity(next);
+              }}
+              aria-label="Intensidade do efeito Liquid Glass"
+            />
+            <div className="flex justify-between font-mono text-[10px] text-muted-foreground">
+              <span>0% (sólido)</span>
+              <span>50%</span>
+              <span>100% (intenso)</span>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              Predefinições rápidas
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {LIQUID_GLASS_PRESETS.map(preset => {
+                const active = glassIntensity === preset.value;
+                return (
+                  <Button
+                    key={preset.label}
+                    type="button"
+                    size="sm"
+                    variant={active ? "default" : "outline"}
+                    className="h-8 rounded-xl px-3 text-xs"
+                    onClick={() => setGlassIntensity(preset.value)}
+                  >
+                    {preset.label}{" "}
+                    <span
+                      className={`ml-1 font-mono text-[10px] ${
+                        active
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {preset.value}%
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Aplicado em tempo real em todo o console e salvo localmente neste
+            navegador. Se o sistema operacional estiver com{" "}
+            <em>reduzir transparência</em> ativado, o efeito é suavizado
+            automaticamente para preservar a leitura.
+          </p>
+        </div>
+
+        {/* Pré-visualização ao vivo do efeito */}
+        <div
+          aria-label="Pré-visualização do efeito Liquid Glass"
+          className="relative flex min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border border-border/80 bg-background p-5"
+        >
+          <div className="pointer-events-none absolute -left-8 -top-8 h-32 w-32 rounded-full bg-teal-400/55 blur-2xl dark:bg-teal-400/45" />
+          <div className="pointer-events-none absolute -bottom-8 -right-6 h-36 w-36 rounded-full bg-sky-400/50 blur-2xl dark:bg-sky-500/40" />
+          <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-400/35 blur-2xl dark:bg-indigo-500/35" />
+          <div className="liquid-glass-surface relative z-10 w-full max-w-[260px] rounded-2xl border border-border/80 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                Prévia
+              </span>
+              <span className="font-mono text-[11px] font-semibold text-foreground tabular-nums">
+                {glassIntensity}%
+              </span>
+            </div>
+            <p className="mt-2.5 text-sm font-semibold text-foreground">
+              Switch Core · Online
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Latência 2 ms · 99,98% disponível
+            </p>
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted/70">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{ width: `${Math.max(12, glassIntensity)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

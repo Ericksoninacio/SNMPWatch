@@ -266,7 +266,14 @@ export default function Alertas() {
   const [severityFilter, setSeverityFilter] = useState<Severity | "all">("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<SortKey>("priority");
+  const [sort, setSort] = useState<SortKey>(() => {
+    const requested = new URLSearchParams(window.location.search).get("sort");
+    return requested === "recurrence" ||
+      requested === "recent" ||
+      requested === "oldest"
+      ? requested
+      : "priority";
+  });
   const [grouped, setGrouped] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<Set<number>>(new Set());
