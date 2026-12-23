@@ -6,7 +6,6 @@
 // Porém, o switch do outro lado do cabo normalmente nos enxerga e já foi
 // resolvido (ex.: SW-CORE ifIndex 20 -> SW-COMPRESSOR "gi24"). Este módulo usa
 // essa informação para descobrir quem está do outro lado.
-import { isValidLldpManagementAddress } from "./lldp";
 
 export type InferableLink = {
   id: number;
@@ -110,10 +109,6 @@ export function mergeLldpLinks(
 ) {
   const previousByPort = new Map(previous.map(link => [link.localPort, link]));
   const seen = new Set<number>();
-  const validManagementAddress = (value: string | null) => {
-    const address = value?.trim() ?? "";
-    return address && isValidLldpManagementAddress(address) ? address : null;
-  };
   const merged: StoredLldp[] = collected.map(link => {
     seen.add(link.localPort);
     const old = previousByPort.get(link.localPort);
@@ -126,8 +121,7 @@ export function mergeLldpLinks(
       remoteChassisId: link.remoteChassisId ?? (samePeer ? old!.remoteChassisId : null),
       remoteSystemName: link.remoteSystemName ?? (samePeer ? old!.remoteSystemName : null),
       remoteManagementAddress:
-        validManagementAddress(link.remoteManagementAddress) ??
-        (samePeer ? validManagementAddress(old!.remoteManagementAddress) : null),
+        link.remoteManagementAddress ?? (samePeer ? old!.remoteManagementAddress : null),
       capabilities: link.capabilities ?? (samePeer ? old!.capabilities : null),
       source: "lldp",
       observedAt: now,
@@ -135,12 +129,7 @@ export function mergeLldpLinks(
   });
   for (const old of previous) {
     if (seen.has(old.localPort)) continue;
-    if (now.getTime() - old.observedAt.getTime() < LLDP_STALE_MS) {
-      merged.push({
-        ...old,
-        remoteManagementAddress: validManagementAddress(old.remoteManagementAddress),
-      });
-    }
+    if (now.getTime() - old.observedAt.getTime() < LLDP_STALE_MS) merged.push(old);
   }
   return merged;
 }

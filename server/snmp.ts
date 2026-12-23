@@ -1,6 +1,5 @@
 import * as snmp from "net-snmp";
 import type { Device, InsertDeviceMetric } from "../drizzle/schema";
-import { decodeLldpCapabilities, decodeLldpManagementAddress, lldpPortLabel } from "./lldp";
 import { resolveSnmpProfile } from "./snmpProfiles";
 
 const SYS_OIDS = {
@@ -1100,11 +1099,9 @@ const TOPOLOGY_OIDS = {
   stpPortTable: "1.3.6.1.2.1.17.2.15.1.1",
   rstpPortRole: "1.3.6.1.2.1.17.8.1.1.1.7",
   lldpPortId: "1.0.8802.1.1.2.1.4.1.1.7",
-  lldpPortDescription: "1.0.8802.1.1.2.1.4.1.1.8",
   lldpChassisId: "1.0.8802.1.1.2.1.4.1.1.5",
   lldpSystemName: "1.0.8802.1.1.2.1.4.1.1.9",
-  lldpCapabilities: "1.0.8802.1.1.2.1.4.1.1.12",
-  lldpManagementAddress: "1.0.8802.1.1.2.1.4.2.1.4",
+  lldpManagementAddress: "1.0.8802.1.1.2.1.4.1.1.12",
 };
 
 function topologyText(value: unknown): string | null {
@@ -1247,57 +1244,36 @@ export async function collectTopology(input: {
       input.port,
       TOPOLOGY_OIDS.rstpPortRole
     ),
-    (async () => {
-      // Primeiro coleta as colunas que identificam vizinhos; depois busca os
-      // metadados, limitando a concorrência nos agentes SNMP mais lentos.
-      const identityColumns = await Promise.all([
-        readSubtreeSafely(
-          input.ipAddress,
-          input.community,
-          input.snmpVersion,
-          input.port,
-          TOPOLOGY_OIDS.lldpPortId
-        ),
-        readSubtreeSafely(
-          input.ipAddress,
-          input.community,
-          input.snmpVersion,
-          input.port,
-          TOPOLOGY_OIDS.lldpChassisId
-        ),
-        readSubtreeSafely(
-          input.ipAddress,
-          input.community,
-          input.snmpVersion,
-          input.port,
-          TOPOLOGY_OIDS.lldpSystemName
-        ),
-      ]);
-      const metadataColumns = await Promise.all([
-        readSubtreeSafely(
-          input.ipAddress,
-          input.community,
-          input.snmpVersion,
-          input.port,
-          TOPOLOGY_OIDS.lldpPortDescription
-        ),
-        readSubtreeSafely(
-          input.ipAddress,
-          input.community,
-          input.snmpVersion,
-          input.port,
-          TOPOLOGY_OIDS.lldpCapabilities
-        ),
-        readSubtreeSafely(
-          input.ipAddress,
-          input.community,
-          input.snmpVersion,
-          input.port,
-          TOPOLOGY_OIDS.lldpManagementAddress
-        ),
-      ]);
-      return [...identityColumns, ...metadataColumns];
-    })(),
+    Promise.all([
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpPortId
+      ),
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpChassisId
+      ),
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpSystemName
+      ),
+      readSubtreeSafely(
+        input.ipAddress,
+        input.community,
+        input.snmpVersion,
+        input.port,
+        TOPOLOGY_OIDS.lldpManagementAddress
+      ),
+    ]),
     input.profileKey === INTELBRAS_SG1002_OIDS.profileKey
       ? Promise.all([
           readSubtreeSafely(
@@ -1387,14 +1363,12 @@ export async function collectTopology(input: {
   const readLldp = (
     rows: RawVarbind[],
     field: Exclude<keyof LldpObservation, "localPort">,
-    base: string,
-    parseValue: (value: unknown, suffix: number[]) => string | null = value =>
-      topologyText(value)
+    base: string
   ) => {
     for (const row of rows) {
       const suffix = topologySuffix(row.oid, base);
       const localPort = suffix[1] ?? suffix.at(-2);
-      if (!Number.isInteger(localPort) || localPort < 1) continue;
+      if (!localPort) continue;
       const current: LldpObservation = lldpByPort.get(localPort) ?? {
         localPort,
         remoteChassisId: null,
@@ -1403,47 +1377,17 @@ export async function collectTopology(input: {
         remoteManagementAddress: null,
         capabilities: null,
       };
-      const parsedValue = parseValue(row.value, suffix);
-      if (parsedValue !== null && parsedValue !== "") current[field] = parsedValue;
-      lldpByPort.set(localPort, current);
-    }
-  };
-  const readPortDescriptions = (rows: RawVarbind[]) => {
-    for (const row of rows) {
-      const suffix = topologySuffix(row.oid, TOPOLOGY_OIDS.lldpPortDescription);
-      const localPort = suffix[1] ?? suffix.at(-2);
-      const description = topologyText(row.value)?.trim() ?? "";
-      if (!Number.isInteger(localPort) || localPort < 1 || !description) continue;
-      const current: LldpObservation = lldpByPort.get(localPort) ?? {
-        localPort,
-        remoteChassisId: null,
-        remotePortId: null,
-        remoteSystemName: null,
-        remoteManagementAddress: null,
-        capabilities: null,
-      };
-      current.remotePortId = lldpPortLabel(current.remotePortId, description);
+      current[field] = topologyText(row.value);
       lldpByPort.set(localPort, current);
     }
   };
   // Alguns switches respondem o Port ID mas perdem as colunas de identidade
-  // quando os walks LLDP rodam em paralelo (timeout/descarte).
+  // quando as quatro varreduras LLDP rodam em paralelo (timeout/descarte).
   // Se faltou Chassis ID ou System Name, repete essas colunas uma a uma.
-  if (!lldpRows[0].length && lldpRows.slice(1).some(rows => rows.length > 0)) {
-    console.warn(`[SNMP] ${input.ipAddress} LLDP sem Port ID, mas com outras colunas; repetindo Port ID`);
-    lldpRows[0] = await readSubtreeSafely(
-      input.ipAddress,
-      input.community,
-      input.snmpVersion,
-      input.port,
-      TOPOLOGY_OIDS.lldpPortId
-    );
-  }
   if (lldpRows[0].length > 0) {
     const retryColumns: Array<[number, string]> = [
       [1, TOPOLOGY_OIDS.lldpChassisId],
       [2, TOPOLOGY_OIDS.lldpSystemName],
-      [3, TOPOLOGY_OIDS.lldpPortDescription],
     ];
     for (const [position, oid] of retryColumns) {
       if (lldpRows[position].length > 0) continue;
@@ -1458,20 +1402,12 @@ export async function collectTopology(input: {
     }
   }
   readLldp(lldpRows[0], "remotePortId", TOPOLOGY_OIDS.lldpPortId);
-  readPortDescriptions(lldpRows[3]);
   readLldp(lldpRows[1], "remoteChassisId", TOPOLOGY_OIDS.lldpChassisId);
   readLldp(lldpRows[2], "remoteSystemName", TOPOLOGY_OIDS.lldpSystemName);
   readLldp(
-    lldpRows[4],
-    "capabilities",
-    TOPOLOGY_OIDS.lldpCapabilities,
-    decodeLldpCapabilities
-  );
-  readLldp(
-    lldpRows[5],
+    lldpRows[3],
     "remoteManagementAddress",
-    TOPOLOGY_OIDS.lldpManagementAddress,
-    (value, suffix) => decodeLldpManagementAddress(suffix, value)
+    TOPOLOGY_OIDS.lldpManagementAddress
   );
   return {
     stp: {
