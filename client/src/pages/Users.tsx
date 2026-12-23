@@ -3,6 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
 import {
   Check,
@@ -40,6 +42,14 @@ function initials(name: string | null, username: string | null) {
     .slice(0, 2)
     .map(part => part[0]?.toUpperCase() || "")
     .join("");
+}
+
+function twoFactorBadge(status: "enabled" | "pending" | "disabled") {
+  if (status === "enabled")
+    return { label: "2FA ativo", className: "border-emerald-500/40 text-emerald-500" };
+  if (status === "pending")
+    return { label: "2FA pendente", className: "border-amber-500/40 text-amber-500" };
+  return { label: "Sem 2FA", className: "text-muted-foreground" };
 }
 
 type UserRecord = {
@@ -133,6 +143,15 @@ export default function Users() {
     onError: error => toast.error(error.message),
   });
 
+  const resetCreateForm = () => {
+    setUsername("");
+    setPassword("");
+    setName("");
+    setIsAdmin(false);
+    setPhone("");
+    setWhatsappAlerts(false);
+  };
+
   const openEdit = (user: UserRecord) => {
     setEditing({
       ...user,
@@ -207,16 +226,46 @@ export default function Users() {
           <div className="space-y-5">
             <Card className="rounded-2xl border-border bg-card shadow-sm">
               <CardHeader className="border-b border-border/70 pb-4"><CardTitle className="text-base">Cadastrar usuário</CardTitle></CardHeader>
-              <CardContent className="pt-5">
-                <form className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={submitCreate} autoComplete="off">
-                  <label className={labelClass}>Nome<input className={inputClass} placeholder="Nome completo" value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
-                  <label className={labelClass}>Usuário<input className={inputClass} placeholder="ex.: operador.ti" value={username} onChange={event => setUsername(event.target.value)} required autoComplete="off" /></label>
-                  <label className={labelClass}>Senha<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Senha de acesso" type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} required autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></label>
-                  <label className={labelClass}>Telefone com DDD<input className={inputClass} placeholder="(65) 99999-9999" value={phone} onChange={event => { const next = formatPhone(event.target.value); setPhone(next); if (!isValidPhone(next)) setWhatsappAlerts(false); }} inputMode="tel" autoComplete="off" /><span className="text-[11px] text-muted-foreground">Aceita telefone móvel ou fixo brasileiro.</span></label>
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-3 md:col-span-2 xl:col-span-4">
-                    <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={whatsappAlerts} disabled={!isValidPhone(phone)} onChange={event => setWhatsappAlerts(event.target.checked)} /> Receber alertas por WhatsApp</label>
-                    <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={isAdmin} onChange={event => setIsAdmin(event.target.checked)} /> Administrador</label>
-                    <Button type="submit" disabled={create.isPending} className="ml-auto">Cadastrar</Button>
+              <CardContent className="space-y-6 pt-5">
+                <form className="space-y-6" onSubmit={submitCreate} autoComplete="off">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <label className={labelClass}>Nome<input className={inputClass} placeholder="Nome completo" value={name} onChange={event => setName(event.target.value)} autoComplete="off" /></label>
+                    <label className={labelClass}>Usuário *<input className={inputClass} placeholder="ex.: operador.ti" value={username} onChange={event => setUsername(event.target.value)} required autoComplete="off" /></label>
+                    <label className={labelClass}>Senha *<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Senha de acesso" type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} required autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div><span className="text-[11px] text-muted-foreground">Recomendado: 8 ou mais caracteres, com letras e números.</span></label>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-foreground">Contato e notificações</p>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <label className={labelClass}>Telefone com DDD<input className={inputClass} placeholder="(65) 99999-9999" value={phone} onChange={event => { const next = formatPhone(event.target.value); setPhone(next); if (!isValidPhone(next)) setWhatsappAlerts(false); }} inputMode="tel" autoComplete="off" /><span className="text-[11px] text-muted-foreground">Aceita telefone móvel ou fixo brasileiro.</span></label>
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-foreground">Alertas por WhatsApp</p>
+                          <p className="text-xs text-muted-foreground">{isValidPhone(phone) ? "Envia avisos de alerta para o telefone informado." : "Informe um telefone válido para habilitar."}</p>
+                        </div>
+                        <Switch checked={whatsappAlerts} disabled={!isValidPhone(phone)} onCheckedChange={setWhatsappAlerts} aria-label="Receber alertas por WhatsApp" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-foreground">Permissões</p>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3 sm:max-w-sm">
+                      <div>
+                        <p className="text-sm font-medium text-foreground">Administrador</p>
+                        <p className="text-xs text-muted-foreground">Acesso completo a usuários e auditoria.</p>
+                      </div>
+                      <Switch checked={isAdmin} onCheckedChange={setIsAdmin} aria-label="Definir como administrador" />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-3">
+                    <Button type="button" variant="ghost" onClick={resetCreateForm} disabled={create.isPending}>Limpar</Button>
+                    <Button type="submit" disabled={create.isPending}>{create.isPending ? "Cadastrando…" : "Cadastrar"}</Button>
                   </div>
                 </form>
               </CardContent>
@@ -225,12 +274,69 @@ export default function Users() {
             {editing && (
               <Card className="rounded-2xl border-primary/30 bg-card shadow-sm">
                 <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-4"><CardTitle className="text-base">Editar usuário</CardTitle><Button variant="ghost" size="icon" onClick={() => setEditing(null)} aria-label="Cancelar edição"><X className="h-4 w-4" /></Button></CardHeader>
-                <CardContent className="pt-5"><form className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={submitUpdate} autoComplete="off">
-                  <label className={labelClass}>Nome<input className={inputClass} value={editing.name ?? ""} onChange={event => setEditing({ ...editing, name: event.target.value })} autoComplete="off" /></label>
-                  <label className={labelClass}>Usuário<input className={inputClass} value={editing.username ?? ""} onChange={event => setEditing({ ...editing, username: event.target.value })} required autoComplete="off" /></label>
-                  <label className={labelClass}>Nova senha<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Deixe vazio para manter" type={showEditPassword ? "text" : "password"} value={editPassword} onChange={event => setEditPassword(event.target.value)} autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowEditPassword(value => !value)} aria-label={showEditPassword ? "Ocultar senha" : "Mostrar senha"}>{showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></label>
-                  <label className={labelClass}>Telefone com DDD<input className={inputClass} value={editing.phone ?? ""} onChange={event => { const next = formatPhone(event.target.value); setEditing({ ...editing, phone: next, whatsappAlerts: isValidPhone(next) ? editing.whatsappAlerts : 0 }); }} inputMode="tel" autoComplete="off" /><span className="flex items-center gap-2 pt-1 text-xs text-muted-foreground"><input type="checkbox" checked={Boolean(editing.whatsappAlerts)} disabled={!isValidPhone(editing.phone ?? "")} onChange={event => setEditing({ ...editing, whatsappAlerts: event.target.checked ? 1 : 0 })} /> Receber alertas por WhatsApp</span></label>
-                  <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-4"><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={editing.role === "admin"} onChange={event => setEditing({ ...editing, role: event.target.checked ? "admin" : "user" })} disabled={editing.id === me.data.id} /> Administrador</label><label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={Boolean(editing.isActive)} onChange={event => setEditing({ ...editing, isActive: event.target.checked ? 1 : 0 })} disabled={editing.id === me.data.id} /> Usuário ativo</label><Button type="button" variant="outline" disabled={setupTwoFactor.isPending} onClick={() => setupTwoFactor.mutate({ userId: editing.id })}><ShieldCheck className="mr-2 h-4 w-4" />{setupTwoFactor.isPending ? "Gerando…" : "Configurar / renovar 2FA"}</Button><Button type="submit" disabled={update.isPending} className="ml-auto"><Check className="mr-2 h-4 w-4" />Salvar alterações</Button></div>
+                <CardContent className="pt-5"><form className="space-y-6" onSubmit={submitUpdate} autoComplete="off">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <label className={labelClass}>Nome<input className={inputClass} value={editing.name ?? ""} onChange={event => setEditing({ ...editing, name: event.target.value })} autoComplete="off" /></label>
+                    <label className={labelClass}>Usuário *<input className={inputClass} value={editing.username ?? ""} onChange={event => setEditing({ ...editing, username: event.target.value })} required autoComplete="off" /></label>
+                    <label className={labelClass}>Nova senha<div className="relative"><input className={`${inputClass} pr-10`} placeholder="Deixe vazio para manter" type={showEditPassword ? "text" : "password"} value={editPassword} onChange={event => setEditPassword(event.target.value)} autoComplete="new-password" /><button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowEditPassword(value => !value)} aria-label={showEditPassword ? "Ocultar senha" : "Mostrar senha"}>{showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div><span className="text-[11px] text-muted-foreground">Deixe em branco para manter a senha atual.</span></label>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-foreground">Contato e notificações</p>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <label className={labelClass}>Telefone com DDD<input className={inputClass} value={editing.phone ?? ""} onChange={event => { const next = formatPhone(event.target.value); setEditing({ ...editing, phone: next, whatsappAlerts: isValidPhone(next) ? editing.whatsappAlerts : 0 }); }} inputMode="tel" autoComplete="off" /></label>
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-foreground">Alertas por WhatsApp</p>
+                          <p className="text-xs text-muted-foreground">{isValidPhone(editing.phone ?? "") ? "Envia avisos de alerta para o telefone informado." : "Informe um telefone válido para habilitar."}</p>
+                        </div>
+                        <Switch checked={Boolean(editing.whatsappAlerts)} disabled={!isValidPhone(editing.phone ?? "")} onCheckedChange={checked => setEditing({ ...editing, whatsappAlerts: checked ? 1 : 0 })} aria-label="Receber alertas por WhatsApp" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-foreground">Permissões e segurança</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Administrador</p>
+                          <p className="text-xs text-muted-foreground">Acesso completo a usuários e auditoria.</p>
+                        </div>
+                        <Switch checked={editing.role === "admin"} disabled={editing.id === me.data.id} onCheckedChange={checked => setEditing({ ...editing, role: checked ? "admin" : "user" })} aria-label="Definir como administrador" />
+                      </div>
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Usuário ativo</p>
+                          <p className="text-xs text-muted-foreground">Desative para bloquear o acesso sem excluir a conta.</p>
+                        </div>
+                        <Switch checked={Boolean(editing.isActive)} disabled={editing.id === me.data.id} onCheckedChange={checked => setEditing({ ...editing, isActive: checked ? 1 : 0 })} aria-label="Usuário ativo" />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-primary" />
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Autenticação em dois fatores</p>
+                          <p className="text-xs text-muted-foreground">Status atual: {twoFactorBadge(editing.twoFactorStatus).label.toLowerCase()}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className={twoFactorBadge(editing.twoFactorStatus).className}>{twoFactorBadge(editing.twoFactorStatus).label}</Badge>
+                        <Button type="button" variant="outline" size="sm" disabled={setupTwoFactor.isPending} onClick={() => setupTwoFactor.mutate({ userId: editing.id })}>{setupTwoFactor.isPending ? "Gerando…" : "Configurar / renovar"}</Button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-3">
+                    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancelar</Button>
+                    <Button type="submit" disabled={update.isPending}><Check className="mr-2 h-4 w-4" />{update.isPending ? "Salvando…" : "Salvar alterações"}</Button>
+                  </div>
                 </form></CardContent>
               </Card>
             )}
@@ -256,7 +362,7 @@ export default function Users() {
                   <div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">{initials(user.name, user.username)}</div><div className="min-w-0"><p className="truncate text-sm font-semibold text-foreground">{user.name || "Usuário sem nome"}</p><p className="truncate text-xs text-muted-foreground">@{user.username || user.email || user.openId}</p></div></div>
                   <div><Badge variant="outline" className={user.role === "admin" ? "border-primary/50 text-primary" : ""}>{user.role === "admin" ? "Administrador" : "Operador"}</Badge></div>
                   <div><Badge variant={user.isActive ? "outline" : "secondary"} className={user.isActive ? "border-emerald-500/40 text-emerald-500" : ""}>{user.isActive ? "Ativo" : "Inativo"}</Badge></div>
-                  <div><Badge variant={user.twoFactorStatus === "enabled" ? "outline" : "secondary"} className={user.twoFactorStatus === "enabled" ? "border-emerald-500/40 text-emerald-500" : user.twoFactorStatus === "pending" ? "border-amber-500/40 text-amber-500" : "text-muted-foreground"}>{user.twoFactorStatus === "enabled" ? "2FA ativo" : user.twoFactorStatus === "pending" ? "2FA pendente" : "Sem 2FA"}</Badge></div>
+                  <div><Badge variant={user.twoFactorStatus === "enabled" ? "outline" : "secondary"} className={twoFactorBadge(user.twoFactorStatus).className}>{twoFactorBadge(user.twoFactorStatus).label}</Badge></div>
                   <div className="text-xs text-muted-foreground"><p className="flex items-center gap-1.5 text-foreground"><Smartphone className="h-3.5 w-3.5 text-primary" />{user.phone ? formatPhone(user.phone.slice(2)) : "Não informado"}</p><p className="mt-1">WhatsApp: <span className={user.whatsappAlerts && user.phone ? "text-emerald-500" : "text-muted-foreground"}>{user.whatsappAlerts && user.phone ? "Ativo" : "Desativado"}</span></p></div>
                   <div className="text-xs text-muted-foreground">{user.lastSignedIn.toLocaleString("pt-BR")}</div>
                   <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => openEdit(user)}><Pencil className="mr-2 h-3.5 w-3.5" />Editar</Button>{user.whatsappAlerts === 1 && <Button variant="ghost" size="sm" disabled={!canTest || testWhatsApp.isPending} onClick={() => testWhatsApp.mutate({ userId: user.id })} title={canTest ? "Enviar mensagem de teste" : "Configure um telefone válido"}><Smartphone className="mr-1.5 h-3.5 w-3.5" />Teste</Button>}</div>
