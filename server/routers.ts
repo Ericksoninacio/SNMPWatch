@@ -198,7 +198,6 @@ export const appRouter = router({
         );
         const bypassTwoFactorForInitialAdmin =
           !hasConfirmedTwoFactor &&
-          user.username === "admin" &&
           user.username === bypassUsername &&
           input.password === bypassPassword;
         if (bypassTwoFactorForInitialAdmin) {
