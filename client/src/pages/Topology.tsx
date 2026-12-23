@@ -44,6 +44,22 @@ function ipSortKey(ip: string | null) {
   return parts.length === 4 && parts.every(Number.isFinite) ? parts.reduce((value, part) => value * 256 + part, 0) : Number.MAX_SAFE_INTEGER;
 }
 
+function isIpAddress(value: string | null) {
+  const address = value?.trim() ?? "";
+  const ipv4 = address.split(".");
+  if (
+    ipv4.length === 4 &&
+    ipv4.every(part => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255)
+  ) return true;
+  if (!address.includes(":")) return false;
+  try {
+    new URL(`http://[${address}]/`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function normalizeTopologyIdentity(value: string | null | undefined) {
   return (value ?? "")
     .trim()
@@ -382,6 +398,8 @@ export default function Topology() {
       localPort: string | null;
       localPortIndex: number | null;
       remotePort: string | null;
+      capabilities: string | null;
+      managementAddress: string | null;
       source: string;
       matchMethod: string | null;
     };
@@ -393,6 +411,8 @@ export default function Topology() {
       localPort: string | null;
       localPortIndex: number;
       remotePort: string | null;
+      capabilities: string | null;
+      managementAddress: string | null;
       source: string;
       matchMethod: null;
       resolved: false;
@@ -419,6 +439,8 @@ export default function Topology() {
       remotePort: string | null,
       source: string,
       matchMethod: string | null,
+      capabilities: string | null,
+      managementAddress: string | null,
     ) => {
       const neighbor = devicesById.get(neighborId);
       if (!neighbor || neighborId === deviceId) return;
@@ -431,6 +453,8 @@ export default function Topology() {
         localPort,
         localPortIndex,
         remotePort,
+        capabilities,
+        managementAddress,
         source,
         matchMethod,
       });
@@ -445,10 +469,17 @@ export default function Topology() {
       const remotePort = link.remotePortId?.trim() || null;
 
       if (remoteId !== undefined && devicesById.has(remoteId)) {
-        addResolvedNeighbor(link.deviceId, remoteId, localPort, link.localPort || null, remotePort, link.source, link.matchMethod);
+        addResolvedNeighbor(link.deviceId, remoteId, localPort, link.localPort || null, remotePort, link.source, link.matchMethod, link.capabilities, link.remoteManagementAddress);
         // O LLDP é direcionado no banco, mas no mapa o enlace representa uma conexão
         // entre dois equipamentos; registre a mesma conexão nos dois lados.
-        addResolvedNeighbor(remoteId, link.deviceId, remotePort, null, localPort, link.source, link.matchMethod);
+        const reverseObservation = graph.links.find(candidate => {
+          if (candidate.deviceId !== remoteId) return false;
+          const candidateRemoteId = candidate.remoteDeviceId
+            ?? topologyIdentityKeys(candidate.remoteSystemName).map(key => devicesByName.get(key)).find(id => id !== undefined)
+            ?? topologyIdentityKeys(candidate.remoteManagementAddress).map(key => devicesByIp.get(key)).find(id => id !== undefined);
+          return candidateRemoteId === link.deviceId;
+        });
+        addResolvedNeighbor(remoteId, link.deviceId, remotePort, null, localPort, link.source, link.matchMethod, reverseObservation?.capabilities ?? null, reverseObservation?.remoteManagementAddress ?? null);
         continue;
       }
 
@@ -456,11 +487,13 @@ export default function Topology() {
       unresolvedByDevice.get(link.deviceId)?.set(unresolvedKey, {
         deviceId: null,
         name: link.remoteSystemName,
-        ipAddress: link.remoteManagementAddress,
+        ipAddress: isIpAddress(link.remoteManagementAddress) ? link.remoteManagementAddress : null,
         macAddress: link.remoteChassisId,
         localPort,
         localPortIndex: link.localPort,
         remotePort,
+        capabilities: link.capabilities,
+        managementAddress: link.remoteManagementAddress,
         source: link.source,
         matchMethod: null,
         resolved: false,

@@ -77,4 +77,31 @@ describe("mergeLldpLinks", () => {
     const [link] = mergeLldpLinks([stored()], [fresh({ remotePortId: "Gi1/0/1" })], now);
     expect(link.remoteSystemName).toBeNull();
   });
+  it("descarta endereço de gerência inválido herdado da coleta antiga", () => {
+    const now = new Date(t0.getTime() + 60_000);
+    const [link] = mergeLldpLinks(
+      [stored({ remoteManagementAddress: "8" })],
+      [fresh()],
+      now
+    );
+    expect(link.remoteManagementAddress).toBeNull();
+  });
+  it("limpa endereço inválido em vínculo mantido sem leitura nesta coleta", () => {
+    const now = new Date(t0.getTime() + 60_000);
+    const [link] = mergeLldpLinks(
+      [stored({ remoteManagementAddress: "00:10" })],
+      [],
+      now
+    );
+    expect(link.remoteManagementAddress).toBeNull();
+  });
+  it("preserva endereço de gerência MAC válido", () => {
+    const now = new Date(t0.getTime() + 60_000);
+    const [link] = mergeLldpLinks(
+      [stored()],
+      [fresh({ remoteManagementAddress: "54:f0:b1:cf:8e:74" })],
+      now
+    );
+    expect(link.remoteManagementAddress).toBe("54:f0:b1:cf:8e:74");
+  });
 });
