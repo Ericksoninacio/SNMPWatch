@@ -43,6 +43,12 @@
 
 :root {
   color-scheme: light;
+  --page-padding-top: 24px;
+  --page-padding-x: 24px;
+  --page-padding-bottom: 32px;
+  --section-gap: 24px;
+  --card-gap: 16px;
+  --card-padding: 20px;
   --primary: #0d9488;
   --primary-foreground: #eff9f7;
   --sidebar-primary: #0d9488;
@@ -75,6 +81,13 @@
   --sidebar-border: #23636a;
   --sidebar-ring: #5eead4;
   --radius: 0.75rem;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --page-padding-x: 16px;
+    --section-gap: 16px;
+  }
 }
 
 .dark {
@@ -167,6 +180,33 @@
 }
 
 @layer components {
+  .app-page-content {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--section-gap);
+    padding: var(--page-padding-top) var(--page-padding-x)
+      var(--page-padding-bottom);
+  }
+
+  /* Variante explícita para telas full-height no mobile sem scroll da página
+     inteira (ex.: /whatsapp). No desktop, mantém o mesmo alinhamento lateral
+     e superior das demais rotas. */
+  .app-page-content--flush {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  @media (max-width: 767px) {
+    .app-page-content--flush {
+      height: 100%;
+      padding: 0;
+      gap: 0;
+      overflow: hidden;
+    }
+  }
+
   .container {
     width: 100%;
     margin-left: auto;
@@ -277,6 +317,11 @@
   [data-slot="sidebar"],
   [data-slot="sidebar-content"] {
     display: none !important;
+  }
+
+  .app-page-content {
+    padding: 0 !important;
+    gap: 0 !important;
   }
 
   .network-print-report {

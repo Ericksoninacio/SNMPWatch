@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -330,18 +331,23 @@ export default function WindowsComputerDetail() {
   const hasAgentContact = Boolean(device?.agentLastSeenAt);
   const statusLabel = hasAgentContact && device?.status === "online" ? "Online" : "Aguardando agente";
 
-  if (devicesQuery.isLoading) return <DashboardLayout><div className="p-8 text-sm text-muted-foreground">Carregando computador…</div></DashboardLayout>;
-  if (!device || device.source !== "glpi") return <DashboardLayout><div className="mx-auto max-w-3xl px-6 py-12"><p className="text-sm text-muted-foreground">Computador não encontrado.</p><Button className="mt-5 h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm hover:bg-primary/90" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores</Button></div></DashboardLayout>;
+  if (devicesQuery.isLoading) return <DashboardLayout><div className="rounded-2xl border border-border bg-card p-[var(--card-padding)] text-sm text-muted-foreground">Carregando computador…</div></DashboardLayout>;
+  if (!device || device.source !== "glpi") return <DashboardLayout><div className="rounded-2xl border border-border bg-card p-[var(--card-padding)]"><p className="text-sm text-muted-foreground">Computador não encontrado.</p><Button className="mt-5 h-10 rounded-xl bg-primary px-4 font-semibold text-primary-foreground shadow-sm hover:bg-primary/90" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores</Button></div></DashboardLayout>;
 
   return <DashboardLayout>
-    <div className="mx-auto max-w-[1500px] px-5 py-7 lg:px-9 lg:py-9">
-      <Button className="mb-6 h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 hover:shadow-md" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores</Button>
-      <header className="mb-7 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-        <div><div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Detalhes da estação</div><h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">{device.name}</h1><p className="mt-2 text-sm text-muted-foreground">{device.ipAddress || "IP não informado"} · {device.domainName || "Domínio não informado"} · origem patrimonial GLPI</p></div>
+    <PageHeader
+      leading={
+        <Button className="h-10 rounded-xl bg-primary px-4 font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 hover:shadow-md" onClick={() => setLocation("/computadores")}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para Computadores</Button>
+      }
+      kicker="Detalhes da estação"
+      title={device.name}
+      description={`${device.ipAddress || "IP não informado"} · ${device.domainName || "Domínio não informado"} · origem patrimonial GLPI`}
+      actions={
         <Badge variant="outline" className={statusLabel === "Online" ? "w-fit border-emerald-300 px-3 py-1.5 text-emerald-700" : "w-fit px-3 py-1.5"}>{statusLabel === "Online" ? <CheckCircle2 className="mr-1.5 h-4 w-4" /> : <CircleAlert className="mr-1.5 h-4 w-4" />}{statusLabel}</Badge>
-      </header>
+      }
+    />
 
-      <div className="mb-6 grid gap-4 xl:grid-cols-5">
+      <div className="grid gap-[var(--card-gap)] xl:grid-cols-5">
         <ResourceUsageBar icon={Cpu} title="CPU" metric={cpu} detail={device.model || "Utilização do processador"} />
         <ResourceUsageBar icon={MemoryStick} title="RAM" metric={memory} detail={memory ? `${metricText(metricByKey.get("memory_available_gb"))} GB disponíveis` : "Utilização da memória"} tone="text-violet-600" />
         <ResourceUsageBar icon={HardDrive} title="Disco C:" metric={disk} detail={diskTotal ? `${metricText(diskTotal)} ${diskTotal.unit || "GB"} de capacidade` : "Utilização do armazenamento"} tone="text-amber-600" />
@@ -363,6 +369,5 @@ export default function WindowsComputerDetail() {
           <Card className="rounded-2xl border-border/70 shadow-sm"><CardHeader className="border-b border-muted px-6 py-5"><CardTitle className="flex items-center gap-2 text-lg"><Clock3 className="h-5 w-5 text-primary" />Disponibilidade</CardTitle></CardHeader><CardContent className="p-6"><div className="mb-4 flex items-center gap-3"><div className={`h-3 w-3 rounded-full ${statusLabel === "Online" ? "bg-emerald-500" : "bg-amber-500"}`} /><div><p className="font-medium">{statusLabel}</p><p className="text-xs text-muted-foreground">Última verificação: {device.lastCheckedAt ? new Date(device.lastCheckedAt).toLocaleString("pt-BR") : "Não realizada"}</p></div></div><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Tempo ligado</p><p className="mt-1 font-semibold">{formatUptime(uptimeSeconds, uptimeDays)}</p></div><div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Processos</p><p className="mt-1 font-semibold">{metricByKey.get("process_count") ? `${metricText(metricByKey.get("process_count"))} ativos` : "Não informado"}</p></div></div><p className="mt-4 text-sm text-muted-foreground">O agente atualiza CPU, memória, armazenamento e saúde do Windows a cada cinco minutos.</p></CardContent></Card>
         </div>
       </div>
-    </div>
   </DashboardLayout>;
 }

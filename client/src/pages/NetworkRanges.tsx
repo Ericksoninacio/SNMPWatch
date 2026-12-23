@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,33 +46,23 @@ export default function NetworkRanges() {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1200px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
-          <div>
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-              Configuração de monitoramento
-            </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
-              Redes monitoradas
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Ao adicionar uma nova rede autorizada, o SNMPWatch inicia a
-              descoberta SNMP e cadastra os equipamentos encontrados como
-              “Outro dispositivo” em /outros.
-            </p>
-          </div>
+      <PageHeader
+        kicker="Configuração de monitoramento"
+        title="Redes monitoradas"
+        description="Ao adicionar uma nova rede autorizada, o SNMPWatch inicia a descoberta SNMP e cadastra os equipamentos encontrados como “Outro dispositivo” em /outros."
+        actions={
           <Button
             onClick={() => {
               setEditingRange(null);
               setDialogOpen(true);
             }}
-            className="h-11 rounded-xl bg-primary px-5 text-white hover:bg-primary/90"
+            className="h-10 rounded-xl bg-primary px-4 text-white hover:bg-primary/90"
           >
             <Plus className="mr-2 h-4 w-4" />
             Adicionar rede
           </Button>
-        </header>
+        }
+      />
 
         <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
           <CardHeader className="flex-row items-center justify-between border-b border-muted px-6 py-5">
@@ -183,7 +174,6 @@ export default function NetworkRanges() {
           usa SNMPv2c, comunidade “public” e porta 161; para outra comunidade ou
           versão, use /descoberta.
         </p>
-      </div>
       <NetworkRangeDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}

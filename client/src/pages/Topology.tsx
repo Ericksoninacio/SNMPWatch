@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -504,17 +505,116 @@ export default function Topology() {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1500px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" />Descoberta operacional</div>
-            <h1 className="text-3xl font-semibold tracking-tight lg:text-[38px]">Topologia de rede</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. Âncora: <strong>{coreDevice?.name ?? "não identificado"}</strong> {manualCore ? "(definida no dispositivo)" : routerDevice ? "(roteador identificado pelo tipo)" : stpCore ? "(Root Bridge confirmado por STP)" : switchDevice ? "(switch identificado pelo tipo)" : ""}. O posicionamento segue a hierarquia roteador → switch → access point/cliente.</p>
-          </div>
-          <div className="flex flex-wrap gap-2"><Button variant={layoutMode === "tower" ? "default" : "outline"} onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Columns3 className="mr-2 h-4 w-4" />Torre</Button><Button variant={layoutMode === "map" ? "default" : "outline"} onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }} className="h-11 rounded-xl"><Cable className="mr-2 h-4 w-4" />Mapa livre</Button><Button variant="outline" onClick={() => setZoom(value => Math.min(1.6, value + 0.12))} className="h-11 rounded-xl" title="Aumentar zoom"><Plus className="h-4 w-4" /></Button><Button variant="outline" onClick={() => setZoom(value => Math.max(0.45, value - 0.12))} className="h-11 rounded-xl" title="Reduzir zoom"><Minus className="h-4 w-4" /></Button><Button variant="outline" onClick={exportTopology} disabled={!graph} className="h-11 rounded-xl"><Download className="mr-2 h-4 w-4" />Exportar em partes</Button><Button variant="outline" onClick={exportTopologyJson} disabled={!graph} className="h-11 rounded-xl" title="Baixar equipamentos, vizinhos e portas em um único JSON"><Download className="mr-2 h-4 w-4" />Baixar JSON completo</Button><Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-11 rounded-xl"><RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />Atualizar</Button></div>
-        </header>
+      <PageHeader
+        kicker="Descoberta operacional"
+        title="Topologia de rede"
+        fullWidthDescription
+        actionsPosition="below"
+        description={
+          <>
+            Mapa dinâmico de evidências STP e LLDP, com portas locais e remotas. Âncora:{" "}
+            <strong className="font-medium text-foreground">
+              {coreDevice?.name ?? "não identificado"}
+            </strong>{" "}
+            {manualCore
+              ? "(definida no dispositivo)"
+              : routerDevice
+                ? "(roteador identificado pelo tipo)"
+                : stpCore
+                  ? "(Root Bridge confirmado por STP)"
+                  : switchDevice
+                    ? "(switch identificado pelo tipo)"
+                    : ""}
+            . Hierarquia: roteador → switch → access point/cliente.
+          </>
+        }
+        actions={
+          <>
+            <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
+              <Button
+                variant={layoutMode === "tower" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => { setLayoutMode("tower"); setPan({ x: 0, y: 0 }); }}
+                className="h-8 rounded-lg"
+              >
+                <Columns3 className="mr-1.5 h-4 w-4" />
+                Torre
+              </Button>
+              <Button
+                variant={layoutMode === "map" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => { setLayoutMode("map"); setPan({ x: 0, y: 0 }); }}
+                className="h-8 rounded-lg"
+              >
+                <Cable className="mr-1.5 h-4 w-4" />
+                Mapa livre
+              </Button>
+            </div>
+            <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setZoom(value => Math.max(0.45, value - 0.12))}
+                className="h-8 w-8 rounded-lg"
+                title="Reduzir zoom"
+                aria-label="Reduzir zoom"
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
+              <span className="min-w-[3.25rem] text-center font-mono text-xs text-muted-foreground tabular-nums">
+                {Math.round(zoom * 100)}%
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setZoom(value => Math.min(1.6, value + 0.12))}
+                className="h-8 w-8 rounded-lg"
+                title="Aumentar zoom"
+                aria-label="Aumentar zoom"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={exportTopology}
+                disabled={!graph}
+                className="h-10 rounded-xl"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                Exportar em partes
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={exportTopologyJson}
+                disabled={!graph}
+                className="h-10 rounded-xl"
+                title="Baixar equipamentos, vizinhos e portas em um único JSON"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                Baixar JSON
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => query.refetch()}
+                disabled={query.isFetching}
+                className="h-10 rounded-xl"
+              >
+                <RefreshCw
+                  className={`mr-1.5 h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`}
+                />
+                Atualizar
+              </Button>
+            </div>
+          </>
+        }
+      />
 
-        <div className="mb-6 grid gap-4 md:grid-cols-4"><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Equipamentos</p><p className="mt-2 text-3xl font-semibold">{networkDevices.length}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Root Bridge</p><p className="mt-2 truncate text-lg font-semibold">{networkDevices.find(device => device.id === rootId)?.name ?? "Não identificado"}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Enlaces LLDP</p><p className="mt-2 text-3xl font-semibold">{graph?.links.length ?? 0}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-5"><p className="text-xs uppercase tracking-wider text-muted-foreground">Zoom</p><p className="mt-2 text-lg font-semibold">{Math.round(zoom * 100)}%</p></CardContent></Card></div>
+        <div className="grid gap-[var(--card-gap)] md:grid-cols-4"><Card className="rounded-2xl"><CardContent className="p-[var(--card-padding)]"><p className="text-xs uppercase tracking-wider text-muted-foreground">Equipamentos</p><p className="mt-2 text-3xl font-semibold">{networkDevices.length}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-[var(--card-padding)]"><p className="text-xs uppercase tracking-wider text-muted-foreground">Root Bridge</p><p className="mt-2 truncate text-lg font-semibold">{networkDevices.find(device => device.id === rootId)?.name ?? "Não identificado"}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-[var(--card-padding)]"><p className="text-xs uppercase tracking-wider text-muted-foreground">Enlaces LLDP</p><p className="mt-2 text-3xl font-semibold">{graph?.links.length ?? 0}</p></CardContent></Card><Card className="rounded-2xl"><CardContent className="p-[var(--card-padding)]"><p className="text-xs uppercase tracking-wider text-muted-foreground">Zoom</p><p className="mt-2 text-lg font-semibold">{Math.round(zoom * 100)}%</p></CardContent></Card></div>
 
         <div ref={mapContainerRef} className="bg-[#202522]"><Card className="overflow-hidden rounded-2xl border-[#26322d] bg-[#202522] text-white shadow-2xl"><CardHeader className="flex-row items-center justify-between border-b border-white/10"><CardTitle className="flex items-center gap-2"><Cable className="h-5 w-5 text-[#58c878]" />Mapa dinâmico</CardTitle><div className="flex flex-wrap items-center justify-end gap-2 text-xs"><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title={isFullscreen ? "Sair da tela cheia" : "Expandir mapa para tela cheia"} aria-label={isFullscreen ? "Sair da tela cheia" : "Expandir mapa para tela cheia"} onClick={toggleMapFullscreen}>{isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button><Badge variant="outline" className="gap-1 border-white/20 text-white"><ShieldCheck className="h-3 w-3 text-[#58c878]" />Root Bridge</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Router className="h-3 w-3 text-[#4ade80]" />Switch</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Router className="h-3 w-3 text-[#fb923c]" />Roteador</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Wifi className="h-3 w-3 text-[#38bdf8]" />AP</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><Radio className="h-3 w-3 text-[#c084fc]" />Cliente</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><span className="h-2 w-2 rounded-full bg-[#21c968]" />Ativo</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><span className="h-2 w-2 rounded-full bg-[#d8a63a]" />Bloqueado</Badge><Badge variant="outline" className="gap-1 border-white/20 text-white"><span className="h-2 w-2 rounded-full bg-[#ef4444]" />Problema</Badge></div></CardHeader><CardContent className="overflow-hidden p-0">          {networkDevices.length === 0 ? <div className="flex min-h-[520px] items-center justify-center px-6 text-sm text-white/60">Nenhum switch, roteador ou access point cadastrado para a topologia.</div> : <div className="relative"><svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-[min(72vh,820px)] min-h-[520px] w-full touch-none select-none bg-[#202522]" role="img" aria-label="Mapa dinâmico da topologia de rede" onPointerDown={beginCanvasDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onWheel={handleMapWheel}>
             <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
@@ -525,10 +625,9 @@ export default function Topology() {
           </svg>{hoveredLink ? <div className="pointer-events-none absolute z-10 w-80 -translate-x-1/2 -translate-y-full rounded-xl border border-white/20 bg-[#111613]/95 p-3 text-xs text-white shadow-2xl" style={{ left: `${(hoveredLink.x / WIDTH) * 100}%`, top: `${(hoveredLink.y / HEIGHT) * 100}%` }}><p className="mb-2 font-semibold text-[#58c878]">Diagnóstico do vínculo LLDP</p><p><strong>Origem:</strong> {hoveredLink.originName} ({hoveredLink.originIp}) · porta {hoveredLink.localPort}</p><p><strong>Destino:</strong> {hoveredLink.remoteName} ({hoveredLink.remoteIp}) · porta {hoveredLink.remotePort}</p><div className="mt-2 space-y-0.5 border-t border-white/10 pt-2 text-white/70"><p>System Name: <span className="text-white">{hoveredLink.systemName}</span></p><p>Chassis ID / MAC: <span className="font-mono text-white">{hoveredLink.chassisId}</span></p><p>Match utilizado: <span className="text-white">{hoveredLink.matchMethod}</span></p><p className="mt-1 font-medium text-[#58c878]">Status: {hoveredLink.status}</p></div></div> : null}<div className="flex h-12 w-full shrink-0 items-center justify-center gap-3 border-t border-white/10 bg-[#1a201d] px-3"><span className="[writing-mode:horizontal-tb] font-mono text-[9px] uppercase tracking-[0.2em] text-white/35">Navegação</span><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Mover o mapa para a esquerda" onClick={() => setPan(value => ({ ...value, x: value.x - 120 }))}><ArrowLeft className="h-4 w-4" /></button><button type="button" className="rounded-lg border border-white/15 p-2 text-white/70 transition hover:bg-white/10 hover:text-white" title="Mover o mapa para a direita" onClick={() => setPan(value => ({ ...value, x: value.x + 120 }))}><ArrowRight className="h-4 w-4" /></button></div></div>}
         </CardContent></Card></div>
 
-        <Card className="mb-6 rounded-2xl"><CardHeader className="flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Dispositivos para exportar e visualizar</CardTitle><p className="mt-1 text-sm text-muted-foreground">Marque os equipamentos de rede que deseja compartilhar e visualizar no mapa.</p></div><div className="flex items-center gap-2"><Button variant="outline" size="sm" onClick={selectAllDevices}>Selecionar todos</Button><Button variant="ghost" size="sm" onClick={clearDeviceSelection}>Limpar seleção</Button><Badge variant="secondary">{selectedTopologyIds.size} de {allNetworkDevices.length}</Badge></div></CardHeader><CardContent><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{allNetworkDevices.map(device => { const visual = visualForDevice(device); const NodeIcon = visual.Icon; return <label key={device.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-3 transition hover:bg-muted/60"><input type="checkbox" checked={selectedTopologyIds.has(device.id)} onChange={() => toggleDeviceSelection(device.id)} className="h-4 w-4 accent-primary" /><NodeIcon className="h-4 w-4 shrink-0" style={{ color: visual.color }} /><span className="min-w-0"><span className="block truncate text-sm font-medium">{device.name}</span><span className="block truncate text-xs text-muted-foreground">{visual.label} · <span className="font-mono">{device.ipAddress}</span></span></span></label>; })}</div>{allNetworkDevices.length > 0 && selectedTopologyIds.size === 0 ? <p className="mt-3 text-sm text-amber-600">Nenhum equipamento selecionado. O mapa ficará vazio e a exportação ficará vazia até você marcar um equipamento.</p> : null}</CardContent></Card>
+        <Card className="rounded-2xl"><CardHeader className="flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Dispositivos para exportar e visualizar</CardTitle><p className="mt-1 text-sm text-muted-foreground">Marque os equipamentos de rede que deseja compartilhar e visualizar no mapa.</p></div><div className="flex items-center gap-2"><Button variant="outline" size="sm" onClick={selectAllDevices}>Selecionar todos</Button><Button variant="ghost" size="sm" onClick={clearDeviceSelection}>Limpar seleção</Button><Badge variant="secondary">{selectedTopologyIds.size} de {allNetworkDevices.length}</Badge></div></CardHeader><CardContent><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{allNetworkDevices.map(device => { const visual = visualForDevice(device); const NodeIcon = visual.Icon; return <label key={device.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-3 transition hover:bg-muted/60"><input type="checkbox" checked={selectedTopologyIds.has(device.id)} onChange={() => toggleDeviceSelection(device.id)} className="h-4 w-4 accent-primary" /><NodeIcon className="h-4 w-4 shrink-0" style={{ color: visual.color }} /><span className="min-w-0"><span className="block truncate text-sm font-medium">{device.name}</span><span className="block truncate text-xs text-muted-foreground">{visual.label} · <span className="font-mono">{device.ipAddress}</span></span></span></label>; })}</div>{allNetworkDevices.length > 0 && selectedTopologyIds.size === 0 ? <p className="mt-3 text-sm text-amber-600">Nenhum equipamento selecionado. O mapa ficará vazio e a exportação ficará vazia até você marcar um equipamento.</p> : null}</CardContent></Card>
 
-        <Card className="mt-6 rounded-2xl"><CardHeader><CardTitle className="flex items-center gap-2"><CircleAlert className="h-4 w-4 text-amber-600" />Como usar o mapa</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>Arraste o fundo para mover o mapa e arraste qualquer equipamento para reorganizar a topologia.</p><p>Use os botões + e − para aproximar ou afastar. As linhas exibem a porta local e a porta remota quando o LLDP fornece essa informação.</p><p>Verde representa enlace ativo; âmbar tracejado representa Blocking/Alternate; vermelho forte representa caminho rompido ou equipamento indisponível. Gateway e caminho de internet continuam separados do STP.</p></CardContent></Card>
-      </div>
+        <Card className="rounded-2xl"><CardHeader><CardTitle className="flex items-center gap-2"><CircleAlert className="h-4 w-4 text-amber-600" />Como usar o mapa</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>Arraste o fundo para mover o mapa e arraste qualquer equipamento para reorganizar a topologia.</p><p>Use os botões + e − para aproximar ou afastar. As linhas exibem a porta local e a porta remota quando o LLDP fornece essa informação.</p><p>Verde representa enlace ativo; âmbar tracejado representa Blocking/Alternate; vermelho forte representa caminho rompido ou equipamento indisponível. Gateway e caminho de internet continuam separados do STP.</p></CardContent></Card>
     </DashboardLayout>
   );
 }

@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,21 +75,12 @@ export default function Discovery() {
   );
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1280px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-8">
-          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Descoberta
-            autorizada
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
-            Descoberta de dispositivos
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Varra somente as redes cadastradas, identifique os equipamentos via
-            SNMP e encaminhe cada seleção ao módulo correto.
-          </p>
-        </header>
-        <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+      <PageHeader
+        kicker="Descoberta autorizada"
+        title="Descoberta de dispositivos"
+        description="Varra somente as redes cadastradas, identifique os equipamentos via SNMP e encaminhe cada seleção ao módulo correto."
+      />
+        <div className="grid gap-[var(--card-gap)] lg:grid-cols-[360px_1fr]">
           <Card className="h-fit rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
             <CardHeader className="border-b border-muted px-6 py-5">
               <CardTitle className="flex items-center gap-2 text-lg text-foreground">
@@ -318,12 +310,11 @@ export default function Discovery() {
             )}
           </Card>
         </div>
-        <p className="mt-5 text-xs leading-5 text-muted-foreground">
+        <p className="text-xs leading-5 text-muted-foreground">
           Impressoras vão para /impressoras; switches, roteadores e access
           points para /rede; nobreaks para /nobreaks; servidores para
           /dispositivos; demais equipamentos para /outros.
         </p>
-      </div>
     </DashboardLayout>
   );
 }

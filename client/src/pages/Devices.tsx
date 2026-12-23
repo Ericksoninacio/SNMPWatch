@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -705,61 +706,56 @@ export default function Devices({
     });
   return (
     <DashboardLayout>
-      <div className="screen-only mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
-          <div>
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" />{" "}
-              {deviceTypeFilter === "all"
-                ? "Inventário operacional"
-                : "Módulo especializado"}
-            </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
-              {moduleTitle}
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              {moduleDescription}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {isNetworkModule && (
+      <div className="screen-only flex flex-col gap-[var(--section-gap)]">
+        <PageHeader
+          kicker={
+            deviceTypeFilter === "all"
+              ? "Inventário operacional"
+              : "Módulo especializado"
+          }
+          title={moduleTitle}
+          description={moduleDescription}
+          actions={
+            <>
+              {isNetworkModule && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => window.print()}
+                  className="h-10 rounded-xl"
+                >
+                  <Printer className="mr-2 h-4 w-4" />
+                  Imprimir relatório
+                </Button>
+              )}
               <Button
-                type="button"
-                variant="outline"
-                onClick={() => window.print()}
-                className="h-11 rounded-xl"
+                onClick={() =>
+                  setDialog({
+                    form: {
+                      ...blankForm(),
+                      deviceType: newDeviceType,
+                    },
+                  })
+                }
+                className="h-10 rounded-xl bg-primary px-4 text-white hover:bg-primary/90"
               >
-                <Printer className="mr-2 h-4 w-4" />
-                Imprimir relatório
+                <Plus className="mr-2 h-4 w-4" />
+                {deviceTypeFilter === "printer"
+                  ? "Nova impressora"
+                  : deviceTypeFilter === "ups"
+                    ? "Novo nobreak"
+                    : deviceTypeFilter === "server"
+                      ? "Novo servidor"
+                      : deviceTypeFilter === "facial"
+                        ? "Novo iDFace Facial"
+                        : deviceTypeFilter === "thermostat"
+                          ? "Novo termostato"
+                          : "Novo dispositivo"}
               </Button>
-            )}
-            <Button
-              onClick={() =>
-                setDialog({
-                  form: {
-                    ...blankForm(),
-                    deviceType: newDeviceType,
-                  },
-                })
-              }
-              className="h-11 rounded-xl bg-primary px-5 text-white hover:bg-primary/90"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              {deviceTypeFilter === "printer"
-                ? "Nova impressora"
-                : deviceTypeFilter === "ups"
-                  ? "Novo nobreak"
-                  : deviceTypeFilter === "server"
-                    ? "Novo servidor"
-                    : deviceTypeFilter === "facial"
-                      ? "Novo iDFace Facial"
-                      : deviceTypeFilter === "thermostat"
-                        ? "Novo termostato"
-                        : "Novo dispositivo"}
-            </Button>
-          </div>
-        </header>
-        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
+            </>
+          }
+        />
+        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -856,7 +852,7 @@ export default function Devices({
           )}
         </div>
         {locatorTerm.trim().length >= 2 && (
-          <Card className="mb-5 border-[#bcd2cf]">
+          <Card className="border-[#bcd2cf]">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Localizador de rede</CardTitle>
             </CardHeader>
@@ -892,14 +888,14 @@ export default function Devices({
           </Card>
         )}
         {isNetworkModule && (
-          <p className="-mt-2 mb-5 text-xs leading-5 text-muted-foreground">
+          <p className="-mt-2 text-xs leading-5 text-muted-foreground">
             O alerta usa somente uma taxa de entrada/saída fornecida pela coleta
             SNMP. Ele aponta o equipamento e a interface; não identifica o
             processo, aplicativo ou arquivo transferido.
           </p>
         )}
         {isPrinterModule && (
-          <div className="mb-5 flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(["all", "online", "offline"] as const).map(filter => {
               const count =
                 filter === "all"

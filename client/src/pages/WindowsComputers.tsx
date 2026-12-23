@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -135,26 +136,19 @@ export default function WindowsComputers() {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1400px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-7">
-          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Monitoramento de estações
+      <PageHeader
+        kicker="Monitoramento de estações"
+        title="Computadores"
+        description="Computadores Windows importados do GLPI e preparados para receber métricas do agente."
+        actions={
+          <div className="relative w-full sm:w-[320px] lg:w-[360px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar máquina, IP, serial ou domínio..." className="h-10 rounded-xl pl-9" />
           </div>
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-            <div>
-              <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">Computadores</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                Computadores Windows importados do GLPI e preparados para receber métricas do agente.
-              </p>
-            </div>
-            <div className="relative w-full lg:w-[360px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar máquina, IP, serial ou domínio..." className="h-11 rounded-xl pl-9" />
-            </div>
-          </div>
-        </header>
+        }
+      />
 
-        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
           <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[220px]">
             <span className="whitespace-nowrap">Ordenar por</span>
             <select
@@ -220,7 +214,6 @@ export default function WindowsComputers() {
             )}
           </CardContent>
         </Card>
-      </div>
     </DashboardLayout>
   );
 }

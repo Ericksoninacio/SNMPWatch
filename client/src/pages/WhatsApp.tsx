@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { trpc } from "@/lib/trpc";
 import {
   AlertCircle,
@@ -382,7 +383,7 @@ export default function WhatsApp() {
   const { loading, user } = useAuth();
 
   return (
-    <DashboardLayout>
+    <DashboardLayout pageLayout="flush">
       {!loading && user ? (
         <WhatsAppInbox
           userId={user.id}
@@ -1404,50 +1405,44 @@ function WhatsAppInbox({
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-none flex-col px-5 py-7 pb-28 lg:px-9 lg:py-9 max-md:mx-0 max-md:h-full max-md:min-h-0 max-md:max-w-none max-md:gap-0 max-md:overflow-hidden max-md:px-0 max-md:py-0 max-md:pb-0">
-      <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end max-md:hidden">
-        <div>
-          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-            Atendimento operacional
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
-            WhatsApp
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Histórico persistido e conversas da equipe em um só lugar.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            role="status"
-            aria-label={`WhatsApp · ${connectionLabel(status)}`}
-            title={`WhatsApp · ${connectionLabel(status)}`}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${isConnected ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}
-          >
-            {isConnected ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
-          </span>
-          <span
-            role="status"
-            aria-label={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
-            title={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground shadow-xs transition-all ${apiUnavailable ? "bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "bg-transparent hover:bg-accent dark:border-input dark:bg-transparent dark:hover:bg-input/50"}`}
-          >
-            {apiUnavailable ? (
-              <WifiOff className="h-3.5 w-3.5" />
-            ) : (
-              <RefreshCw
-                className={`h-4 w-4 ${historyIsFetching ? "animate-spin" : ""}`}
-              />
-            )}
-          </span>
-        </div>
-      </header>
+    <div className="flex w-full flex-col gap-[var(--section-gap)] max-md:h-full max-md:min-h-0 max-md:gap-0 max-md:overflow-hidden">
+      <PageHeader
+        className="max-md:hidden"
+        kicker="Atendimento operacional"
+        title="WhatsApp"
+        description="Histórico persistido e conversas da equipe em um só lugar."
+        actions={
+          <>
+            <span
+              role="status"
+              aria-label={`WhatsApp · ${connectionLabel(status)}`}
+              title={`WhatsApp · ${connectionLabel(status)}`}
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${isConnected ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}
+            >
+              {isConnected ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
+            </span>
+            <span
+              role="status"
+              aria-label={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
+              title={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground shadow-xs transition-all ${apiUnavailable ? "bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "bg-transparent hover:bg-accent dark:border-input dark:bg-transparent dark:hover:bg-input/50"}`}
+            >
+              {apiUnavailable ? (
+                <WifiOff className="h-3.5 w-3.5" />
+              ) : (
+                <RefreshCw
+                  className={`h-4 w-4 ${historyIsFetching ? "animate-spin" : ""}`}
+                />
+              )}
+            </span>
+          </>
+        }
+      />
 
       {apiUnavailable && (
         <div
           role="alert"
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200 max-md:mb-0 max-md:shrink-0 max-md:rounded-none max-md:border-x-0 max-md:border-t-0"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200 max-md:shrink-0 max-md:rounded-none max-md:border-x-0 max-md:border-t-0"
         >
           <span>
             A API está temporariamente indisponível. O histórico carregado e o

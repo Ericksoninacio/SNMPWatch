@@ -247,8 +247,10 @@ function LocalLoginForm() {
 
 export default function DashboardLayout({
   children,
+  pageLayout = "default",
 }: {
   children: React.ReactNode;
+  pageLayout?: "default" | "flush";
 }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY);
@@ -351,7 +353,10 @@ export default function DashboardLayout({
     <SidebarProvider
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
     >
-      <DashboardLayoutContent setSidebarWidth={setSidebarWidth}>
+      <DashboardLayoutContent
+        setSidebarWidth={setSidebarWidth}
+        pageLayout={pageLayout}
+      >
         {children}
       </DashboardLayoutContent>
     </SidebarProvider>
@@ -361,11 +366,13 @@ export default function DashboardLayout({
 type DashboardLayoutContentProps = {
   children: React.ReactNode;
   setSidebarWidth: (width: number) => void;
+  pageLayout: "default" | "flush";
 };
 
 function DashboardLayoutContent({
   children,
   setSidebarWidth,
+  pageLayout,
 }: DashboardLayoutContentProps) {
   const { user, logout } = useAuth();
   const [location, setLocation] = useLocation();
@@ -788,20 +795,28 @@ function DashboardLayoutContent({
           }}
         />
         <main
-          className={`min-h-screen flex-1 pb-24 ${
+          className={`flex min-h-0 flex-1 flex-col pb-16 ${
             isWhatsAppRoute
-              ? "max-md:h-full max-md:min-h-0 max-md:overflow-hidden max-md:pb-0"
+              ? "max-md:h-full max-md:overflow-hidden max-md:pb-0"
               : ""
           }`}
         >
-          {children}
+          <div
+            className={
+              pageLayout === "flush"
+                ? "app-page-content app-page-content--flush"
+                : "app-page-content"
+            }
+          >
+            {children}
+          </div>
         </main>
         <footer
-          className={`fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-4 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur ${isCollapsed ? "lg:left-[var(--sidebar-width-icon)]" : "lg:left-[var(--sidebar-width)]"} ${
+          className={`fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-[var(--page-padding-x)] py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur ${isCollapsed ? "lg:left-[var(--sidebar-width-icon)]" : "lg:left-[var(--sidebar-width)]"} ${
             isWhatsAppRoute ? "max-md:hidden" : ""
           }`}
         >
-          <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:justify-between">
+          <div className="flex w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:justify-between">
             <span className="font-medium text-foreground">Criado por Erickson Inacio</span>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
               <a href="mailto:analista.erickson@gmail.com" className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
@@ -885,12 +900,12 @@ function EnvironmentTopbar({
   };
   return (
     <div
-      className={`relative z-40 h-0 max-md:h-14 ${
+      className={`sticky top-0 z-40 shrink-0 ${
         hiddenOnMobile ? "max-md:hidden" : ""
       }`}
     >
-      <div className="mx-auto flex h-12 max-w-[1440px] justify-end px-5 pt-4 lg:px-9 max-md:h-14 max-md:items-center max-md:px-0 max-md:pt-0">
-        <div className="flex w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
+      <div className="flex h-16 w-full items-center justify-end px-[var(--page-padding-x)] pt-3 max-md:h-14 max-md:px-0 max-md:pt-0">
+        <div className="flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-14 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
           {isMobile && (
             <>
               <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />

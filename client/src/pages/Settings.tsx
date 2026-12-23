@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -306,20 +307,11 @@ export default function Settings() {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1200px] px-5 py-7 lg:px-9 lg:py-9">
-        <header className="mb-8">
-          <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Parâmetros
-            do sistema
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground lg:text-[38px]">
-            Configurações
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Ajuste os canais de notificação sem interromper o monitoramento
-            operacional.
-          </p>
-        </header>
+      <PageHeader
+        kicker="Parâmetros do sistema"
+        title="Configurações"
+        description="Ajuste os canais de notificação sem interromper o monitoramento operacional."
+      />
 
         <Tabs defaultValue={defaultTab} className="space-y-6">
           <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-muted/60 p-1">
@@ -935,7 +927,6 @@ export default function Settings() {
             <WhatsAppSettingsPanel />
           </TabsContent>
         </Tabs>
-      </div>
     </DashboardLayout>
   );
 }

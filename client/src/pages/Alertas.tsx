@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -458,17 +459,11 @@ export default function Alertas() {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-[1440px] px-5 py-5 lg:px-9 lg:py-6">
-        <header className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-end">
-          <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary">
-              Eventos operacionais
-            </p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">
-              Alertas
-            </h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        kicker="Eventos operacionais"
+        title="Alertas"
+        actions={
+          <>
             <Button
               variant={grouped ? "default" : "outline"}
               size="sm"
@@ -490,10 +485,11 @@ export default function Alertas() {
               />
               Atualizar
             </Button>
-          </div>
-        </header>
+          </>
+        }
+      />
 
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
             label="Críticos ativos"
             value={counts.criticalOpen}
@@ -535,7 +531,7 @@ export default function Alertas() {
           />
         </section>
 
-        <section className="mt-4 rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+        <section className="rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
           <div className="space-y-3 border-b border-border px-4 py-3">
             <div className="flex flex-wrap gap-1.5">
               {statusTabs.map(tab => (
@@ -818,7 +814,6 @@ export default function Alertas() {
             </div>
           )}
         </section>
-      </div>
     </DashboardLayout>
   );
 }
