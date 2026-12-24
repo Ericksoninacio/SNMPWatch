@@ -165,11 +165,9 @@ export const interfaceMetricHistory = sqliteTable(
     observedAt: timestamp("observedAt").default(now).notNull(),
   },
   table => ({
-    interfaceMetricHistoryObserved: uniqueIndex("interfaceMetricHistory_device_metric_observed").on(
-      table.deviceId,
-      table.metricKey,
-      table.observedAt
-    ),
+    interfaceMetricHistoryObserved: uniqueIndex(
+      "interfaceMetricHistory_device_metric_observed"
+    ).on(table.deviceId, table.metricKey, table.observedAt),
   })
 );
 
@@ -184,7 +182,9 @@ export const deviceMetricSnapshots = sqliteTable(
     observedAt: timestamp("observedAt").default(now).notNull(),
   },
   table => ({
-    deviceSnapshotObserved: uniqueIndex("deviceMetricSnapshots_device_observed").on(table.deviceId, table.observedAt),
+    deviceSnapshotObserved: uniqueIndex(
+      "deviceMetricSnapshots_device_observed"
+    ).on(table.deviceId, table.observedAt),
   })
 );
 
@@ -247,8 +247,9 @@ export const alertOccurrences = sqliteTable("alertOccurrences", {
   alertId: integer("alertId").notNull(),
   deviceId: integer("deviceId").notNull(),
   type: text("type").notNull(),
-  severity: text("severity", { enum: ["info", "warning", "critical"] })
-    .notNull(),
+  severity: text("severity", {
+    enum: ["info", "warning", "critical"],
+  }).notNull(),
   description: text("description").notNull(),
   detailsJson: text("detailsJson"),
   observedAt: timestamp("observedAt").default(now).notNull(),
@@ -316,6 +317,29 @@ export const weatherSettings = sqliteTable("weatherSettings", {
     .$onUpdate(() => new Date()),
 });
 
+export const environmentAlertSettings = sqliteTable(
+  "environmentAlertSettings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    enabled: integer("enabled").default(0).notNull(),
+    targetConversationId: text("targetConversationId").notNull().default(""),
+    targetLabel: text("targetLabel"),
+    temperatureHigh: real("temperatureHigh").notNull().default(29),
+    humidityHigh: real("humidityHigh").notNull().default(70),
+    repeatIntervalMinutes: integer("repeatIntervalMinutes")
+      .default(10)
+      .notNull(),
+    alertActive: integer("alertActive").default(0).notNull(),
+    lastAlertAt: timestamp("lastAlertAt"),
+    lastNormalizedAt: timestamp("lastNormalizedAt"),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt")
+      .default(now)
+      .notNull()
+      .$onUpdate(() => new Date()),
+  }
+);
+
 export const networkRanges = sqliteTable("networkRanges", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   cidr: text("cidr").notNull().unique(),
@@ -332,7 +356,9 @@ export const networkRanges = sqliteTable("networkRanges", {
 
 export const deviceIdentitySettings = sqliteTable("deviceIdentitySettings", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  autoUpdate: integer("autoUpdate", { mode: "boolean" }).default(true).notNull(),
+  autoUpdate: integer("autoUpdate", { mode: "boolean" })
+    .default(true)
+    .notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)
     .notNull()
@@ -359,7 +385,9 @@ export const groqAiSettings = sqliteTable("groqAiSettings", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   enabled: integer("enabled", { mode: "boolean" }).default(false).notNull(),
   provider: text("provider").default("groq").notNull(),
-  apiBaseUrl: text("apiBaseUrl").default("https://api.groq.com/openai/v1/chat/completions").notNull(),
+  apiBaseUrl: text("apiBaseUrl")
+    .default("https://api.groq.com/openai/v1/chat/completions")
+    .notNull(),
   model: text("model").default("openai/gpt-oss-120b").notNull(),
   apiTokenEncrypted: text("apiTokenEncrypted"),
   temperature: real("temperature").default(0.3).notNull(),
@@ -441,7 +469,12 @@ export const stpPorts = sqliteTable(
     designatedBridge: text("designatedBridge"),
     observedAt: timestamp("observedAt").default(now).notNull(),
   },
-  table => ({ stpPortUnique: uniqueIndex("stpPorts_device_port").on(table.deviceId, table.portIndex) })
+  table => ({
+    stpPortUnique: uniqueIndex("stpPorts_device_port").on(
+      table.deviceId,
+      table.portIndex
+    ),
+  })
 );
 
 export const topologyLinks = sqliteTable(
@@ -459,7 +492,12 @@ export const topologyLinks = sqliteTable(
     source: text("source").notNull().default("lldp"),
     observedAt: timestamp("observedAt").default(now).notNull(),
   },
-  table => ({ topologyLinkUnique: uniqueIndex("topologyLinks_device_port").on(table.deviceId, table.localPort) })
+  table => ({
+    topologyLinkUnique: uniqueIndex("topologyLinks_device_port").on(
+      table.deviceId,
+      table.localPort
+    ),
+  })
 );
 
 export const whatsappMessages = sqliteTable(
@@ -558,6 +596,8 @@ export type EmailNotificationRecipient =
 export type NetworkRange = typeof networkRanges.$inferSelect;
 export type InsertNetworkRange = typeof networkRanges.$inferInsert;
 export type WeatherSetting = typeof weatherSettings.$inferSelect;
+export type EnvironmentAlertSetting =
+  typeof environmentAlertSettings.$inferSelect;
 export type DeviceIdentitySetting = typeof deviceIdentitySettings.$inferSelect;
 export type GlpiSetting = typeof glpiSettings.$inferSelect;
 export type GlpiComputerType = typeof glpiComputerTypes.$inferSelect;
@@ -576,7 +616,9 @@ export const authSessions = sqliteTable(
   "authSessions",
   {
     id: text("id").primaryKey(),
-    userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+    userId: integer("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     tokenHash: text("tokenHash").notNull().unique(),
     ipAddress: text("ipAddress"),
     userAgent: text("userAgent"),
@@ -599,11 +641,18 @@ export const loginAttempts = sqliteTable(
     lastFailedAt: timestamp("lastFailedAt"),
     blockedUntil: timestamp("blockedUntil"),
   },
-  table => ({ keyIdx: uniqueIndex("loginAttempts_username_ip_unique").on(table.usernameKey, table.ipAddress) })
+  table => ({
+    keyIdx: uniqueIndex("loginAttempts_username_ip_unique").on(
+      table.usernameKey,
+      table.ipAddress
+    ),
+  })
 );
 
 export const userTwoFactor = sqliteTable("userTwoFactor", {
-  userId: integer("userId").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  userId: integer("userId")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
   secretEncrypted: text("secretEncrypted"),
   enabled: integer("enabled", { mode: "boolean" }).default(false).notNull(),
   lastUsedStep: integer("lastUsedStep"),
@@ -615,7 +664,9 @@ export const recoveryCodes = sqliteTable(
   "recoveryCodes",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+    userId: integer("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     codeHash: text("codeHash").notNull(),
     usedAt: timestamp("usedAt"),
     createdAt: timestamp("createdAt").default(now).notNull(),
@@ -628,7 +679,9 @@ export const securityAuditLogs = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     occurredAt: timestamp("occurredAt").default(now).notNull(),
-    userId: integer("userId").references(() => users.id, { onDelete: "set null" }),
+    userId: integer("userId").references(() => users.id, {
+      onDelete: "set null",
+    }),
     username: text("username"),
     ipAddress: text("ipAddress"),
     userAgent: text("userAgent"),
@@ -638,7 +691,10 @@ export const securityAuditLogs = sqliteTable(
     description: text("description").notNull(),
     integrityHash: text("integrityHash"),
   },
-  table => ({ occurredIdx: index("securityAuditLogs_occurred_idx").on(table.occurredAt), eventIdx: index("securityAuditLogs_event_idx").on(table.eventType) })
+  table => ({
+    occurredIdx: index("securityAuditLogs_occurred_idx").on(table.occurredAt),
+    eventIdx: index("securityAuditLogs_event_idx").on(table.eventType),
+  })
 );
 
 export type AuthSession = typeof authSessions.$inferSelect;

@@ -176,6 +176,13 @@
       "when": 1797934517242,
       "tag": "0024_user_two_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798135200000,
+      "tag": "0025_environment_whatsapp_alerts",
+      "breakpoints": true
     }
   ]
 }

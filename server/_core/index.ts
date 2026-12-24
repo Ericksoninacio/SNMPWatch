@@ -12,10 +12,14 @@ import { createContext } from "./context";
 import { ensureLocalAdmin, getDb } from "../db";
 import { startPollingWorker } from "../polling";
 import { startGlpiSyncWorker } from "../glpiSync";
+import { startEnvironmentAlertWorker } from "../environmentAlerts";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../agent";
 import { sdk } from "./sdk";
-import { resolveSafeWhatsAppMediaFile, whatsappService } from "../whatsapp/service";
+import {
+  resolveSafeWhatsAppMediaFile,
+  whatsappService,
+} from "../whatsapp/service";
 
 async function runDatabaseMigrations() {
   const db = await getDb();
@@ -73,7 +77,9 @@ async function startServer() {
       res.status(404).json({ error: "Mídia não encontrada" });
       return;
     }
-    const asciiName = media.downloadName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
+    const asciiName = media.downloadName
+      .replace(/[^\x20-\x7E]/g, "_")
+      .replace(/["\\]/g, "_");
     res.setHeader("Content-Type", media.mimeType);
     res.setHeader(
       "Content-Disposition",
@@ -109,6 +115,7 @@ async function startServer() {
     console.log(`Server listening on port ${port}`);
     startPollingWorker();
     startGlpiSyncWorker();
+    startEnvironmentAlertWorker();
     void whatsappService.start().catch(() => {
       console.warn("[WhatsApp] Não foi possível iniciar o serviço");
     });

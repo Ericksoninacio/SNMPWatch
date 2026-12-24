@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -12,6 +23,7 @@ import {
   interfaceMetricHistory,
   emailNotificationRecipients,
   emailNotificationSettings,
+  environmentAlertSettings,
   glpiComputerTypes,
   glpiSettings,
   groqAiSettings,
@@ -202,7 +214,11 @@ export async function createLocalUser(input: {
 export async function getUserById(userId: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   return rows[0];
 }
 
@@ -274,13 +290,18 @@ export async function updateLocalUser(input: {
     .limit(1);
   if (!target[0]) throw new Error("Usuário não encontrado");
 
-  if (target[0].role === "admin" && (!input.isActive || input.role !== "admin")) {
+  if (
+    target[0].role === "admin" &&
+    (!input.isActive || input.role !== "admin")
+  ) {
     const activeAdminCount = await db
       .select({ id: users.id })
       .from(users)
       .where(and(eq(users.role, "admin"), eq(users.isActive, 1)));
     if (activeAdminCount.length <= 1)
-      throw new Error("Não é possível remover ou inativar o último administrador ativo");
+      throw new Error(
+        "Não é possível remover ou inativar o último administrador ativo"
+      );
   }
 
   const duplicate = await db
@@ -349,17 +370,47 @@ export async function listDevices() {
 
 export async function getWindowsComputerOverview() {
   const db = await getDb();
-  if (!db) return { summary: { imported: 0, online: 0, offlineOrPending: 0, localNetwork: 0, vpn: 0 }, computers: [] };
-  const computers = (await listDevices() ?? []).filter(device => device.source === "glpi");
+  if (!db)
+    return {
+      summary: {
+        imported: 0,
+        online: 0,
+        offlineOrPending: 0,
+        localNetwork: 0,
+        vpn: 0,
+      },
+      computers: [],
+    };
+  const computers = ((await listDevices()) ?? []).filter(
+    device => device.source === "glpi"
+  );
   const ids = computers.map(device => device.id);
-  if (ids.length === 0) return { summary: { imported: 0, online: 0, offlineOrPending: 0, localNetwork: 0, vpn: 0 }, computers: [] };
+  if (ids.length === 0)
+    return {
+      summary: {
+        imported: 0,
+        online: 0,
+        offlineOrPending: 0,
+        localNetwork: 0,
+        vpn: 0,
+      },
+      computers: [],
+    };
   const currentMetrics = await db
-    .select({ deviceId: deviceMetrics.deviceId, category: deviceMetrics.category, metricKey: deviceMetrics.metricKey, valueNumeric: deviceMetrics.valueNumeric, valueText: deviceMetrics.valueText })
+    .select({
+      deviceId: deviceMetrics.deviceId,
+      category: deviceMetrics.category,
+      metricKey: deviceMetrics.metricKey,
+      valueNumeric: deviceMetrics.valueNumeric,
+      valueText: deviceMetrics.valueText,
+    })
     .from(deviceMetrics)
-    .where(and(
-      inArray(deviceMetrics.deviceId, ids),
-      inArray(deviceMetrics.category, ["cpu", "memory", "disk", "network"]),
-    ));
+    .where(
+      and(
+        inArray(deviceMetrics.deviceId, ids),
+        inArray(deviceMetrics.category, ["cpu", "memory", "disk", "network"])
+      )
+    );
   const byDevice = new Map<number, typeof currentMetrics>();
   for (const metric of currentMetrics) {
     const current = byDevice.get(metric.deviceId) ?? [];
@@ -370,21 +421,39 @@ export async function getWindowsComputerOverview() {
   let vpn = 0;
   for (const device of computers) {
     const values = byDevice.get(device.id) ?? [];
-    const connection = values.find(metric => metric.metricKey === "network_connection_type")?.valueText ?? "";
-    const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
+    const connection =
+      values.find(metric => metric.metricKey === "network_connection_type")
+        ?.valueText ?? "";
+    const isOnline =
+      device.status === "online" && Boolean(device.agentLastSeenAt);
     const ip = device.ipAddress ?? "";
-    const localIp = /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(ip);
+    const localIp = /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(
+      ip
+    );
     const isLocal = localIp || (!ip && connection.includes("REDE_LOCAL"));
-    const isVpn = !localIp && (connection.includes("VPN") || (!connection && isOnline && Boolean(ip)));
+    const isVpn =
+      !localIp &&
+      (connection.includes("VPN") || (!connection && isOnline && Boolean(ip)));
     if (isLocal) localNetwork += 1;
     else if (isVpn) vpn += 1;
   }
-  const online = computers.filter(device => device.status === "online" && Boolean(device.agentLastSeenAt)).length;
+  const online = computers.filter(
+    device => device.status === "online" && Boolean(device.agentLastSeenAt)
+  ).length;
   const rows = computers.map(device => {
     const values = byDevice.get(device.id) ?? [];
-    const numeric = (key: string) => values.find(metric => metric.metricKey === key)?.valueNumeric ?? null;
-    const diskMetric = values.find(metric => metric.metricKey === "disk_C_used_percent") ?? values.find(metric => metric.category === "disk" && metric.metricKey.endsWith("_used_percent"));
-    const networkConnectionType = values.find(metric => metric.metricKey === "network_connection_type")?.valueText ?? null;
+    const numeric = (key: string) =>
+      values.find(metric => metric.metricKey === key)?.valueNumeric ?? null;
+    const diskMetric =
+      values.find(metric => metric.metricKey === "disk_C_used_percent") ??
+      values.find(
+        metric =>
+          metric.category === "disk" &&
+          metric.metricKey.endsWith("_used_percent")
+      );
+    const networkConnectionType =
+      values.find(metric => metric.metricKey === "network_connection_type")
+        ?.valueText ?? null;
     return {
       ...device,
       resourceMetrics: {
@@ -396,7 +465,13 @@ export async function getWindowsComputerOverview() {
     };
   });
   return {
-    summary: { imported: computers.length, online, offlineOrPending: computers.length - online, localNetwork, vpn },
+    summary: {
+      imported: computers.length,
+      online,
+      offlineOrPending: computers.length - online,
+      localNetwork,
+      vpn,
+    },
     computers: rows,
   };
 }
@@ -477,15 +552,24 @@ export async function saveGlpiSettings(input: {
     syncIntervalMinutes: input.syncIntervalMinutes,
   } as const;
   if (current[0]) {
-    await db.update(glpiSettings).set({
-      ...values,
-      ...(input.appTokenEncrypted ? { appTokenEncrypted: input.appTokenEncrypted } : {}),
-      ...(input.userTokenEncrypted ? { userTokenEncrypted: input.userTokenEncrypted } : {}),
-    }).where(eq(glpiSettings.id, current[0].id));
+    await db
+      .update(glpiSettings)
+      .set({
+        ...values,
+        ...(input.appTokenEncrypted
+          ? { appTokenEncrypted: input.appTokenEncrypted }
+          : {}),
+        ...(input.userTokenEncrypted
+          ? { userTokenEncrypted: input.userTokenEncrypted }
+          : {}),
+      })
+      .where(eq(glpiSettings.id, current[0].id));
     return { id: current[0].id };
   }
   if (!input.appTokenEncrypted || !input.userTokenEncrypted)
-    throw new Error("Os tokens do GLPI são obrigatórios na primeira configuração");
+    throw new Error(
+      "Os tokens do GLPI são obrigatórios na primeira configuração"
+    );
   const result = await db.insert(glpiSettings).values({
     ...values,
     appTokenEncrypted: input.appTokenEncrypted,
@@ -494,21 +578,33 @@ export async function saveGlpiSettings(input: {
   return { id: Number(result.lastInsertRowid) };
 }
 
-export async function markGlpiSync(input: { success: boolean; error?: string | null }) {
+export async function markGlpiSync(input: {
+  success: boolean;
+  error?: string | null;
+}) {
   const db = await getDb();
   if (!db) return;
-  const current = await db.select({ id: glpiSettings.id }).from(glpiSettings).limit(1);
+  const current = await db
+    .select({ id: glpiSettings.id })
+    .from(glpiSettings)
+    .limit(1);
   if (!current[0]) return;
-  await db.update(glpiSettings).set({
-    lastSyncAt: new Date(),
-    lastError: input.success ? null : input.error ?? "Falha desconhecida",
-  }).where(eq(glpiSettings.id, current[0].id));
+  await db
+    .update(glpiSettings)
+    .set({
+      lastSyncAt: new Date(),
+      lastError: input.success ? null : (input.error ?? "Falha desconhecida"),
+    })
+    .where(eq(glpiSettings.id, current[0].id));
 }
 
 export async function listGlpiComputerTypes() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(glpiComputerTypes).orderBy(asc(glpiComputerTypes.name));
+  return db
+    .select()
+    .from(glpiComputerTypes)
+    .orderBy(asc(glpiComputerTypes.name));
 }
 
 export async function upsertGlpiComputerType(input: {
@@ -520,7 +616,8 @@ export async function upsertGlpiComputerType(input: {
   if (!db) throw new Error("Database is not available");
   const name = input.name.trim();
   if (!name) throw new Error("O tipo do computador GLPI não pode ser vazio");
-  const normalizedName = normalizeGlpiComputerTypeName(name) || `glpi-${input.glpiId ?? "unknown"}`;
+  const normalizedName =
+    normalizeGlpiComputerTypeName(name) || `glpi-${input.glpiId ?? "unknown"}`;
   const deviceType = input.deviceType ?? normalizeGlpiComputerType(name);
   const byGlpiId = input.glpiId
     ? await db
@@ -555,13 +652,21 @@ export async function upsertGlpiComputerType(input: {
     normalizedName,
     deviceType,
   });
-  return { id: Number(result.lastInsertRowid), created: true as const, deviceType };
+  return {
+    id: Number(result.lastInsertRowid),
+    created: true as const,
+    deviceType,
+  };
 }
 
 export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const current = await db.select({ id: devices.id }).from(devices).where(eq(devices.glpiId, input.glpiId)).limit(1);
+  const current = await db
+    .select({ id: devices.id })
+    .from(devices)
+    .where(eq(devices.glpiId, input.glpiId))
+    .limit(1);
   const values = {
     name: input.name,
     ipAddress: input.ipAddress,
@@ -625,7 +730,10 @@ export async function deleteDevice(id: number) {
       .where(eq(alerts.deviceId, id));
     if (deviceAlerts.length)
       await db.delete(alertOccurrences).where(
-        inArray(alertOccurrences.alertId, deviceAlerts.map(alert => alert.id))
+        inArray(
+          alertOccurrences.alertId,
+          deviceAlerts.map(alert => alert.id)
+        )
       );
     await db.delete(alerts).where(eq(alerts.deviceId, id));
     await db.delete(deviceMetrics).where(eq(deviceMetrics.deviceId, id));
@@ -664,7 +772,9 @@ export async function recordInterfaceMetricHistory(
 ) {
   const db = await getDb();
   if (!db || metrics.length === 0) return;
-  const networkMetrics = metrics.filter(metric => /^port_\d+_/.test(metric.metricKey));
+  const networkMetrics = metrics.filter(metric =>
+    /^port_\d+_/.test(metric.metricKey)
+  );
   if (networkMetrics.length === 0) return;
   await db.insert(interfaceMetricHistory).values(
     networkMetrics.map(metric => ({
@@ -851,8 +961,11 @@ export async function openOperationalAlert(input: {
     if (deletingDeviceIds.has(input.deviceId)) return undefined;
     const current = existing[0];
     const reopensResolvedIncident = current.status === "resolved";
-    const shouldRecordOccurrence = Boolean(input.recordOccurrence || reopensResolvedIncident);
-    const occurrenceCount = current.occurrenceCount + (shouldRecordOccurrence ? 1 : 0);
+    const shouldRecordOccurrence = Boolean(
+      input.recordOccurrence || reopensResolvedIncident
+    );
+    const occurrenceCount =
+      current.occurrenceCount + (shouldRecordOccurrence ? 1 : 0);
     await db
       .update(alerts)
       .set({
@@ -947,7 +1060,11 @@ export async function resolveAlertById(id: number) {
   return { id };
 }
 
-export async function countRecentAlerts(deviceId: number, type: string, since: Date) {
+export async function countRecentAlerts(
+  deviceId: number,
+  type: string,
+  since: Date
+) {
   const db = await getDb();
   if (!db) return 0;
   const rows = await db
@@ -1045,11 +1162,16 @@ export async function saveGroqAiSettings(input: {
     maxCompletionTokens: input.maxCompletionTokens,
   } as const;
   if (current[0]) {
-    await db.update(groqAiSettings).set({
-      ...values,
-      ...(input.apiTokenEncrypted ? { apiTokenEncrypted: input.apiTokenEncrypted } : {}),
-      ...(input.enabled ? {} : { lastError: null }),
-    }).where(eq(groqAiSettings.id, current[0].id));
+    await db
+      .update(groqAiSettings)
+      .set({
+        ...values,
+        ...(input.apiTokenEncrypted
+          ? { apiTokenEncrypted: input.apiTokenEncrypted }
+          : {}),
+        ...(input.enabled ? {} : { lastError: null }),
+      })
+      .where(eq(groqAiSettings.id, current[0].id));
     return { id: current[0].id };
   }
   if (!input.apiTokenEncrypted)
@@ -1064,21 +1186,36 @@ export async function saveGroqAiSettings(input: {
 export async function recordGroqAiRequest(input: { error?: string | null }) {
   const db = await getDb();
   if (!db) return;
-  const current = await db.select({ id: groqAiSettings.id, requestCount: groqAiSettings.requestCount })
-    .from(groqAiSettings).limit(1);
+  const current = await db
+    .select({
+      id: groqAiSettings.id,
+      requestCount: groqAiSettings.requestCount,
+    })
+    .from(groqAiSettings)
+    .limit(1);
   if (!current[0]) return;
-  await db.update(groqAiSettings).set({
-    requestCount: current[0].requestCount + 1,
-    lastRequestAt: new Date(),
-    lastError: input.error ?? null,
-  }).where(eq(groqAiSettings.id, current[0].id));
+  await db
+    .update(groqAiSettings)
+    .set({
+      requestCount: current[0].requestCount + 1,
+      lastRequestAt: new Date(),
+      lastError: input.error ?? null,
+    })
+    .where(eq(groqAiSettings.id, current[0].id));
 }
 
 export async function removeGroqAiToken() {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const current = await db.select({ id: groqAiSettings.id }).from(groqAiSettings).limit(1);
-  if (current[0]) await db.update(groqAiSettings).set({ apiTokenEncrypted: null, enabled: false }).where(eq(groqAiSettings.id, current[0].id));
+  const current = await db
+    .select({ id: groqAiSettings.id })
+    .from(groqAiSettings)
+    .limit(1);
+  if (current[0])
+    await db
+      .update(groqAiSettings)
+      .set({ apiTokenEncrypted: null, enabled: false })
+      .where(eq(groqAiSettings.id, current[0].id));
 }
 
 export async function getWeatherSettings() {
@@ -1095,7 +1232,9 @@ export async function getDeviceIdentitySettings() {
   return { autoUpdate: rows[0]?.autoUpdate ?? true };
 }
 
-export async function saveDeviceIdentitySettings(input: { autoUpdate: boolean }) {
+export async function saveDeviceIdentitySettings(input: {
+  autoUpdate: boolean;
+}) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const current = await db
@@ -1143,6 +1282,142 @@ export async function saveWeatherSettings(input: {
   }
   const result = await db.insert(weatherSettings).values(values);
   return { id: Number(result.lastInsertRowid) };
+}
+
+export type EnvironmentReadingSnapshot = {
+  deviceName: string | null;
+  temperature: number | null;
+  humidity: number | null;
+  observedAt: Date | null;
+};
+
+export async function getEnvironmentAlertSettings() {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(environmentAlertSettings).limit(1);
+  return rows[0];
+}
+
+export async function saveEnvironmentAlertSettings(input: {
+  enabled: boolean;
+  targetConversationId: string;
+  targetLabel?: string | null;
+  temperatureHigh: number;
+  humidityHigh: number;
+  repeatIntervalMinutes: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const values = {
+    enabled: input.enabled ? 1 : 0,
+    targetConversationId: input.targetConversationId,
+    targetLabel: input.targetLabel || null,
+    temperatureHigh: input.temperatureHigh,
+    humidityHigh: input.humidityHigh,
+    repeatIntervalMinutes: input.repeatIntervalMinutes,
+  } as const;
+  const current = await db.select().from(environmentAlertSettings).limit(1);
+  if (current[0]) {
+    await db
+      .update(environmentAlertSettings)
+      .set(values)
+      .where(eq(environmentAlertSettings.id, current[0].id));
+    return { id: current[0].id };
+  }
+  const result = await db.insert(environmentAlertSettings).values(values);
+  return { id: Number(result.lastInsertRowid) };
+}
+
+export async function updateEnvironmentAlertDeliveryState(patch: {
+  alertActive?: boolean;
+  lastAlertAt?: Date | null;
+  lastNormalizedAt?: Date | null;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const current = await db
+    .select({ id: environmentAlertSettings.id })
+    .from(environmentAlertSettings)
+    .limit(1);
+  if (!current[0]) return;
+  await db
+    .update(environmentAlertSettings)
+    .set({
+      ...(patch.alertActive !== undefined
+        ? { alertActive: patch.alertActive ? 1 : 0 }
+        : {}),
+      ...(patch.lastAlertAt !== undefined
+        ? { lastAlertAt: patch.lastAlertAt }
+        : {}),
+      ...(patch.lastNormalizedAt !== undefined
+        ? { lastNormalizedAt: patch.lastNormalizedAt }
+        : {}),
+    })
+    .where(eq(environmentAlertSettings.id, current[0].id));
+}
+
+export async function listEnvironmentReadings(): Promise<
+  EnvironmentReadingSnapshot[]
+> {
+  const db = await getDb();
+  if (!db) return [];
+  const thermostatDevices = await db
+    .select({ id: devices.id, name: devices.name })
+    .from(devices)
+    .where(eq(devices.deviceType, "thermostat"));
+  const readings: EnvironmentReadingSnapshot[] = [];
+  for (const device of thermostatDevices) {
+    const metrics = await db
+      .select()
+      .from(deviceMetrics)
+      .where(
+        and(
+          eq(deviceMetrics.deviceId, device.id),
+          eq(deviceMetrics.category, "environment")
+        )
+      );
+    if (metrics.length === 0) continue;
+    const temperature =
+      metrics.find(
+        metric =>
+          /temperature|temperatura/i.test(
+            `${metric.metricKey} ${metric.label}`
+          ) && metric.valueNumeric !== null
+      )?.valueNumeric ?? null;
+    const humidity =
+      metrics.find(
+        metric =>
+          /humidity|umidade/i.test(`${metric.metricKey} ${metric.label}`) &&
+          metric.valueNumeric !== null
+      )?.valueNumeric ?? null;
+    if (temperature === null && humidity === null) continue;
+    const observedAt = metrics.reduce<Date | null>((latest, metric) => {
+      if (!latest || metric.observedAt > latest) return metric.observedAt;
+      return latest;
+    }, null);
+    readings.push({
+      deviceName: device.name,
+      temperature,
+      humidity,
+      observedAt,
+    });
+  }
+  return readings;
+}
+
+export async function listWhatsAppGroupConversationIds(
+  limit = 40
+): Promise<string[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({ conversationId: whatsappMessages.conversationId })
+    .from(whatsappMessages)
+    .where(sql`${whatsappMessages.conversationId} LIKE '%@g.us'`)
+    .groupBy(whatsappMessages.conversationId)
+    .orderBy(desc(sql`max(${whatsappMessages.createdAt})`))
+    .limit(limit);
+  return rows.map(row => row.conversationId);
 }
 
 export async function exportApplicationBackup() {
@@ -1487,21 +1762,38 @@ export async function getStpSnapshot(deviceId: number) {
   )[0];
 }
 
-export async function replaceTopology(deviceId: number, topology: {
-  stp: {
-    protocol: string;
-    rootBridgeId: string | null;
-    bridgeId: string | null;
-    bridgePriority: number | null;
-    bridgeMac: string | null;
-    rootPort: number | null;
-    rootPathCost: number | null;
-    topologyChanges: number | null;
-    lastTopologyChange: string | null;
-    ports: Array<{ portIndex: number; priority: number | null; state: string; role: string | null; pathCost: number | null; designatedBridge: string | null }>;
-  };
-  lldp: Array<{ localPort: number; remoteChassisId: string | null; remotePortId: string | null; remoteSystemName: string | null; remoteManagementAddress: string | null; capabilities: string | null }>;
-}) {
+export async function replaceTopology(
+  deviceId: number,
+  topology: {
+    stp: {
+      protocol: string;
+      rootBridgeId: string | null;
+      bridgeId: string | null;
+      bridgePriority: number | null;
+      bridgeMac: string | null;
+      rootPort: number | null;
+      rootPathCost: number | null;
+      topologyChanges: number | null;
+      lastTopologyChange: string | null;
+      ports: Array<{
+        portIndex: number;
+        priority: number | null;
+        state: string;
+        role: string | null;
+        pathCost: number | null;
+        designatedBridge: string | null;
+      }>;
+    };
+    lldp: Array<{
+      localPort: number;
+      remoteChassisId: string | null;
+      remotePortId: string | null;
+      remoteSystemName: string | null;
+      remoteManagementAddress: string | null;
+      capabilities: string | null;
+    }>;
+  }
+) {
   const db = await getDb();
   if (!db) return;
   const observedAt = new Date();
@@ -1517,11 +1809,17 @@ export async function replaceTopology(deviceId: number, topology: {
     tx.delete(stpSnapshots).where(eq(stpSnapshots.deviceId, deviceId)).run();
     tx.delete(stpPorts).where(eq(stpPorts.deviceId, deviceId)).run();
     tx.delete(topologyLinks).where(eq(topologyLinks.deviceId, deviceId)).run();
-    tx.insert(stpSnapshots).values({ deviceId, ...snapshot, observedAt }).run();
+    tx.insert(stpSnapshots)
+      .values({ deviceId, ...snapshot, observedAt })
+      .run();
     if (ports.length)
-      tx.insert(stpPorts).values(ports.map(port => ({ deviceId, ...port, observedAt }))).run();
+      tx.insert(stpPorts)
+        .values(ports.map(port => ({ deviceId, ...port, observedAt })))
+        .run();
     if (mergedLinks.length)
-      tx.insert(topologyLinks).values(mergedLinks.map(link => ({ ...link, deviceId }))).run();
+      tx.insert(topologyLinks)
+        .values(mergedLinks.map(link => ({ ...link, deviceId })))
+        .run();
   });
 }
 
@@ -1551,51 +1849,64 @@ function topologyIdentityKeys(value: string | null | undefined) {
 export async function listTopologyGraph() {
   const db = await getDb();
   if (!db) return { devices: [], stp: [], ports: [], links: [] };
-  const [deviceRows, stpRows, portRows, linkRows, metricRows] = await Promise.all([
-    db.select({
-      id: devices.id,
-      name: devices.name,
-      ipAddress: devices.ipAddress,
-      deviceType: devices.deviceType,
-      manufacturer: devices.manufacturer,
-      model: devices.model,
-      topologyRole: devices.topologyRole,
-      status: devices.status,
-      lastCheckedAt: devices.lastCheckedAt,
-    }).from(devices).where(inArray(devices.deviceType, ["network", "router", "access_point"])),
-    db.select().from(stpSnapshots),
-    db.select().from(stpPorts),
-    db.select().from(topologyLinks),
-    db.select({
-      deviceId: deviceMetrics.deviceId,
-      category: deviceMetrics.category,
-      metricKey: deviceMetrics.metricKey,
-      valueNumeric: deviceMetrics.valueNumeric,
-      valueText: deviceMetrics.valueText,
-    }).from(deviceMetrics),
-  ]);
+  const [deviceRows, stpRows, portRows, linkRows, metricRows] =
+    await Promise.all([
+      db
+        .select({
+          id: devices.id,
+          name: devices.name,
+          ipAddress: devices.ipAddress,
+          deviceType: devices.deviceType,
+          manufacturer: devices.manufacturer,
+          model: devices.model,
+          topologyRole: devices.topologyRole,
+          status: devices.status,
+          lastCheckedAt: devices.lastCheckedAt,
+        })
+        .from(devices)
+        .where(
+          inArray(devices.deviceType, ["network", "router", "access_point"])
+        ),
+      db.select().from(stpSnapshots),
+      db.select().from(stpPorts),
+      db.select().from(topologyLinks),
+      db
+        .select({
+          deviceId: deviceMetrics.deviceId,
+          category: deviceMetrics.category,
+          metricKey: deviceMetrics.metricKey,
+          valueNumeric: deviceMetrics.valueNumeric,
+          valueText: deviceMetrics.valueText,
+        })
+        .from(deviceMetrics),
+    ]);
   const devicesByIp = new Map<string, (typeof deviceRows)[number]>();
   const devicesByName = new Map<string, (typeof deviceRows)[number]>();
   for (const device of deviceRows) {
-    for (const key of topologyIdentityKeys(device.ipAddress)) devicesByIp.set(key, device);
-    for (const key of topologyIdentityKeys(device.name)) devicesByName.set(key, device);
+    for (const key of topologyIdentityKeys(device.ipAddress))
+      devicesByIp.set(key, device);
+    for (const key of topologyIdentityKeys(device.name))
+      devicesByName.set(key, device);
   }
   const devicesByMac = new Map<string, (typeof deviceRows)[number]>();
   for (const row of metricRows) {
-    if (row.category !== "identification" || row.metricKey !== "network_mac") continue;
+    if (row.category !== "identification" || row.metricKey !== "network_mac")
+      continue;
     const device = deviceRows.find(item => item.id === row.deviceId);
     if (device) {
-      for (const key of topologyIdentityKeys(row.valueText)) devicesByMac.set(key, device);
+      for (const key of topologyIdentityKeys(row.valueText))
+        devicesByMac.set(key, device);
     }
   }
   for (const row of stpRows) {
     const device = deviceRows.find(item => item.id === row.deviceId);
     if (device) {
-      for (const key of topologyIdentityKeys(row.bridgeMac)) devicesByMac.set(key, device);
+      for (const key of topologyIdentityKeys(row.bridgeMac))
+        devicesByMac.set(key, device);
     }
   }
 
-  const resolveTopologyRemote = (link: typeof linkRows[number]) => {
+  const resolveTopologyRemote = (link: (typeof linkRows)[number]) => {
     for (const key of topologyIdentityKeys(link.remoteSystemName)) {
       const remote = devicesByName.get(key);
       if (remote) return { remote, matchMethod: "system-name" as const };
@@ -1611,14 +1922,22 @@ export async function listTopologyGraph() {
     return { remote: undefined, matchMethod: null };
   };
 
-  const neighborMetrics = new Map<string, Map<string, { valueNumeric: number | null; valueText: string | null }>>();
+  const neighborMetrics = new Map<
+    string,
+    Map<string, { valueNumeric: number | null; valueText: string | null }>
+  >();
   for (const row of metricRows) {
     if (row.category !== "mikrotik_neighbors") continue;
-    const match = /^mikrotik_neighbor_(\d+)_(ip|mac|identity|interface)$/.exec(row.metricKey);
+    const match = /^mikrotik_neighbor_(\d+)_(ip|mac|identity|interface)$/.exec(
+      row.metricKey
+    );
     if (!match) continue;
     const groupKey = `${row.deviceId}:${match[1]}`;
     const fields = neighborMetrics.get(groupKey) ?? new Map();
-    fields.set(match[2], { valueNumeric: row.valueNumeric, valueText: row.valueText });
+    fields.set(match[2], {
+      valueNumeric: row.valueNumeric,
+      valueText: row.valueText,
+    });
     neighborMetrics.set(groupKey, fields);
   }
 
@@ -1631,15 +1950,25 @@ export async function listTopologyGraph() {
     const remoteIp = fields.get("ip")?.valueText;
     const remoteMac = fields.get("mac")?.valueText;
     const remoteIdentity = fields.get("identity")?.valueText;
-    const remote = topologyIdentityKeys(remoteIp).map(key => devicesByIp.get(key)).find(Boolean)
-      ?? topologyIdentityKeys(remoteMac).map(key => devicesByMac.get(key)).find(Boolean)
-      ?? topologyIdentityKeys(remoteIdentity).map(key => devicesByName.get(key)).find(Boolean);
+    const remote =
+      topologyIdentityKeys(remoteIp)
+        .map(key => devicesByIp.get(key))
+        .find(Boolean) ??
+      topologyIdentityKeys(remoteMac)
+        .map(key => devicesByMac.get(key))
+        .find(Boolean) ??
+      topologyIdentityKeys(remoteIdentity)
+        .map(key => devicesByName.get(key))
+        .find(Boolean);
     if (!remote || remote.id === localDevice.id) continue;
     const interfaceValue = fields.get("interface")?.valueNumeric;
     syntheticLinks.push({
       id: syntheticId--,
       deviceId: localDevice.id,
-      localPort: interfaceValue !== null && interfaceValue !== undefined ? Math.max(0, Math.trunc(interfaceValue)) : 0,
+      localPort:
+        interfaceValue !== null && interfaceValue !== undefined
+          ? Math.max(0, Math.trunc(interfaceValue))
+          : 0,
       localPortName: fields.get("interface")?.valueText ?? null,
       remoteChassisId: remoteMac || null,
       remotePortId: null,
@@ -1669,7 +1998,10 @@ export async function listTopologyGraph() {
   const reverseNeighbors = inferReverseNeighbors(directLinks);
   const resolvedLinks = directLinks.map(link => {
     const inferredId = reverseNeighbors.get(link.id);
-    const remote = inferredId !== undefined ? deviceRows.find(device => device.id === inferredId) : undefined;
+    const remote =
+      inferredId !== undefined
+        ? deviceRows.find(device => device.id === inferredId)
+        : undefined;
     if (!remote) return link;
     return {
       ...link,
@@ -1683,7 +2015,10 @@ export async function listTopologyGraph() {
   for (const row of metricRows) {
     if (row.metricKey !== "network_mac") continue;
     const macAddress = row.valueText?.trim();
-    if (macAddress && normalizeTopologyValue(macAddress) !== "naoinformadopeloequipamento") {
+    if (
+      macAddress &&
+      normalizeTopologyValue(macAddress) !== "naoinformadopeloequipamento"
+    ) {
       macByDevice.set(row.deviceId, macAddress);
     }
   }
@@ -1743,7 +2078,9 @@ export async function expireStaleAgentDevices(maxAgeMs = 15 * 60 * 1000) {
     .select({ id: devices.id, agentLastSeenAt: devices.agentLastSeenAt })
     .from(devices)
     .where(and(eq(devices.source, "glpi"), eq(devices.status, "online")));
-  const stale = candidates.filter(device => !device.agentLastSeenAt || device.agentLastSeenAt < cutoff);
+  const stale = candidates.filter(
+    device => !device.agentLastSeenAt || device.agentLastSeenAt < cutoff
+  );
   for (const device of stale) {
     await db
       .update(devices)
@@ -1758,7 +2095,11 @@ export async function getOverview() {
   if (!db) return { connected: false as const };
 
   const deviceRows = await db
-    .select({ status: devices.status, source: devices.source, agentLastSeenAt: devices.agentLastSeenAt })
+    .select({
+      status: devices.status,
+      source: devices.source,
+      agentLastSeenAt: devices.agentLastSeenAt,
+    })
     .from(devices);
   const openAlertRows = await db
     .select({ id: alerts.id })
@@ -1773,8 +2114,12 @@ export async function getOverview() {
   const computersOnline = computerRows.filter(
     row => row.status === "online" && Boolean(row.agentLastSeenAt)
   ).length;
-  const offline = operationalRows.filter(row => row.status === "offline").length;
-  const printers = operationalRows.filter(row => row.status !== "unknown").length;
+  const offline = operationalRows.filter(
+    row => row.status === "offline"
+  ).length;
+  const printers = operationalRows.filter(
+    row => row.status !== "unknown"
+  ).length;
 
   return {
     connected: true as const,
@@ -1788,7 +2133,8 @@ export async function getOverview() {
     lowSupplies: 0,
     equipmentFailures: offline,
     openAlerts: openAlertRows.length,
-    availability: total > 0 ? Math.round(((online + computersOnline) / total) * 100) : null,
+    availability:
+      total > 0 ? Math.round(((online + computersOnline) / total) * 100) : null,
     knownStatuses: printers,
   };
 }
@@ -1842,7 +2188,13 @@ export async function findWhatsAppMessageByWaId(waMessageId: string) {
 export async function updateWhatsAppMessageMediaByWaId(
   waMessageId: string,
   media: {
-    mediaType: "image" | "sticker" | "audio" | "document" | "video" | "link_preview";
+    mediaType:
+      | "image"
+      | "sticker"
+      | "audio"
+      | "document"
+      | "video"
+      | "link_preview";
     mediaMimeType: string;
     mediaFileName: string;
     mediaOriginalName?: string | null;
@@ -1895,15 +2247,15 @@ export async function markWhatsAppMessageDeletedByWaId(waMessageId: string) {
 export async function updateWhatsAppMessage(
   id: number,
   update: Partial<
-    Pick<
-      InsertWhatsAppMessage,
-      "waMessageId" | "status" | "failureReason"
-    >
+    Pick<InsertWhatsAppMessage, "waMessageId" | "status" | "failureReason">
   >
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await db.update(whatsappMessages).set(update).where(eq(whatsappMessages.id, id));
+  await db
+    .update(whatsappMessages)
+    .set(update)
+    .where(eq(whatsappMessages.id, id));
 }
 
 export async function updateWhatsAppMessageStatusById(
@@ -2002,14 +2354,14 @@ export async function upsertWhatsAppContacts(inputs: WhatsAppContactUpsert[]) {
       mergedByPhone.get(input.phone) ?? existingByPhone.get(input.phone);
     mergedByPhone.set(input.phone, {
       phone: input.phone,
-      lid: input.lid !== undefined ? input.lid : current?.lid ?? null,
-      name: input.name !== undefined ? input.name : current?.name ?? null,
+      lid: input.lid !== undefined ? input.lid : (current?.lid ?? null),
+      name: input.name !== undefined ? input.name : (current?.name ?? null),
       notify:
-        input.notify !== undefined ? input.notify : current?.notify ?? null,
+        input.notify !== undefined ? input.notify : (current?.notify ?? null),
       username:
         input.username !== undefined
           ? input.username
-          : current?.username ?? null,
+          : (current?.username ?? null),
       createdAt: current?.createdAt ?? new Date(),
       updatedAt: new Date(),
     });
@@ -2058,11 +2410,11 @@ export async function recordWhatsAppContactSync(input: {
     id: 1,
     initialSnapshotCompletedAt: input.snapshotCompleted
       ? now
-      : existing?.initialSnapshotCompletedAt ?? null,
-    lastSyncAt: input.success ? now : existing?.lastSyncAt ?? null,
+      : (existing?.initialSnapshotCompletedAt ?? null),
+    lastSyncAt: input.success ? now : (existing?.lastSyncAt ?? null),
     lastError: input.success
       ? null
-      : input.error ?? "Falha ao sincronizar contatos do WhatsApp",
+      : (input.error ?? "Falha ao sincronizar contatos do WhatsApp"),
   };
   await db
     .insert(whatsappContactSyncState)

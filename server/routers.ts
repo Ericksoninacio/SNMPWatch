@@ -43,6 +43,8 @@ import {
   saveWeatherSettings,
   getDeviceIdentitySettings,
   saveDeviceIdentitySettings,
+  getEnvironmentAlertSettings,
+  saveEnvironmentAlertSettings,
   getGlpiSettings,
   getWindowsComputerOverview,
   saveGlpiSettings,
@@ -60,7 +62,11 @@ import {
 } from "./db";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { authSessions, securityAuditLogs } from "../drizzle/schema";
-import { getComputerAnalytics, listDeviceAuditSnapshots, listDeviceMetricSnapshots } from "./agentDb";
+import {
+  getComputerAnalytics,
+  listDeviceAuditSnapshots,
+  listDeviceMetricSnapshots,
+} from "./agentDb";
 import { saveConfiguredEmail, testConfiguredEmail } from "./emailNotifications";
 import {
   discoverHost,
@@ -81,7 +87,11 @@ import {
   verifyTwoFactorChallenge,
 } from "./_core/localAuth";
 import { hashPassword } from "./passwords";
-import { normalizeBrazilianAlertPhone, normalizeBrazilianPhone, isValidBrazilianPhone } from "./phone";
+import {
+  normalizeBrazilianAlertPhone,
+  normalizeBrazilianPhone,
+  isValidBrazilianPhone,
+} from "./phone";
 import { runDiagnostic } from "./diagnostics";
 import { collectNetworkLocator } from "./snmpLocator";
 import {
@@ -90,8 +100,19 @@ import {
   testGlpiConnection,
 } from "./glpi";
 import { syncConfiguredGlpi } from "./glpiSync";
-import { decryptGroqToken, encryptGroqToken, explainWithGroq, getGroqAiConfigForClient, GROQ_DEFAULTS, testGroqConnection } from "./groqAi";
+import {
+  decryptGroqToken,
+  encryptGroqToken,
+  explainWithGroq,
+  getGroqAiConfigForClient,
+  GROQ_DEFAULTS,
+  testGroqConnection,
+} from "./groqAi";
 import { whatsappService } from "./whatsapp/service";
+import {
+  listEnvironmentAlertTargets,
+  normalizeEnvironmentAlertTarget,
+} from "./environmentAlerts";
 import {
   checkLoginAllowed,
   clearLoginFailures,
@@ -145,7 +166,10 @@ const localProcedure = protectedProcedure;
 const localAdminProcedure = adminProcedure;
 function requestIp(req: { ip?: string; headers: Record<string, unknown> }) {
   const forwarded = req.headers["x-forwarded-for"];
-  return (typeof forwarded === "string" ? forwarded.split(",")[0] : req.ip) || "unknown";
+  return (
+    (typeof forwarded === "string" ? forwarded.split(",")[0] : req.ip) ||
+    "unknown"
+  );
 }
 
 export const appRouter = router({
@@ -172,8 +196,18 @@ export const appRouter = router({
         const ipAddress = requestIp(ctx.req);
         const allowed = await checkLoginAllowed(input.username, ipAddress);
         if (!allowed.allowed) {
-          await recordAudit({ eventType: "LOGIN_BLOCKED", result: "BLOCKED", description: "Tentativa bloqueada por excesso de falhas", username: input.username, ipAddress, userAgent: ctx.req.get("user-agent") });
-          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Não foi possível autenticar. Tente novamente mais tarde." });
+          await recordAudit({
+            eventType: "LOGIN_BLOCKED",
+            result: "BLOCKED",
+            description: "Tentativa bloqueada por excesso de falhas",
+            username: input.username,
+            ipAddress,
+            userAgent: ctx.req.get("user-agent"),
+          });
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: "Não foi possível autenticar. Tente novamente mais tarde.",
+          });
         }
         const user = await authenticateLocalUser(
           input.username,
@@ -181,7 +215,14 @@ export const appRouter = router({
         );
         if (!user) {
           const failure = await recordLoginFailure(input.username, ipAddress);
-          await recordAudit({ eventType: failure.blocked ? "LOGIN_BLOCKED" : "LOGIN_FAILED", result: failure.blocked ? "BLOCKED" : "FAILURE", description: "Credenciais inválidas", username: input.username, ipAddress, userAgent: ctx.req.get("user-agent") });
+          await recordAudit({
+            eventType: failure.blocked ? "LOGIN_BLOCKED" : "LOGIN_FAILED",
+            result: failure.blocked ? "BLOCKED" : "FAILURE",
+            description: "Credenciais inválidas",
+            username: input.username,
+            ipAddress,
+            userAgent: ctx.req.get("user-agent"),
+          });
           throw new TRPCError({
             code: "UNAUTHORIZED",
             message: "Usuário ou senha inválidos",
@@ -191,8 +232,10 @@ export const appRouter = router({
         const factor = await getTwoFactor(user.id);
         // SECURITY RISK: the requested admin/admin bypass remains only for the
         // initial account before 2FA is confirmed. It must never skip an active factor.
-        const bypassUsername = process.env.SNMPWATCH_2FA_BYPASS_USERNAME || "admin";
-        const bypassPassword = process.env.SNMPWATCH_2FA_BYPASS_PASSWORD || "admin";
+        const bypassUsername =
+          process.env.SNMPWATCH_2FA_BYPASS_USERNAME || "admin";
+        const bypassPassword =
+          process.env.SNMPWATCH_2FA_BYPASS_PASSWORD || "admin";
         const hasConfirmedTwoFactor = Boolean(
           factor?.enabled && factor.confirmedAt && factor.secretEncrypted
         );
@@ -201,31 +244,83 @@ export const appRouter = router({
           user.username === bypassUsername &&
           input.password === bypassPassword;
         if (bypassTwoFactorForInitialAdmin) {
-          console.warn("[Security] RISCO: bypass 2FA admin/admin usado. Não exponha o SNMPWatch publicamente; configure SNMPWATCH_2FA_BYPASS_USERNAME/PASSWORD.");
+          console.warn(
+            "[Security] RISCO: bypass 2FA admin/admin usado. Não exponha o SNMPWatch publicamente; configure SNMPWATCH_2FA_BYPASS_USERNAME/PASSWORD."
+          );
         }
-        if (hasConfirmedTwoFactor) return { success: true as const, requiresTwoFactor: true as const, challengeToken: await createTwoFactorChallenge(user.id) };
-        const token = await createLocalSession(user.username!, { ipAddress, userAgent: ctx.req.get("user-agent") });
+        if (hasConfirmedTwoFactor)
+          return {
+            success: true as const,
+            requiresTwoFactor: true as const,
+            challengeToken: await createTwoFactorChallenge(user.id),
+          };
+        const token = await createLocalSession(user.username!, {
+          ipAddress,
+          userAgent: ctx.req.get("user-agent"),
+        });
         ctx.res.cookie(LOCAL_COOKIE_NAME, token, {
           ...getSessionCookieOptions(ctx.req),
           maxAge: 8 * 60 * 60 * 1000,
         });
-        await recordAudit({ eventType: "LOGIN_SUCCESS", result: "SUCCESS", description: bypassTwoFactorForInitialAdmin ? "Login local do administrador inicial concluído sem 2FA" : "Login local concluído", userId: user.id, username: user.username, ipAddress, userAgent: ctx.req.get("user-agent") });
+        await recordAudit({
+          eventType: "LOGIN_SUCCESS",
+          result: "SUCCESS",
+          description: bypassTwoFactorForInitialAdmin
+            ? "Login local do administrador inicial concluído sem 2FA"
+            : "Login local concluído",
+          userId: user.id,
+          username: user.username,
+          ipAddress,
+          userAgent: ctx.req.get("user-agent"),
+        });
         return { success: true as const, requiresTwoFactor: false as const };
       }),
     verifyTwoFactor: publicProcedure
-      .input(z.object({ challengeToken: z.string().min(1), code: z.string().trim().min(6).max(20) }))
+      .input(
+        z.object({
+          challengeToken: z.string().min(1),
+          code: z.string().trim().min(6).max(20),
+        })
+      )
       .mutation(async ({ input, ctx }) => {
-        const userId = await verifyTwoFactorChallenge(input.challengeToken, input.code);
-        if (!userId) throw new TRPCError({ code: "UNAUTHORIZED", message: "Código inválido ou expirado" });
+        const userId = await verifyTwoFactorChallenge(
+          input.challengeToken,
+          input.code
+        );
+        if (!userId)
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "Código inválido ou expirado",
+          });
         const user = await getUserById(userId);
-        if (!user || user.isActive !== 1 || !user.username) throw new TRPCError({ code: "UNAUTHORIZED", message: "Não foi possível concluir a autenticação" });
-        const token = await createLocalSession(user.username, { ipAddress: requestIp(ctx.req), userAgent: ctx.req.get("user-agent") });
-        ctx.res.cookie(LOCAL_COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: 8 * 60 * 60 * 1000 });
-        await recordAudit({ eventType: "LOGIN_SUCCESS", result: "SUCCESS", description: "Login com 2FA concluído", userId: user.id, username: user.username, ipAddress: requestIp(ctx.req), userAgent: ctx.req.get("user-agent") });
+        if (!user || user.isActive !== 1 || !user.username)
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "Não foi possível concluir a autenticação",
+          });
+        const token = await createLocalSession(user.username, {
+          ipAddress: requestIp(ctx.req),
+          userAgent: ctx.req.get("user-agent"),
+        });
+        ctx.res.cookie(LOCAL_COOKIE_NAME, token, {
+          ...getSessionCookieOptions(ctx.req),
+          maxAge: 8 * 60 * 60 * 1000,
+        });
+        await recordAudit({
+          eventType: "LOGIN_SUCCESS",
+          result: "SUCCESS",
+          description: "Login com 2FA concluído",
+          userId: user.id,
+          username: user.username,
+          ipAddress: requestIp(ctx.req),
+          userAgent: ctx.req.get("user-agent"),
+        });
         return { success: true as const };
       }),
     logout: publicProcedure.mutation(({ ctx }) => {
-      const localCookie = ctx.req.headers.cookie?.match(/(?:^|;\s*)snmpwatch_local_session=([^;]+)/)?.[1];
+      const localCookie = ctx.req.headers.cookie?.match(
+        /(?:^|;\s*)snmpwatch_local_session=([^;]+)/
+      )?.[1];
       revokeLocalSession(localCookie);
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
@@ -235,42 +330,141 @@ export const appRouter = router({
     twoFactorSetup: protectedProcedure.mutation(async ({ ctx }) => {
       const secret = generateTotpSecret();
       await saveTwoFactorSecret(ctx.user.id, secret);
-      return { secret, issuer: "SNMPWatch", account: ctx.user.username || ctx.user.email || String(ctx.user.id), otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(ctx.user.username || String(ctx.user.id))}?secret=${secret}&issuer=SNMPWatch` };
+      return {
+        secret,
+        issuer: "SNMPWatch",
+        account: ctx.user.username || ctx.user.email || String(ctx.user.id),
+        otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(ctx.user.username || String(ctx.user.id))}?secret=${secret}&issuer=SNMPWatch`,
+      };
     }),
     twoFactorStatus: protectedProcedure.query(async ({ ctx }) => {
       const factor = await getTwoFactor(ctx.user.id);
       return {
-        enabled: Boolean(factor?.enabled && factor.confirmedAt && factor.secretEncrypted),
+        enabled: Boolean(
+          factor?.enabled && factor.confirmedAt && factor.secretEncrypted
+        ),
         confirmedAt: factor?.confirmedAt ?? null,
         setupPending: Boolean(factor?.pendingSecretEncrypted),
       };
     }),
-    twoFactorConfirm: protectedProcedure.input(z.object({ code: z.string().regex(/^\d{6}$/) })).mutation(async ({ input, ctx }) => {
-      const factor = await getTwoFactor(ctx.user.id);
-      if (!factor?.pendingSecretEncrypted) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Inicie a configuração do 2FA" });
-      const step = verifyTotp(decryptSecret(factor.pendingSecretEncrypted), input.code);
-      if (step === null) throw new TRPCError({ code: "BAD_REQUEST", message: "Código inválido" });
-      await enableTwoFactor(ctx.user.id, factor.pendingSecretEncrypted);
-      const codes = await createRecoveryCodes(ctx.user.id);
-      await recordAudit({ eventType: "2FA_ENABLED", result: "SUCCESS", description: "Segundo fator ativado", userId: ctx.user.id, username: ctx.user.username });
-      return { codes };
-    }),
+    twoFactorConfirm: protectedProcedure
+      .input(z.object({ code: z.string().regex(/^\d{6}$/) }))
+      .mutation(async ({ input, ctx }) => {
+        const factor = await getTwoFactor(ctx.user.id);
+        if (!factor?.pendingSecretEncrypted)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Inicie a configuração do 2FA",
+          });
+        const step = verifyTotp(
+          decryptSecret(factor.pendingSecretEncrypted),
+          input.code
+        );
+        if (step === null)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Código inválido",
+          });
+        await enableTwoFactor(ctx.user.id, factor.pendingSecretEncrypted);
+        const codes = await createRecoveryCodes(ctx.user.id);
+        await recordAudit({
+          eventType: "2FA_ENABLED",
+          result: "SUCCESS",
+          description: "Segundo fator ativado",
+          userId: ctx.user.id,
+          username: ctx.user.username,
+        });
+        return { codes };
+      }),
     twoFactorReset: protectedProcedure.mutation(async ({ ctx }) => {
       await resetTwoFactor(ctx.user.id);
-      await recordAudit({ eventType: "2FA_DISABLED", result: "SUCCESS", description: "Segundo fator removido pelo próprio usuário", userId: ctx.user.id, username: ctx.user.username });
+      await recordAudit({
+        eventType: "2FA_DISABLED",
+        result: "SUCCESS",
+        description: "Segundo fator removido pelo próprio usuário",
+        userId: ctx.user.id,
+        username: ctx.user.username,
+      });
       return { success: true as const };
     }),
   }),
 
   security: router({
-    audit: localAdminProcedure.input(z.object({ userId: z.number().int().positive().optional(), eventType: z.string().max(60).optional(), result: z.string().max(20).optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.number().int().min(1).max(500).default(100) }).optional()).query(async ({ input, ctx }) => {
-      const db = await getDb(); if (!db) return [];
-      await recordAudit({ eventType: "AUDIT_VIEWED", result: "SUCCESS", description: "Consulta da central de auditoria", userId: ctx.user.id, username: ctx.user.username });
-      const filters = [input?.userId ? eq(securityAuditLogs.userId, input.userId) : undefined, input?.eventType ? eq(securityAuditLogs.eventType, input.eventType) : undefined, input?.result ? eq(securityAuditLogs.result, input.result) : undefined, input?.from ? gte(securityAuditLogs.occurredAt, input.from) : undefined, input?.to ? lte(securityAuditLogs.occurredAt, input.to) : undefined].filter(Boolean) as any[];
-      return db.select().from(securityAuditLogs).where(filters.length ? and(...filters) : undefined).orderBy(desc(securityAuditLogs.occurredAt)).limit(input?.limit ?? 100);
+    audit: localAdminProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive().optional(),
+            eventType: z.string().max(60).optional(),
+            result: z.string().max(20).optional(),
+            from: z.coerce.date().optional(),
+            to: z.coerce.date().optional(),
+            limit: z.number().int().min(1).max(500).default(100),
+          })
+          .optional()
+      )
+      .query(async ({ input, ctx }) => {
+        const db = await getDb();
+        if (!db) return [];
+        await recordAudit({
+          eventType: "AUDIT_VIEWED",
+          result: "SUCCESS",
+          description: "Consulta da central de auditoria",
+          userId: ctx.user.id,
+          username: ctx.user.username,
+        });
+        const filters = [
+          input?.userId
+            ? eq(securityAuditLogs.userId, input.userId)
+            : undefined,
+          input?.eventType
+            ? eq(securityAuditLogs.eventType, input.eventType)
+            : undefined,
+          input?.result
+            ? eq(securityAuditLogs.result, input.result)
+            : undefined,
+          input?.from
+            ? gte(securityAuditLogs.occurredAt, input.from)
+            : undefined,
+          input?.to ? lte(securityAuditLogs.occurredAt, input.to) : undefined,
+        ].filter(Boolean) as any[];
+        return db
+          .select()
+          .from(securityAuditLogs)
+          .where(filters.length ? and(...filters) : undefined)
+          .orderBy(desc(securityAuditLogs.occurredAt))
+          .limit(input?.limit ?? 100);
+      }),
+    sessions: localAdminProcedure.query(async () => {
+      const db = await getDb();
+      if (!db) return [];
+      return db
+        .select()
+        .from(authSessions)
+        .where(
+          sql`${authSessions.revokedAt} IS NULL AND ${authSessions.expiresAt} > unixepoch() * 1000`
+        )
+        .orderBy(desc(authSessions.lastSeenAt));
     }),
-    sessions: localAdminProcedure.query(async () => { const db = await getDb(); if (!db) return []; return db.select().from(authSessions).where(sql`${authSessions.revokedAt} IS NULL AND ${authSessions.expiresAt} > unixepoch() * 1000`).orderBy(desc(authSessions.lastSeenAt)); }),
-    revokeSession: localAdminProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ input, ctx }) => { const db = await getDb(); if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" }); await db.update(authSessions).set({ revokedAt: new Date() }).where(eq(authSessions.id, input.id)); await recordAudit({ eventType: "SESSION_REVOKED", result: "SUCCESS", description: "Sessão revogada pelo administrador", userId: ctx.user.id, username: ctx.user.username, sessionId: input.id }); return { success: true as const }; }),
+    revokeSession: localAdminProcedure
+      .input(z.object({ id: z.string().uuid() }))
+      .mutation(async ({ input, ctx }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        await db
+          .update(authSessions)
+          .set({ revokedAt: new Date() })
+          .where(eq(authSessions.id, input.id));
+        await recordAudit({
+          eventType: "SESSION_REVOKED",
+          result: "SUCCESS",
+          description: "Sessão revogada pelo administrador",
+          userId: ctx.user.id,
+          username: ctx.user.username,
+          sessionId: input.id,
+        });
+        return { success: true as const };
+      }),
   }),
 
   users: router({
@@ -279,27 +473,67 @@ export const appRouter = router({
       .input(z.object({ userId: z.number().int().positive() }))
       .mutation(async ({ input, ctx }) => {
         const target = await getUserById(input.userId);
-        if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado" });
+        if (!target)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Usuário não encontrado",
+          });
         const secret = generateTotpSecret();
         await saveTwoFactorSecret(target.id, secret);
-        await recordAudit({ eventType: "ADMIN_ACTION", result: "SUCCESS", description: "Cadastro 2FA criado ou renovado por administrador", userId: ctx.user.id, username: ctx.user.username });
-        return { secret, account: target.username || target.email || String(target.id), otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(target.username || String(target.id))}?secret=${secret}&issuer=SNMPWatch` };
+        await recordAudit({
+          eventType: "ADMIN_ACTION",
+          result: "SUCCESS",
+          description: "Cadastro 2FA criado ou renovado por administrador",
+          userId: ctx.user.id,
+          username: ctx.user.username,
+        });
+        return {
+          secret,
+          account: target.username || target.email || String(target.id),
+          otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(target.username || String(target.id))}?secret=${secret}&issuer=SNMPWatch`,
+        };
       }),
     twoFactorConfirm: adminProcedure
-      .input(z.object({ userId: z.number().int().positive(), code: z.string().regex(/^\d{6}$/) }))
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          code: z.string().regex(/^\d{6}$/),
+        })
+      )
       .mutation(async ({ input, ctx }) => {
         const target = await getUserById(input.userId);
-        if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado" });
+        if (!target)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Usuário não encontrado",
+          });
         const factor = await getTwoFactor(target.id);
-        if (!factor?.pendingSecretEncrypted) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Inicie a configuração do 2FA" });
-        const step = verifyTotp(decryptSecret(factor.pendingSecretEncrypted), input.code);
-        if (step === null) throw new TRPCError({ code: "BAD_REQUEST", message: "Código inválido" });
+        if (!factor?.pendingSecretEncrypted)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Inicie a configuração do 2FA",
+          });
+        const step = verifyTotp(
+          decryptSecret(factor.pendingSecretEncrypted),
+          input.code
+        );
+        if (step === null)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Código inválido",
+          });
         await enableTwoFactor(target.id, factor.pendingSecretEncrypted);
         const codes = await createRecoveryCodes(target.id);
-        await recordAudit({ eventType: "ADMIN_ACTION", result: "SUCCESS", description: `2FA ativado pelo administrador para ${target.username || target.id}`, userId: ctx.user.id, username: ctx.user.username });
+        await recordAudit({
+          eventType: "ADMIN_ACTION",
+          result: "SUCCESS",
+          description: `2FA ativado pelo administrador para ${target.username || target.id}`,
+          userId: ctx.user.id,
+          username: ctx.user.username,
+        });
         return { codes };
       }),
-      create: adminProcedure
+    create: adminProcedure
       .input(
         z.object({
           username: z
@@ -329,10 +563,15 @@ export const appRouter = router({
       .input(z.object({ userId: z.number().int().positive() }))
       .mutation(async ({ input }) => {
         const user = await getUserById(input.userId);
-        if (!user || user.whatsappAlerts !== 1 || !isValidBrazilianPhone(user.phone)) {
+        if (
+          !user ||
+          user.whatsappAlerts !== 1 ||
+          !isValidBrazilianPhone(user.phone)
+        ) {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: "O usuário precisa ter WhatsApp habilitado e telefone válido",
+            message:
+              "O usuário precisa ter WhatsApp habilitado e telefone válido",
           });
         }
         return whatsappService.sendAlertMessage({
@@ -353,7 +592,8 @@ export const appRouter = router({
         if (input.userId === ctx.user.id && input.role !== "admin")
           throw new TRPCError({
             code: "FORBIDDEN",
-            message: "Você não pode remover sua própria permissão de administrador",
+            message:
+              "Você não pode remover sua própria permissão de administrador",
           });
         return updateUserRole(input.userId, input.role);
       }),
@@ -416,7 +656,11 @@ export const appRouter = router({
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(async ({ input }) => {
         const alert = await getAlertById(input.id);
-        if (!alert) throw new TRPCError({ code: "NOT_FOUND", message: "Alerta não encontrado" });
+        if (!alert)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Alerta não encontrado",
+          });
         const explanation = await explainWithGroq({
           alerta: {
             id: alert.id,
@@ -430,7 +674,11 @@ export const appRouter = router({
             detalhes: alert.detailsJson ? JSON.parse(alert.detailsJson) : null,
           },
         });
-        if (!explanation) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A integração de IA está desabilitada" });
+        if (!explanation)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "A integração de IA está desabilitada",
+          });
         return explanation;
       }),
   }),
@@ -438,23 +686,30 @@ export const appRouter = router({
   ai: router({
     config: localAdminProcedure.query(() => getGroqAiConfigForClient()),
     save: localAdminProcedure
-      .input(z.object({
-        enabled: z.boolean(),
-        apiBaseUrl: z.string().trim().url().max(300),
-        model: z.string().trim().min(1).max(160),
-        token: z.string().trim().max(1000).optional(),
-        temperature: z.number().min(0).max(2),
-        maxCompletionTokens: z.number().int().min(128).max(8192),
-      }))
+      .input(
+        z.object({
+          enabled: z.boolean(),
+          apiBaseUrl: z.string().trim().url().max(300),
+          model: z.string().trim().min(1).max(160),
+          token: z.string().trim().max(1000).optional(),
+          temperature: z.number().min(0).max(2),
+          maxCompletionTokens: z.number().int().min(128).max(8192),
+        })
+      )
       .mutation(async ({ input }) => {
         const current = await getGroqAiSettings();
         if (input.enabled && !input.token && !current?.apiTokenEncrypted)
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Informe um token válido antes de habilitar a integração" });
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Informe um token válido antes de habilitar a integração",
+          });
         await saveGroqAiSettings({
           enabled: input.enabled,
           apiBaseUrl: input.apiBaseUrl,
           model: input.model,
-          apiTokenEncrypted: input.token ? encryptGroqToken(input.token) : undefined,
+          apiTokenEncrypted: input.token
+            ? encryptGroqToken(input.token)
+            : undefined,
           temperature: input.temperature,
           maxCompletionTokens: input.maxCompletionTokens,
         });
@@ -465,18 +720,48 @@ export const appRouter = router({
       return { success: true as const };
     }),
     test: localAdminProcedure
-      .input(z.object({
-        apiBaseUrl: z.string().trim().url().max(300).default(GROQ_DEFAULTS.endpoint),
-        model: z.string().trim().min(1).max(160).default(GROQ_DEFAULTS.model),
-        token: z.string().trim().max(1000).optional(),
-        temperature: z.number().min(0).max(2).default(GROQ_DEFAULTS.temperature),
-        maxCompletionTokens: z.number().int().min(128).max(8192).default(GROQ_DEFAULTS.maxCompletionTokens),
-      }))
+      .input(
+        z.object({
+          apiBaseUrl: z
+            .string()
+            .trim()
+            .url()
+            .max(300)
+            .default(GROQ_DEFAULTS.endpoint),
+          model: z.string().trim().min(1).max(160).default(GROQ_DEFAULTS.model),
+          token: z.string().trim().max(1000).optional(),
+          temperature: z
+            .number()
+            .min(0)
+            .max(2)
+            .default(GROQ_DEFAULTS.temperature),
+          maxCompletionTokens: z
+            .number()
+            .int()
+            .min(128)
+            .max(8192)
+            .default(GROQ_DEFAULTS.maxCompletionTokens),
+        })
+      )
       .mutation(async ({ input }) => {
         const current = await getGroqAiSettings();
-        const token = input.token || (current?.apiTokenEncrypted ? decryptGroqToken(current.apiTokenEncrypted) : "");
-        if (!token) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o token da Groq para testar a conexão" });
-        return testGroqConnection({ endpoint: input.apiBaseUrl, model: input.model, token, temperature: input.temperature, maxCompletionTokens: input.maxCompletionTokens });
+        const token =
+          input.token ||
+          (current?.apiTokenEncrypted
+            ? decryptGroqToken(current.apiTokenEncrypted)
+            : "");
+        if (!token)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Informe o token da Groq para testar a conexão",
+          });
+        return testGroqConnection({
+          endpoint: input.apiBaseUrl,
+          model: input.model,
+          token,
+          temperature: input.temperature,
+          maxCompletionTokens: input.maxCompletionTokens,
+        });
       }),
   }),
 
@@ -579,18 +864,28 @@ export const appRouter = router({
           };
     }),
     save: localAdminProcedure
-      .input(z.object({
-        baseUrl: z.string().trim().url().max(300),
-        appToken: z.string().trim().max(500).optional(),
-        userToken: z.string().trim().max(500).optional(),
-        enabled: z.boolean(),
-        syncIntervalMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
-      }))
+      .input(
+        z.object({
+          baseUrl: z.string().trim().url().max(300),
+          appToken: z.string().trim().max(500).optional(),
+          userToken: z.string().trim().max(500).optional(),
+          enabled: z.boolean(),
+          syncIntervalMinutes: z.union([
+            z.literal(15),
+            z.literal(30),
+            z.literal(60),
+          ]),
+        })
+      )
       .mutation(async ({ input }) => {
         await saveGlpiSettings({
           baseUrl: input.baseUrl,
-          appTokenEncrypted: input.appToken ? encryptGlpiSecret(input.appToken) : undefined,
-          userTokenEncrypted: input.userToken ? encryptGlpiSecret(input.userToken) : undefined,
+          appTokenEncrypted: input.appToken
+            ? encryptGlpiSecret(input.appToken)
+            : undefined,
+          userTokenEncrypted: input.userToken
+            ? encryptGlpiSecret(input.userToken)
+            : undefined,
           enabled: input.enabled,
           syncIntervalMinutes: input.syncIntervalMinutes,
         });
@@ -648,24 +943,42 @@ export const appRouter = router({
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),
     investigateInterface: localProcedure
-      .input(z.object({
-        deviceId: z.number().int().positive(),
-        ifIndex: z.number().int().positive(),
-        windowMinutes: z.enum(["15", "60", "360", "1440", "10080"]).default("60"),
-      }))
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          ifIndex: z.number().int().positive(),
+          windowMinutes: z
+            .enum(["15", "60", "360", "1440", "10080"])
+            .default("60"),
+        })
+      )
       .mutation(async ({ input }) => {
         const device = await getDeviceById(input.deviceId);
-        if (!device) throw new TRPCError({ code: "NOT_FOUND", message: "Dispositivo não encontrado" });
+        if (!device)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Dispositivo não encontrado",
+          });
         if (!["network", "router", "access_point"].includes(device.deviceType))
-          throw new TRPCError({ code: "BAD_REQUEST", message: "O dispositivo não possui coleta de interfaces SNMP" });
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "O dispositivo não possui coleta de interfaces SNMP",
+          });
         if (device.snmpVersion === "v3")
-          throw new TRPCError({ code: "BAD_REQUEST", message: "SNMPv3 ainda não é suportado pelo coletor" });
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "SNMPv3 ainda não é suportado pelo coletor",
+          });
         const prefix = `port_${input.ifIndex}_`;
-        const since = new Date(Date.now() - Number(input.windowMinutes) * 60_000);
+        const since = new Date(
+          Date.now() - Number(input.windowMinutes) * 60_000
+        );
         const history = await listInterfaceMetricHistory(input.deviceId, since);
         try {
           const result = await pollDevice(device);
-          const live = (result.networkMetrics ?? []).filter(metric => metric.metricKey.startsWith(prefix));
+          const live = (result.networkMetrics ?? []).filter(metric =>
+            metric.metricKey.startsWith(prefix)
+          );
           const points = history
             .filter(row => row.metricKey.startsWith(prefix))
             .map(row => ({
@@ -682,34 +995,74 @@ export const appRouter = router({
             valueNumeric: metric.valueNumeric,
             valueText: metric.valueText,
             unit: metric.unit,
-            state: metric.valueNumeric === null && !metric.valueText ? "unsupported" : "available",
+            state:
+              metric.valueNumeric === null && !metric.valueText
+                ? "unsupported"
+                : "available",
           }));
-          const currentByKey = new Map(current.map(metric => [metric.metricKey, metric]));
-          const numericCurrent = (key: string) => currentByKey.get(key)?.valueNumeric ?? null;
-          const selectedName = currentByKey.get(`${prefix}status`)?.label.split(" · ")[0] ?? `Interface ${input.ifIndex}`;
-          const selectedHistory = points.filter(point => /_(in_errors|out_discards)$/.test(point.metricKey));
-          const samplesByTime = new Map<number, Map<string, typeof selectedHistory[number]>>();
+          const currentByKey = new Map(
+            current.map(metric => [metric.metricKey, metric])
+          );
+          const numericCurrent = (key: string) =>
+            currentByKey.get(key)?.valueNumeric ?? null;
+          const selectedName =
+            currentByKey.get(`${prefix}status`)?.label.split(" · ")[0] ??
+            `Interface ${input.ifIndex}`;
+          const selectedHistory = points.filter(point =>
+            /_(in_errors|out_discards)$/.test(point.metricKey)
+          );
+          const samplesByTime = new Map<
+            number,
+            Map<string, (typeof selectedHistory)[number]>
+          >();
           for (const point of selectedHistory) {
             const time = new Date(point.observedAt).getTime();
-            const sample = samplesByTime.get(time) ?? new Map<string, typeof point>();
+            const sample =
+              samplesByTime.get(time) ?? new Map<string, typeof point>();
             sample.set(point.metricKey, point);
             samplesByTime.set(time, sample);
           }
-          const orderedSamples = [...samplesByTime.entries()].sort(([left], [right]) => left - right);
+          const orderedSamples = [...samplesByTime.entries()].sort(
+            ([left], [right]) => left - right
+          );
           const previousCounters = new Map<string, number>();
-          const counterTotals = new Map<string, { label: string; first: number | null; latest: number | null; increase: number; peakRate: number }>();
+          const counterTotals = new Map<
+            string,
+            {
+              label: string;
+              first: number | null;
+              latest: number | null;
+              increase: number;
+              peakRate: number;
+            }
+          >();
           const trend = orderedSamples.map(([time, sample], sampleIndex) => {
-            const elapsedMinutes = sampleIndex > 0 ? Math.max((time - orderedSamples[sampleIndex - 1][0]) / 60_000, 1 / 60) : null;
+            const elapsedMinutes =
+              sampleIndex > 0
+                ? Math.max(
+                    (time - orderedSamples[sampleIndex - 1][0]) / 60_000,
+                    1 / 60
+                  )
+                : null;
             let errorDelta = 0;
             let discardDelta = 0;
             let errorRate = 0;
             let discardRate = 0;
             for (const [metricKey, point] of sample) {
               if (point.valueNumeric === null) continue;
-              const total = counterTotals.get(metricKey) ?? { label: point.label, first: point.valueNumeric, latest: point.valueNumeric, increase: 0, peakRate: 0 };
+              const total = counterTotals.get(metricKey) ?? {
+                label: point.label,
+                first: point.valueNumeric,
+                latest: point.valueNumeric,
+                increase: 0,
+                peakRate: 0,
+              };
               total.latest = point.valueNumeric;
               const previous = previousCounters.get(metricKey);
-              const delta = previous === undefined || point.valueNumeric < previous ? 0 : point.valueNumeric - previous;
+              const delta =
+                previous === undefined || point.valueNumeric < previous
+                  ? 0
+                  : point.valueNumeric - previous;
               const rate = elapsedMinutes ? delta / elapsedMinutes : 0;
               total.increase += delta;
               total.peakRate = Math.max(total.peakRate, rate);
@@ -723,7 +1076,13 @@ export const appRouter = router({
                 discardRate += rate;
               }
             }
-            return { observedAt: new Date(time), errorDelta, discardDelta, errorRatePerMinute: errorRate, discardRatePerMinute: discardRate };
+            return {
+              observedAt: new Date(time),
+              errorDelta,
+              discardDelta,
+              errorRatePerMinute: errorRate,
+              discardRatePerMinute: discardRate,
+            };
           });
           const resets: Array<{ metricKey: string; observedAt: Date }> = [];
           const counters = new Map<string, number>();
@@ -731,7 +1090,10 @@ export const appRouter = router({
             if (point.valueNumeric === null) continue;
             const previous = counters.get(point.metricKey);
             if (previous !== undefined && point.valueNumeric < previous)
-              resets.push({ metricKey: point.metricKey, observedAt: point.observedAt });
+              resets.push({
+                metricKey: point.metricKey,
+                observedAt: point.observedAt,
+              });
             counters.set(point.metricKey, point.valueNumeric);
           }
           const groups = new Map<number, typeof current>();
@@ -742,53 +1104,131 @@ export const appRouter = router({
             groups.set(index, [...(groups.get(index) ?? []), metric]);
           }
           const neighbors = [...groups.entries()]
-            .filter(([index, metrics]) => index !== input.ifIndex && Math.abs(index - input.ifIndex) <= 2 && metrics.some(metric => metric.metricKey.endsWith("_status")))
-            .sort(([left], [right]) => Math.abs(left - input.ifIndex) - Math.abs(right - input.ifIndex))
+            .filter(
+              ([index, metrics]) =>
+                index !== input.ifIndex &&
+                Math.abs(index - input.ifIndex) <= 2 &&
+                metrics.some(metric => metric.metricKey.endsWith("_status"))
+            )
+            .sort(
+              ([left], [right]) =>
+                Math.abs(left - input.ifIndex) - Math.abs(right - input.ifIndex)
+            )
             .slice(0, 4)
             .map(([index, metrics]) => ({
               ifIndex: index,
-              name: metrics.find(metric => metric.metricKey.endsWith("_status"))?.label.split(" · ")[0] ?? `Interface ${index}`,
-              status: metrics.find(metric => metric.metricKey.endsWith("_status"))?.valueText ?? null,
-              speed: metrics.find(metric => metric.metricKey.endsWith("_speed"))?.valueNumeric ?? null,
-              utilization: metrics.find(metric => metric.metricKey.endsWith("_utilization"))?.valueNumeric ?? null,
-              errorRatePerMinute: metrics.find(metric => metric.metricKey.endsWith("_in_errors_rate"))?.valueNumeric ?? null,
-              discardRatePerMinute: metrics.find(metric => metric.metricKey.endsWith("_out_discards_rate"))?.valueNumeric ?? null,
+              name:
+                metrics
+                  .find(metric => metric.metricKey.endsWith("_status"))
+                  ?.label.split(" · ")[0] ?? `Interface ${index}`,
+              status:
+                metrics.find(metric => metric.metricKey.endsWith("_status"))
+                  ?.valueText ?? null,
+              speed:
+                metrics.find(metric => metric.metricKey.endsWith("_speed"))
+                  ?.valueNumeric ?? null,
+              utilization:
+                metrics.find(metric =>
+                  metric.metricKey.endsWith("_utilization")
+                )?.valueNumeric ?? null,
+              errorRatePerMinute:
+                metrics.find(metric =>
+                  metric.metricKey.endsWith("_in_errors_rate")
+                )?.valueNumeric ?? null,
+              discardRatePerMinute:
+                metrics.find(metric =>
+                  metric.metricKey.endsWith("_out_discards_rate")
+                )?.valueNumeric ?? null,
             }));
-          const selectedErrorRate = numericCurrent(`${prefix}in_errors_rate`) ?? trend.at(-1)?.errorRatePerMinute ?? 0;
-          const selectedDiscardRate = numericCurrent(`${prefix}out_discards_rate`) ?? trend.at(-1)?.discardRatePerMinute ?? 0;
-          const neighborRates = neighbors.flatMap(neighbor => [neighbor.errorRatePerMinute, neighbor.discardRatePerMinute]).filter((value): value is number => value !== null);
-          const neighborMaxRate = neighborRates.length ? Math.max(...neighborRates) : 0;
-          const hasErrors = selectedErrorRate > 0 || selectedDiscardRate > 0 || trend.some(sample => sample.errorDelta > 0 || sample.discardDelta > 0);
-          const concentrated = hasErrors && (neighborMaxRate === 0 || selectedErrorRate + selectedDiscardRate > neighborMaxRate * 2);
+          const selectedErrorRate =
+            numericCurrent(`${prefix}in_errors_rate`) ??
+            trend.at(-1)?.errorRatePerMinute ??
+            0;
+          const selectedDiscardRate =
+            numericCurrent(`${prefix}out_discards_rate`) ??
+            trend.at(-1)?.discardRatePerMinute ??
+            0;
+          const neighborRates = neighbors
+            .flatMap(neighbor => [
+              neighbor.errorRatePerMinute,
+              neighbor.discardRatePerMinute,
+            ])
+            .filter((value): value is number => value !== null);
+          const neighborMaxRate = neighborRates.length
+            ? Math.max(...neighborRates)
+            : 0;
+          const hasErrors =
+            selectedErrorRate > 0 ||
+            selectedDiscardRate > 0 ||
+            trend.some(
+              sample => sample.errorDelta > 0 || sample.discardDelta > 0
+            );
+          const concentrated =
+            hasErrors &&
+            (neighborMaxRate === 0 ||
+              selectedErrorRate + selectedDiscardRate > neighborMaxRate * 2);
           const utilization = numericCurrent(`${prefix}utilization`);
           const diagnosis = hasErrors
             ? {
-                problem: concentrated ? `Crescimento de erros concentrado na ${selectedName}` : `A ${selectedName} apresenta crescimento de erros ou descartes`,
+                problem: concentrated
+                  ? `Crescimento de erros concentrado na ${selectedName}`
+                  : `A ${selectedName} apresenta crescimento de erros ou descartes`,
                 evidence: [
                   `Taxa atual: ${selectedErrorRate.toFixed(2)} erros/min e ${selectedDiscardRate.toFixed(2)} descartes/min`,
                   `No intervalo: ${trend.reduce((sum, sample) => sum + sample.errorDelta, 0)} novos erros e ${trend.reduce((sum, sample) => sum + sample.discardDelta, 0)} novos descartes`,
-                  neighbors.length ? `Comparação local: maior taxa nas vizinhas ${neighborMaxRate.toFixed(2)} /min` : "Não há leitura comparável de porta vizinha",
-                  ...(utilization !== null ? [`Utilização atual: ${utilization.toFixed(1)}%`] : []),
+                  neighbors.length
+                    ? `Comparação local: maior taxa nas vizinhas ${neighborMaxRate.toFixed(2)} /min`
+                    : "Não há leitura comparável de porta vizinha",
+                  ...(utilization !== null
+                    ? [`Utilização atual: ${utilization.toFixed(1)}%`]
+                    : []),
                 ],
-                hypotheses: utilization !== null && utilization >= 80
-                  ? ["congestionamento ou fila de saída", "incompatibilidade de negociação duplex", "problema físico no enlace"]
-                  : ["incompatibilidade ou falha física no enlace", "problema no equipamento conectado", "negociação duplex ou transceptor instável"],
-                confidence: concentrated && trend.length >= 2 ? "alta" : trend.length >= 2 ? "moderada" : "baixa",
+                hypotheses:
+                  utilization !== null && utilization >= 80
+                    ? [
+                        "congestionamento ou fila de saída",
+                        "incompatibilidade de negociação duplex",
+                        "problema físico no enlace",
+                      ]
+                    : [
+                        "incompatibilidade ou falha física no enlace",
+                        "problema no equipamento conectado",
+                        "negociação duplex ou transceptor instável",
+                      ],
+                confidence:
+                  concentrated && trend.length >= 2
+                    ? "alta"
+                    : trend.length >= 2
+                      ? "moderada"
+                      : "baixa",
                 recommendations: [
                   "Validar cabos, transceptores e negociação duplex",
-                  neighbors.length ? "Comparar a taxa e o estado com as interfaces vizinhas exibidas" : "Consultar LLDP e validar a porta no equipamento conectado",
+                  neighbors.length
+                    ? "Comparar a taxa e o estado com as interfaces vizinhas exibidas"
+                    : "Consultar LLDP e validar a porta no equipamento conectado",
                   "Acompanhar a evolução antes de substituir o equipamento",
                 ],
               }
             : {
-                problem: "Nenhuma evidência atual de crescimento de erros ou descartes",
-                evidence: ["A leitura atual não apresentou taxa positiva", `Foram analisadas ${trend.length} amostras no intervalo`],
+                problem:
+                  "Nenhuma evidência atual de crescimento de erros ou descartes",
+                evidence: [
+                  "A leitura atual não apresentou taxa positiva",
+                  `Foram analisadas ${trend.length} amostras no intervalo`,
+                ],
                 hypotheses: [],
                 confidence: trend.length >= 2 ? "moderada" : "baixa",
-                recommendations: ["Manter o acompanhamento histórico", "Não concluir causalidade somente por contador acumulado"],
+                recommendations: [
+                  "Manter o acompanhamento histórico",
+                  "Não concluir causalidade somente por contador acumulado",
+                ],
               };
           return {
-            device: { id: device.id, name: device.name, ipAddress: device.ipAddress },
+            device: {
+              id: device.id,
+              name: device.name,
+              ipAddress: device.ipAddress,
+            },
             ifIndex: input.ifIndex,
             collectedAt: new Date(),
             collectionState: live.length ? "available" : "unsupported",
@@ -798,7 +1238,13 @@ export const appRouter = router({
             trend: trend.slice(-24),
             counters: [...counterTotals.values()],
             neighbors,
-            topology: "topology" in result ? result.topology?.lldp?.filter((link: { localPort?: number | null }) => link.localPort === input.ifIndex) ?? [] : [],
+            topology:
+              "topology" in result
+                ? (result.topology?.lldp?.filter(
+                    (link: { localPort?: number | null }) =>
+                      link.localPort === input.ifIndex
+                  ) ?? [])
+                : [],
             diagnosis,
           };
         } catch (error) {
@@ -809,39 +1255,94 @@ export const appRouter = router({
         }
       }),
     history: localProcedure
-      .input(z.object({ deviceId: z.number().int().positive(), limit: z.number().int().min(1).max(1000).default(200) }))
-      .query(({ input }) => listDeviceMetricSnapshots(input.deviceId, input.limit)),
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          limit: z.number().int().min(1).max(1000).default(200),
+        })
+      )
+      .query(({ input }) =>
+        listDeviceMetricSnapshots(input.deviceId, input.limit)
+      ),
     audit: localProcedure
-      .input(z.object({ deviceId: z.number().int().positive(), limit: z.number().int().min(1).max(500).default(100) }))
-      .query(({ input }) => listDeviceAuditSnapshots(input.deviceId, input.limit)),
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          limit: z.number().int().min(1).max(500).default(100),
+        })
+      )
+      .query(({ input }) =>
+        listDeviceAuditSnapshots(input.deviceId, input.limit)
+      ),
     analysis: localProcedure
-      .input(z.object({ deviceId: z.number().int().positive(), limit: z.number().int().min(2).max(1000).default(1000) }))
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          limit: z.number().int().min(2).max(1000).default(1000),
+        })
+      )
       .query(({ input }) => getComputerAnalytics(input.deviceId, input.limit)),
     diagnostic: localProcedure
-      .input(z.object({
-        deviceId: z.number().int().positive(),
-        kind: z.enum(["ping", "traceroute", "mtr"]),
-      }))
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          kind: z.enum(["ping", "traceroute", "mtr"]),
+        })
+      )
       .mutation(async ({ input }) => {
         const device = await getDeviceById(input.deviceId);
-        if (!device) throw new TRPCError({ code: "NOT_FOUND", message: "Dispositivo não encontrado" });
+        if (!device)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Dispositivo não encontrado",
+          });
         return runDiagnostic(input.kind, device.ipAddress);
       }),
     locate: localProcedure
       .input(z.object({ query: z.string().trim().min(2).max(64) }))
       .query(async ({ input }) => {
         const needle = input.query.toLowerCase().replace(/[^0-9a-f:.]/g, "");
-        const devices = (await listDevices() ?? []).filter(item =>
-          ["network", "router", "access_point"].includes(item.deviceType) && item.snmpVersion !== "v3"
+        const devices = ((await listDevices()) ?? []).filter(
+          item =>
+            ["network", "router", "access_point"].includes(item.deviceType) &&
+            item.snmpVersion !== "v3"
         );
-        const results = [] as Array<{ device: string; ip: string; mac: string; port: number | null; source: string }>;
+        const results = [] as Array<{
+          device: string;
+          ip: string;
+          mac: string;
+          port: number | null;
+          source: string;
+        }>;
         for (const device of devices) {
           try {
-            const data = await collectNetworkLocator({ ...device, snmpVersion: device.snmpVersion as "v1" | "v2c" });
-            const arp = data.arp.filter(row => row.ip === input.query || row.mac.replace(/:/g, "") === needle.replace(/:/g, ""));
+            const data = await collectNetworkLocator({
+              ...device,
+              snmpVersion: device.snmpVersion as "v1" | "v2c",
+            });
+            const arp = data.arp.filter(
+              row =>
+                row.ip === input.query ||
+                row.mac.replace(/:/g, "") === needle.replace(/:/g, "")
+            );
             const wanted = new Set(arp.map(row => row.mac));
-            for (const row of data.fdb) if (wanted.has(row.mac) || row.mac.replace(/:/g, "") === needle.replace(/:/g, "")) results.push({ device: device.name, ip: arp.find(a => a.mac === row.mac)?.ip ?? input.query, mac: row.mac, port: row.port, source: wanted.has(row.mac) ? "ARP + tabela MAC" : "somente tabela MAC" });
-          } catch { /* um switch sem MIB ARP/FDB não interrompe os demais */ }
+            for (const row of data.fdb)
+              if (
+                wanted.has(row.mac) ||
+                row.mac.replace(/:/g, "") === needle.replace(/:/g, "")
+              )
+                results.push({
+                  device: device.name,
+                  ip: arp.find(a => a.mac === row.mac)?.ip ?? input.query,
+                  mac: row.mac,
+                  port: row.port,
+                  source: wanted.has(row.mac)
+                    ? "ARP + tabela MAC"
+                    : "somente tabela MAC",
+                });
+          } catch {
+            /* um switch sem MIB ARP/FDB não interrompe os demais */
+          }
         }
         return results;
       }),
@@ -1157,6 +1658,81 @@ export const appRouter = router({
         })
       )
       .mutation(({ input }) => testConfiguredEmail(input.recipient)),
+  }),
+
+  environmentAlerts: router({
+    config: localProcedure.query(async () => {
+      const settings = await getEnvironmentAlertSettings();
+      return {
+        enabled: settings?.enabled === 1,
+        targetConversationId: settings?.targetConversationId ?? "",
+        targetLabel: settings?.targetLabel ?? null,
+        temperatureHigh: settings?.temperatureHigh ?? 29,
+        humidityHigh: settings?.humidityHigh ?? 70,
+        repeatIntervalMinutes: settings?.repeatIntervalMinutes ?? 10,
+        alertActive: settings?.alertActive === 1,
+        lastAlertAt: settings?.lastAlertAt ?? null,
+        lastNormalizedAt: settings?.lastNormalizedAt ?? null,
+        whatsappConnected: whatsappService.getStatus().status === "connected",
+      };
+    }),
+    targets: localProcedure.query(async () => {
+      try {
+        return await listEnvironmentAlertTargets();
+      } catch (error) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível listar os destinos",
+        });
+      }
+    }),
+    save: localAdminProcedure
+      .input(
+        z.object({
+          enabled: z.boolean(),
+          targetConversationId: z.string().trim().max(64).optional(),
+          targetLabel: z.string().trim().max(120).optional(),
+          temperatureHigh: z.number().min(-50).max(150),
+          humidityHigh: z.number().min(0).max(100),
+          repeatIntervalMinutes: z.number().int().min(1).max(720),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const current = await getEnvironmentAlertSettings();
+        let targetConversationId = current?.targetConversationId ?? "";
+        let targetLabel = current?.targetLabel ?? null;
+        if (input.enabled) {
+          const rawTarget = input.targetConversationId?.trim() ?? "";
+          if (!rawTarget)
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "Escolha para quem enviar os alertas (contato ou grupo do WhatsApp).",
+            });
+          try {
+            targetConversationId = normalizeEnvironmentAlertTarget(rawTarget);
+          } catch {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "Destino inválido: informe um telefone com DDI ou um grupo do WhatsApp.",
+            });
+          }
+          targetLabel = input.targetLabel?.trim() || null;
+        }
+        await saveEnvironmentAlertSettings({
+          enabled: input.enabled,
+          targetConversationId,
+          targetLabel,
+          temperatureHigh: input.temperatureHigh,
+          humidityHigh: input.humidityHigh,
+          repeatIntervalMinutes: input.repeatIntervalMinutes,
+        });
+        return { success: true } as const;
+      }),
   }),
 
   whatsapp: router({

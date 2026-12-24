@@ -5,6 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,6 +26,7 @@ import {
 } from "@/lib/environmentAlertSettings";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  AlertTriangle,
   ArchiveRestore,
   BrainCircuit,
   Database,
@@ -25,6 +35,7 @@ import {
   LocateFixed,
   Mail,
   MapPin,
+  MessageCircle,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -44,11 +55,31 @@ function EnvironmentAlertSettingsCard() {
   const [humidityHigh, setHumidityHigh] = useState(
     String(settings.humidityHigh)
   );
+  const configQuery = trpc.environmentAlerts.config.useQuery();
+  const targetsQuery = trpc.environmentAlerts.targets.useQuery();
+  const saveMutation = trpc.environmentAlerts.save.useMutation({
+    onSuccess: () => {
+      void configQuery.refetch();
+      toast.success("Configurações de alerta do ambiente salvas");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const [whatsappEnabled, setWhatsappEnabled] = useState(false);
+  const [whatsappTarget, setWhatsappTarget] = useState("");
+  const [repeatInterval, setRepeatInterval] = useState("10");
 
   useEffect(() => {
     setTemperatureHigh(String(settings.temperatureHigh));
     setHumidityHigh(String(settings.humidityHigh));
   }, [settings]);
+
+  useEffect(() => {
+    const config = configQuery.data;
+    if (!config) return;
+    setWhatsappEnabled(config.enabled);
+    setWhatsappTarget(config.targetConversationId);
+    setRepeatInterval(String(config.repeatIntervalMinutes));
+  }, [configQuery.data]);
 
   const temperatureValue = Number(temperatureHigh);
   const humidityValue = Number(humidityHigh);
@@ -61,20 +92,59 @@ function EnvironmentAlertSettingsCard() {
     Number.isFinite(humidityValue) &&
     humidityValue >= 0 &&
     humidityValue <= 100;
+  const repeatIntervalValue = Number(repeatInterval);
+  const validInterval =
+    repeatInterval.trim() !== "" &&
+    Number.isInteger(repeatIntervalValue) &&
+    repeatIntervalValue >= 1 &&
+    repeatIntervalValue <= 720;
+  const savedTargets = targetsQuery.data ?? [];
+  const savedTargetFallback =
+    whatsappTarget &&
+    !savedTargets.some(target => target.conversationId === whatsappTarget)
+      ? {
+          conversationId: whatsappTarget,
+          label: configQuery.data?.targetLabel?.trim() || whatsappTarget,
+          isGroup: whatsappTarget.endsWith("@g.us"),
+        }
+      : null;
+  const allTargets = savedTargetFallback
+    ? [savedTargetFallback, ...savedTargets]
+    : savedTargets;
+  const groupTargets = allTargets.filter(target => target.isGroup);
+  const contactTargets = allTargets.filter(target => !target.isGroup);
+  const whatsappConnected = configQuery.data?.whatsappConnected ?? false;
+  const selectedTargetLabel =
+    allTargets.find(target => target.conversationId === whatsappTarget)
+      ?.label ??
+    configQuery.data?.targetLabel ??
+    undefined;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!validValues) return;
+    if (!validValues || !validInterval) return;
+    if (whatsappEnabled && !whatsappTarget) {
+      toast.error(
+        "Escolha para quem enviar os alertas (contato ou grupo do WhatsApp)."
+      );
+      return;
+    }
     if (
-      saveSettings({
+      !saveSettings({
         temperatureHigh: temperatureValue,
         humidityHigh: humidityValue,
       })
     ) {
-      toast.success("Limites de alerta ambiental salvos");
-    } else {
       toast.error("Não foi possível salvar os limites neste navegador");
     }
+    saveMutation.mutate({
+      enabled: whatsappEnabled,
+      targetConversationId: whatsappTarget || undefined,
+      targetLabel: selectedTargetLabel,
+      temperatureHigh: temperatureValue,
+      humidityHigh: humidityValue,
+      repeatIntervalMinutes: repeatIntervalValue,
+    });
   };
 
   const reset = () => {
@@ -82,11 +152,15 @@ function EnvironmentAlertSettingsCard() {
       String(DEFAULT_ENVIRONMENT_ALERT_SETTINGS.temperatureHigh)
     );
     setHumidityHigh(String(DEFAULT_ENVIRONMENT_ALERT_SETTINGS.humidityHigh));
-    if (saveSettings(DEFAULT_ENVIRONMENT_ALERT_SETTINGS)) {
-      toast.success("Limites padrão restaurados");
-    } else {
-      toast.error("Não foi possível salvar os limites neste navegador");
-    }
+    saveSettings(DEFAULT_ENVIRONMENT_ALERT_SETTINGS);
+    saveMutation.mutate({
+      enabled: whatsappEnabled,
+      targetConversationId: whatsappTarget || undefined,
+      targetLabel: selectedTargetLabel,
+      temperatureHigh: DEFAULT_ENVIRONMENT_ALERT_SETTINGS.temperatureHigh,
+      humidityHigh: DEFAULT_ENVIRONMENT_ALERT_SETTINGS.humidityHigh,
+      repeatIntervalMinutes: validInterval ? repeatIntervalValue : 10,
+    });
   };
 
   return (
@@ -97,8 +171,9 @@ function EnvironmentAlertSettingsCard() {
         </CardTitle>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
           Defina os limites exibidos na barra “Ambiente monitorado”. Ao atingir
-          ou ultrapassar um limite, a barra recebe um contorno vermelho
-          luminoso e indica qual leitura está elevada.
+          ou ultrapassar um limite, a barra recebe um contorno vermelho luminoso
+          e indica qual leitura está elevada. Você também pode enviar esses
+          alertas para um contato ou grupo do WhatsApp.
         </p>
       </CardHeader>
       <CardContent className="p-6">
@@ -155,26 +230,164 @@ function EnvironmentAlertSettingsCard() {
               Faixa permitida: 0 a 100%. Padrão: 70%.
             </p>
           </div>
+          <div className="space-y-3 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-primary" />
+                <Label
+                  htmlFor="environment-whatsapp-enabled"
+                  className="text-sm font-medium"
+                >
+                  Notificação por WhatsApp
+                </Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="environment-whatsapp-enabled"
+                  checked={whatsappEnabled}
+                  onCheckedChange={setWhatsappEnabled}
+                  aria-label="Enviar alertas de ambiente pelo WhatsApp"
+                />
+                <span
+                  className={`w-12 text-xs font-semibold ${whatsappEnabled ? "text-primary" : "text-muted-foreground"}`}
+                >
+                  {whatsappEnabled ? "Ativo" : "Inativo"}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs leading-5 text-muted-foreground">
+              Enquanto a temperatura ou a umidade ultrapassar os limites, o
+              SNMPWatch envia uma mensagem ao destino escolhido e repete a cada
+              intervalo informado. Quando o ambiente normalizar, uma última
+              mensagem confirma que está tudo sob controle. O envio só acontece
+              com o WhatsApp conectado.
+            </p>
+            {!whatsappConnected && (
+              <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                WhatsApp desconectado: as mensagens ficam suspensas até a
+                conexão ser restabelecida.
+              </p>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="environment-whatsapp-target">
+                  Enviar para (contato ou grupo)
+                </Label>
+                <Select
+                  value={whatsappTarget || undefined}
+                  onValueChange={setWhatsappTarget}
+                >
+                  <SelectTrigger
+                    id="environment-whatsapp-target"
+                    className="rounded-xl"
+                  >
+                    <SelectValue
+                      placeholder={
+                        targetsQuery.isLoading
+                          ? "Carregando destinos…"
+                          : "Selecione um contato ou grupo"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {groupTargets.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Grupos</SelectLabel>
+                        {groupTargets.map(target => (
+                          <SelectItem
+                            key={target.conversationId}
+                            value={target.conversationId}
+                          >
+                            {target.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
+                    {contactTargets.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Contatos</SelectLabel>
+                        {contactTargets.map(target => (
+                          <SelectItem
+                            key={target.conversationId}
+                            value={target.conversationId}
+                          >
+                            {target.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
+                    {allTargets.length === 0 && (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        Nenhum destino disponível. Sincronize os contatos do
+                        WhatsApp primeiro.
+                      </div>
+                    )}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Grupos e contatos vêm das conversas do WhatsApp sincronizadas
+                  neste servidor.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="environment-whatsapp-repeat">
+                  Repetir a cada (minutos)
+                </Label>
+                <Input
+                  id="environment-whatsapp-repeat"
+                  type="number"
+                  min={1}
+                  max={720}
+                  step={1}
+                  value={repeatInterval}
+                  onChange={event => setRepeatInterval(event.target.value)}
+                  className="rounded-xl"
+                  aria-describedby="environment-whatsapp-repeat-help"
+                />
+                <p
+                  id="environment-whatsapp-repeat-help"
+                  className="text-xs text-muted-foreground"
+                >
+                  Intervalo entre reenvios enquanto o ambiente estiver fora do
+                  limite. Faixa: 1 a 720 minutos. Padrão: 10.
+                </p>
+              </div>
+            </div>
+            {configQuery.data?.alertActive && (
+              <p className="text-xs text-muted-foreground">
+                Estado atual: alerta ativo
+                {configQuery.data.lastAlertAt
+                  ? ` · último envio em ${new Date(configQuery.data.lastAlertAt).toLocaleString("pt-BR")}`
+                  : ""}
+                .
+              </p>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button
               type="submit"
-              disabled={!validValues}
+              disabled={
+                !validValues || !validInterval || saveMutation.isPending
+              }
               className="rounded-xl"
             >
-              Salvar limites
+              {saveMutation.isPending ? "Salvando…" : "Salvar configurações"}
             </Button>
             <Button
               type="button"
               variant="outline"
               onClick={reset}
+              disabled={saveMutation.isPending}
               className="rounded-xl"
             >
               Restaurar padrões
             </Button>
           </div>
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            As preferências ficam salvas neste navegador. Os alertas sonoros e a
-            coleta SNMP não são alterados.
+            Os limites continuam salvos neste navegador e as notificações do
+            WhatsApp ficam salvas no servidor. Os alertas sonoros e a coleta
+            SNMP não são alterados.
           </p>
         </form>
       </CardContent>
@@ -184,7 +397,12 @@ function EnvironmentAlertSettingsCard() {
 
 export default function Settings() {
   const requestedTab = new URLSearchParams(window.location.search).get("tab");
-  const defaultTab = requestedTab === "whatsapp" ? "whatsapp" : requestedTab === "email" ? "email" : "general";
+  const defaultTab =
+    requestedTab === "whatsapp"
+      ? "whatsapp"
+      : requestedTab === "email"
+        ? "email"
+        : "general";
   const query = trpc.emailNotifications.config.useQuery();
   const twoFactorStatus = trpc.auth.twoFactorStatus.useQuery();
   const weatherQuery = trpc.weather.config.useQuery();
@@ -215,15 +433,27 @@ export default function Settings() {
   const [glpiAppToken, setGlpiAppToken] = useState("");
   const [glpiUserToken, setGlpiUserToken] = useState("");
   const [glpiEnabled, setGlpiEnabled] = useState(false);
-  const [glpiRefreshMinutes, setGlpiRefreshMinutes] = useState<15 | 30 | 60>(30);
+  const [glpiRefreshMinutes, setGlpiRefreshMinutes] = useState<15 | 30 | 60>(
+    30
+  );
   const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiBaseUrl, setAiBaseUrl] = useState("https://api.groq.com/openai/v1/chat/completions");
+  const [aiBaseUrl, setAiBaseUrl] = useState(
+    "https://api.groq.com/openai/v1/chat/completions"
+  );
   const [aiModel, setAiModel] = useState("openai/gpt-oss-120b");
   const [aiToken, setAiToken] = useState("");
   const [aiTemperature, setAiTemperature] = useState("0.3");
   const [aiMaxTokens, setAiMaxTokens] = useState("2048");
-  const [aiTestResult, setAiTestResult] = useState<{ provider: string; model: string; durationMs: number; response: string } | null>(null);
-  const [twoFactorSetup, setTwoFactorSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [aiTestResult, setAiTestResult] = useState<{
+    provider: string;
+    model: string;
+    durationMs: number;
+    response: string;
+  } | null>(null);
+  const [twoFactorSetup, setTwoFactorSetup] = useState<{
+    secret: string;
+    otpauthUrl: string;
+  } | null>(null);
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
@@ -323,8 +553,12 @@ export default function Settings() {
     onError: error => toast.error(error.message),
   });
   const glpiTest = trpc.glpi.test.useMutation({
-    onSuccess: result => toast.success(`Conexão com GLPI aprovada · ${result.profiles} perfil(is)`),
-    onError: error => toast.error(`Falha na conexão com GLPI: ${error.message}`),
+    onSuccess: result =>
+      toast.success(
+        `Conexão com GLPI aprovada · ${result.profiles} perfil(is)`
+      ),
+    onError: error =>
+      toast.error(`Falha na conexão com GLPI: ${error.message}`),
   });
   const glpiSync = trpc.glpi.sync.useMutation({
     onSuccess: async result => {
@@ -344,7 +578,12 @@ export default function Settings() {
     onError: error => toast.error(error.message),
   });
   const aiTest = trpc.ai.test.useMutation({
-    onSuccess: result => { setAiTestResult(result); toast.success(`Conexão Groq aprovada · ${result.model} · ${result.durationMs} ms`); },
+    onSuccess: result => {
+      setAiTestResult(result);
+      toast.success(
+        `Conexão Groq aprovada · ${result.model} · ${result.durationMs} ms`
+      );
+    },
     onError: error => toast.error(`Falha na conexão Groq: ${error.message}`),
   });
   const startTwoFactorSetup = trpc.auth.twoFactorSetup.useMutation({
@@ -468,547 +707,631 @@ export default function Settings() {
         description="Ajuste os canais de notificação sem interromper o monitoramento operacional."
       />
 
-        <Tabs defaultValue={defaultTab} className="space-y-6">
-          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-muted/60 p-1">
-            <TabsTrigger value="general" className="rounded-lg">
-              Geral
-            </TabsTrigger>
-            <TabsTrigger value="email" className="rounded-lg">
-              Notificações por E-mail
-            </TabsTrigger>
-            <TabsTrigger value="weather" className="rounded-lg">
-              Clima Local
-            </TabsTrigger>
-            <TabsTrigger value="glpi" className="rounded-lg">
-              GLPI e computadores
-            </TabsTrigger>
-            <TabsTrigger value="ai" className="rounded-lg">
-              Inteligência Artificial
-            </TabsTrigger>
-            <TabsTrigger value="whatsapp" className="rounded-lg">
-              WhatsApp
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="general">
-            <div className="space-y-6">
-              <LiquidGlassSettingsCard />
-              <EnvironmentAlertSettingsCard />
-              <Card className="rounded-2xl border-border bg-card">
-                <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-lg">
-                      <ShieldCheck className="h-5 w-5 text-primary" /> Autenticação em dois fatores
-                    </CardTitle>
-                    <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-                      Proteja seu login com um código temporário do aplicativo autenticador. O setup só passa a valer depois de confirmado.
-                    </p>
-                  </div>
-                  <Badge variant="outline" className={twoFactorStatus.data?.enabled ? "border-emerald-500/40 text-emerald-600" : ""}>
-                    {twoFactorStatus.isLoading ? "Verificando…" : twoFactorStatus.data?.enabled ? "Ativo" : twoFactorStatus.data?.setupPending ? "Pendente" : "Desativado"}
-                  </Badge>
-                </CardHeader>
-                <CardContent className="space-y-4 p-6">
-                  {twoFactorStatus.data?.setupPending && !twoFactorSetup && (
-                    <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">
-                      Há um cadastro iniciado que ainda não foi confirmado. Ele não altera seu login. Gere um novo QR Code para continuar.
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-3">
-                    <Button type="button" variant="outline" disabled={startTwoFactorSetup.isPending} onClick={() => startTwoFactorSetup.mutate()}>
-                      <ShieldCheck className="mr-2 h-4 w-4" />{twoFactorStatus.data?.enabled ? "Configurar novo autenticador" : "Configurar 2FA"}
+      <Tabs defaultValue={defaultTab} className="space-y-6">
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-muted/60 p-1">
+          <TabsTrigger value="general" className="rounded-lg">
+            Geral
+          </TabsTrigger>
+          <TabsTrigger value="email" className="rounded-lg">
+            Notificações por E-mail
+          </TabsTrigger>
+          <TabsTrigger value="weather" className="rounded-lg">
+            Clima Local
+          </TabsTrigger>
+          <TabsTrigger value="glpi" className="rounded-lg">
+            GLPI e computadores
+          </TabsTrigger>
+          <TabsTrigger value="ai" className="rounded-lg">
+            Inteligência Artificial
+          </TabsTrigger>
+          <TabsTrigger value="whatsapp" className="rounded-lg">
+            WhatsApp
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="general">
+          <div className="space-y-6">
+            <LiquidGlassSettingsCard />
+            <EnvironmentAlertSettingsCard />
+            <Card className="rounded-2xl border-border bg-card">
+              <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <ShieldCheck className="h-5 w-5 text-primary" />{" "}
+                    Autenticação em dois fatores
+                  </CardTitle>
+                  <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+                    Proteja seu login com um código temporário do aplicativo
+                    autenticador. O setup só passa a valer depois de confirmado.
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={
+                    twoFactorStatus.data?.enabled
+                      ? "border-emerald-500/40 text-emerald-600"
+                      : ""
+                  }
+                >
+                  {twoFactorStatus.isLoading
+                    ? "Verificando…"
+                    : twoFactorStatus.data?.enabled
+                      ? "Ativo"
+                      : twoFactorStatus.data?.setupPending
+                        ? "Pendente"
+                        : "Desativado"}
+                </Badge>
+              </CardHeader>
+              <CardContent className="space-y-4 p-6">
+                {twoFactorStatus.data?.setupPending && !twoFactorSetup && (
+                  <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">
+                    Há um cadastro iniciado que ainda não foi confirmado. Ele
+                    não altera seu login. Gere um novo QR Code para continuar.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={startTwoFactorSetup.isPending}
+                    onClick={() => startTwoFactorSetup.mutate()}
+                  >
+                    <ShieldCheck className="mr-2 h-4 w-4" />
+                    {twoFactorStatus.data?.enabled
+                      ? "Configurar novo autenticador"
+                      : "Configurar 2FA"}
+                  </Button>
+                  {(twoFactorStatus.data?.enabled ||
+                    twoFactorStatus.data?.setupPending) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={resetTwoFactor.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Isso removerá o 2FA e os códigos de recuperação desta conta. Deseja continuar?"
+                          )
+                        )
+                          resetTwoFactor.mutate();
+                      }}
+                    >
+                      Desativar / reiniciar 2FA
                     </Button>
-                    {(twoFactorStatus.data?.enabled || twoFactorStatus.data?.setupPending) && (
-                      <Button type="button" variant="ghost" disabled={resetTwoFactor.isPending} onClick={() => {
-                        if (window.confirm("Isso removerá o 2FA e os códigos de recuperação desta conta. Deseja continuar?")) resetTwoFactor.mutate();
-                      }}>
-                        Desativar / reiniciar 2FA
-                      </Button>
-                    )}
-                  </div>
-                  {twoFactorSetup && (
-                    <div className="flex flex-col gap-5 rounded-xl border border-primary/20 bg-primary/[0.03] p-4 sm:flex-row sm:items-center">
-                      <QRCodeSVG value={twoFactorSetup.otpauthUrl} size={176} includeMargin aria-label="QR Code para configurar autenticação em dois fatores" />
-                      <div className="min-w-0 flex-1 space-y-3">
-                        <p className="text-sm text-muted-foreground">Escaneie o QR Code no Google Authenticator, Microsoft Authenticator ou outro app TOTP. Se o 2FA já estava ativo, o código atual continua sendo exigido até confirmar este novo cadastro.</p>
-                        <p className="break-all font-mono text-xs text-foreground">Chave manual: {twoFactorSetup.secret}</p>
-                        <div className="flex flex-wrap gap-2">
-                          <Input value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="Código de 6 dígitos" className="max-w-[220px]" aria-label="Código do aplicativo autenticador" />
-                          <Button type="button" disabled={twoFactorCode.length !== 6 || confirmTwoFactor.isPending} onClick={() => confirmTwoFactor.mutate({ code: twoFactorCode })}>
-                            {confirmTwoFactor.isPending ? "Validando…" : "Confirmar e ativar"}
-                          </Button>
-                        </div>
+                  )}
+                </div>
+                {twoFactorSetup && (
+                  <div className="flex flex-col gap-5 rounded-xl border border-primary/20 bg-primary/[0.03] p-4 sm:flex-row sm:items-center">
+                    <QRCodeSVG
+                      value={twoFactorSetup.otpauthUrl}
+                      size={176}
+                      includeMargin
+                      aria-label="QR Code para configurar autenticação em dois fatores"
+                    />
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <p className="text-sm text-muted-foreground">
+                        Escaneie o QR Code no Google Authenticator, Microsoft
+                        Authenticator ou outro app TOTP. Se o 2FA já estava
+                        ativo, o código atual continua sendo exigido até
+                        confirmar este novo cadastro.
+                      </p>
+                      <p className="break-all font-mono text-xs text-foreground">
+                        Chave manual: {twoFactorSetup.secret}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Input
+                          value={twoFactorCode}
+                          onChange={event =>
+                            setTwoFactorCode(
+                              event.target.value.replace(/\D/g, "").slice(0, 6)
+                            )
+                          }
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          placeholder="Código de 6 dígitos"
+                          className="max-w-[220px]"
+                          aria-label="Código do aplicativo autenticador"
+                        />
+                        <Button
+                          type="button"
+                          disabled={
+                            twoFactorCode.length !== 6 ||
+                            confirmTwoFactor.isPending
+                          }
+                          onClick={() =>
+                            confirmTwoFactor.mutate({ code: twoFactorCode })
+                          }
+                        >
+                          {confirmTwoFactor.isPending
+                            ? "Validando…"
+                            : "Confirmar e ativar"}
+                        </Button>
                       </div>
                     </div>
-                  )}
-                  {recoveryCodes.length > 0 && (
-                    <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-                      <p className="font-medium text-foreground">Guarde estes códigos de recuperação agora</p>
-                      <p className="text-sm text-muted-foreground">Cada código pode ser usado uma única vez. Eles não serão exibidos novamente.</p>
-                      <pre className="overflow-x-auto rounded-lg bg-background p-3 font-mono text-xs">{recoveryCodes.join("\n")}</pre>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-              <Card className="rounded-2xl border-border bg-card">
-                <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-lg">
-                      <RefreshCw className="h-5 w-5 text-primary" />
-                      Atualização automática do cadastro SNMP
-                    </CardTitle>
-                    <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-                      Em cada coleta bem-sucedida, compara a identificação
-                      anunciada pelo equipamento no IP cadastrado. Atualiza
-                      fabricante e modelo quando detectar uma alteração — por
-                      exemplo, ao substituir um switch Dell por um Intelbras.
+                  </div>
+                )}
+                {recoveryCodes.length > 0 && (
+                  <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+                    <p className="font-medium text-foreground">
+                      Guarde estes códigos de recuperação agora
                     </p>
+                    <p className="text-sm text-muted-foreground">
+                      Cada código pode ser usado uma única vez. Eles não serão
+                      exibidos novamente.
+                    </p>
+                    <pre className="overflow-x-auto rounded-lg bg-background p-3 font-mono text-xs">
+                      {recoveryCodes.join("\n")}
+                    </pre>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className={
-                        identityAutoUpdate
-                          ? "border-emerald-300 text-emerald-700"
-                          : ""
-                      }
-                    >
-                      {identityAutoUpdate ? "Ativo" : "Desativado"}
-                    </Badge>
-                    <Switch
-                      checked={identityAutoUpdate}
-                      disabled={
-                        identitySyncQuery.isLoading || identitySyncSave.isPending
-                      }
-                      onCheckedChange={checked => {
-                        setIdentityAutoUpdate(checked);
-                        identitySyncSave.mutate({ autoUpdate: checked });
-                      }}
-                      aria-label="Atualizar automaticamente o cadastro SNMP"
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="p-6 text-sm text-muted-foreground">
-                  O nome do cadastro, tipo definido manualmente (por exemplo,
-                  “Servidor” ou “iDFace Facial”), IP, localização, comunidade e
-                  demais configurações são preservados. A atualização ocorre no
-                  próximo ciclo de monitoramento; se desativada, fabricante e
-                  modelo deixam de ser atualizados automaticamente.
-                </CardContent>
-              </Card>
-              <Card className="rounded-2xl border-border bg-card">
-                <CardHeader className="border-b border-muted px-6 py-5">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <ArchiveRestore className="h-5 w-5 text-primary" /> Backup e
-                    restauração
-                  </CardTitle>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Exporte os dados persistidos do SNMPWatch para um arquivo ou
-                    restaure uma cópia anterior.
-                  </p>
-                </CardHeader>
-                <CardContent className="space-y-4 p-6">
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-                    O backup inclui dispositivos, métricas, alertas, redes,
-                    estados e configurações. A senha SMTP não é exportada por
-                    segurança; uma restauração mantém a senha já cadastrada no
-                    servidor.
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    <Button
-                      type="button"
-                      className="rounded-xl"
-                      onClick={() => void downloadBackup()}
-                      disabled={backupQuery.isFetching}
-                    >
-                      <Download className="mr-2 h-4 w-4" />
-                      {backupQuery.isFetching
-                        ? "Gerando backup…"
-                        : "Baixar backup"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="rounded-xl"
-                      onClick={() => restoreInputRef.current?.click()}
-                      disabled={restore.isPending}
-                    >
-                      <Upload className="mr-2 h-4 w-4" />
-                      {restore.isPending ? "Restaurando…" : "Restaurar backup"}
-                    </Button>
-                    <input
-                      ref={restoreInputRef}
-                      type="file"
-                      accept="application/json,.json"
-                      className="hidden"
-                      onChange={event => {
-                        const file = event.target.files?.[0];
-                        if (file) readBackupFile(file);
-                        event.target.value = "";
-                      }}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-          <TabsContent value="email" className="space-y-6">
-            <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+                )}
+              </CardContent>
+            </Card>
+            <Card className="rounded-2xl border-border bg-card">
               <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
                 <div>
                   <CardTitle className="flex items-center gap-2 text-lg">
-                    <Mail className="h-5 w-5 text-primary" /> Notificações por
-                    E-mail
+                    <RefreshCw className="h-5 w-5 text-primary" />
+                    Atualização automática do cadastro SNMP
                   </CardTitle>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Envio adicional pelo Gmail SMTP. Use uma senha de
-                    aplicativo, nunca a senha normal da conta.
+                  <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+                    Em cada coleta bem-sucedida, compara a identificação
+                    anunciada pelo equipamento no IP cadastrado. Atualiza
+                    fabricante e modelo quando detectar uma alteração — por
+                    exemplo, ao substituir um switch Dell por um Intelbras.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <Badge
                     variant="outline"
                     className={
-                      enabled ? "border-emerald-300 text-emerald-700" : ""
+                      identityAutoUpdate
+                        ? "border-emerald-300 text-emerald-700"
+                        : ""
                     }
                   >
-                    {enabled ? "Ativo" : "Desativado"}
+                    {identityAutoUpdate ? "Ativo" : "Desativado"}
                   </Badge>
                   <Switch
-                    checked={enabled}
-                    onCheckedChange={setEnabled}
-                    aria-label="Ativar notificações por e-mail"
+                    checked={identityAutoUpdate}
+                    disabled={
+                      identitySyncQuery.isLoading || identitySyncSave.isPending
+                    }
+                    onCheckedChange={checked => {
+                      setIdentityAutoUpdate(checked);
+                      identitySyncSave.mutate({ autoUpdate: checked });
+                    }}
+                    aria-label="Atualizar automaticamente o cadastro SNMP"
                   />
                 </div>
               </CardHeader>
-              <CardContent className="p-6">
-                <form onSubmit={submit} className="grid gap-5 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Servidor SMTP</Label>
-                    <Input
-                      value={host}
-                      onChange={event => setHost(event.target.value)}
-                      placeholder="smtp.gmail.com"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Porta e segurança</Label>
-                    <select
-                      value={port}
-                      onChange={event =>
-                        setPort(Number(event.target.value) as 465 | 587)
-                      }
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                      <option value={465}>465 — SSL/TLS</option>
-                      <option value={587}>587 — STARTTLS</option>
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>E-mail remetente Gmail</Label>
-                    <Input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={event => setEmail(event.target.value)}
-                      placeholder="monitoramento@gmail.com"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>
-                      Senha de aplicativo{" "}
-                      {query.data?.hasAppPassword
-                        ? "(deixe em branco para manter)"
-                        : "*"}
-                    </Label>
-                    <Input
-                      type="password"
-                      minLength={8}
-                      value={password}
-                      onChange={event => setPassword(event.target.value)}
-                      placeholder="16 caracteres"
-                      autoComplete="new-password"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
-                    <Button
-                      type="submit"
-                      disabled={save.isPending}
-                      className="rounded-xl bg-primary text-white hover:bg-primary/90"
-                    >
-                      {save.isPending ? "Salvando…" : "Salvar configuração"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={test.isPending || !query.data?.hasAppPassword}
-                      onClick={() => test.mutate({})}
-                      className="rounded-xl"
-                    >
-                      <ShieldCheck className="mr-2 h-4 w-4" />
-                      {test.isPending
-                        ? "Testando…"
-                        : "Testar configuração SMTP"}
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
-                      A senha nunca é exibida nem retornada pela API.
-                    </span>
-                  </div>
-                </form>
+              <CardContent className="p-6 text-sm text-muted-foreground">
+                O nome do cadastro, tipo definido manualmente (por exemplo,
+                “Servidor” ou “iDFace Facial”), IP, localização, comunidade e
+                demais configurações são preservados. A atualização ocorre no
+                próximo ciclo de monitoramento; se desativada, fabricante e
+                modelo deixam de ser atualizados automaticamente.
               </CardContent>
             </Card>
-
             <Card className="rounded-2xl border-border bg-card">
               <CardHeader className="border-b border-muted px-6 py-5">
-                <CardTitle className="text-lg">Destinatários ativos</CardTitle>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <ArchiveRestore className="h-5 w-5 text-primary" /> Backup e
+                  restauração
+                </CardTitle>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  A mesma notificação será enviada a todos os destinatários
-                  cadastrados.
+                  Exporte os dados persistidos do SNMPWatch para um arquivo ou
+                  restaure uma cópia anterior.
                 </p>
               </CardHeader>
-              <CardContent className="p-6">
-                <div className="flex gap-2">
-                  <Input
-                    type="email"
-                    value={recipient}
-                    onChange={event => setRecipient(event.target.value)}
-                    placeholder="alertas@empresa.com.br"
-                  />
+              <CardContent className="space-y-4 p-6">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                  O backup inclui dispositivos, métricas, alertas, redes,
+                  estados e configurações. A senha SMTP não é exportada por
+                  segurança; uma restauração mantém a senha já cadastrada no
+                  servidor.
+                </div>
+                <div className="flex flex-wrap gap-3">
                   <Button
                     type="button"
-                    disabled={add.isPending || !recipient}
-                    onClick={() => add.mutate({ email: recipient })}
-                    className="shrink-0 rounded-xl"
+                    className="rounded-xl"
+                    onClick={() => void downloadBackup()}
+                    disabled={backupQuery.isFetching}
                   >
-                    <Plus className="mr-2 h-4 w-4" />
-                    Adicionar
+                    <Download className="mr-2 h-4 w-4" />
+                    {backupQuery.isFetching
+                      ? "Gerando backup…"
+                      : "Baixar backup"}
                   </Button>
-                </div>
-                <div className="mt-5 divide-y divide-border">
-                  {query.data?.recipients.length ? (
-                    query.data.recipients.map(item => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between py-3"
-                      >
-                        <span className="text-sm text-foreground">
-                          {item.email}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Remover ${item.email}`}
-                          onClick={() => remove.mutate({ id: item.id })}
-                        >
-                          <Trash2 className="h-4 w-4 text-muted-foreground" />
-                        </Button>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="py-5 text-sm text-muted-foreground">
-                      Nenhum destinatário cadastrado.
-                    </p>
-                  )}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void query.refetch()}
-                  className="mt-3 text-muted-foreground"
-                >
-                  <RefreshCw className="mr-2 h-3.5 w-3.5" />
-                  Atualizar lista
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-          <TabsContent value="weather">
-            <Card className="rounded-2xl border-border bg-card">
-              <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <MapPin className="h-5 w-5 text-primary" /> Monitoramento
-                    climático
-                  </CardTitle>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Configure o local usado pelo card de clima do Dashboard.
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Badge variant="outline">
-                    {weatherEnabled ? "Ativo" : "Desativado"}
-                  </Badge>
-                  <Switch
-                    checked={weatherEnabled}
-                    onCheckedChange={setWeatherEnabled}
-                    aria-label="Habilitar monitoramento climático no Dashboard"
-                  />
-                </div>
-              </CardHeader>
-              <CardContent className="p-6">
-                <form
-                  className="space-y-6"
-                  onSubmit={event => {
-                    event.preventDefault();
-                    weatherSave.mutate({
-                      enabled: weatherEnabled,
-                      latitude: Number(latitude),
-                      longitude: Number(longitude),
-                      locationName,
-                      displayName: displayName || undefined,
-                      timezone,
-                      refreshIntervalMinutes: refreshMinutes,
-                    });
-                  }}
-                >
-                  <div className="space-y-2">
-                    <Label>Buscar cidade ou município</Label>
-                    <Input
-                      value={weatherSearch}
-                      onChange={event => setWeatherSearch(event.target.value)}
-                      placeholder="Rondonópolis, MT"
-                    />
-                    {geocode.data?.length ? (
-                      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-                        {geocode.data.map(item => (
-                          <button
-                            type="button"
-                            key={item.id}
-                            className="block w-full px-3 py-2 text-left text-sm hover:bg-accent"
-                            onClick={() => {
-                              setLocationName(
-                                `${item.name}${item.region ? `, ${item.region}` : ""}`
-                              );
-                              setLatitude(String(item.latitude));
-                              setLongitude(String(item.longitude));
-                              setTimezone(item.timezone);
-                              setWeatherSearch("");
-                            }}
-                          >
-                            {item.name}
-                            {item.region ? `, ${item.region}` : ""}{" "}
-                            <span className="text-muted-foreground">
-                              · {item.country}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="grid gap-5 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label>Nome da localidade</Label>
-                      <Input
-                        value={locationName}
-                        onChange={event => setLocationName(event.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Nome de exibição (opcional)</Label>
-                      <Input
-                        value={displayName}
-                        onChange={event => setDisplayName(event.target.value)}
-                        placeholder="Pátio Rondonópolis"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Latitude</Label>
-                      <Input
-                        inputMode="decimal"
-                        value={latitude}
-                        onChange={event => setLatitude(event.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Longitude</Label>
-                      <Input
-                        inputMode="decimal"
-                        value={longitude}
-                        onChange={event => setLongitude(event.target.value)}
-                      />
-                    </div>
-                  </div>
                   <Button
                     type="button"
                     variant="outline"
                     className="rounded-xl"
-                    onClick={() => {
-                      if (!navigator.geolocation)
-                        return toast.error(
-                          "Geolocalização indisponível neste navegador"
-                        );
-                      navigator.geolocation.getCurrentPosition(
-                        position => {
-                          setLatitude(String(position.coords.latitude));
-                          setLongitude(String(position.coords.longitude));
-                          toast.success("Coordenadas atuais preenchidas");
-                        },
-                        error =>
-                          toast.error(
-                            error.message ||
-                              "Não foi possível obter sua localização"
-                          )
-                      );
+                    onClick={() => restoreInputRef.current?.click()}
+                    disabled={restore.isPending}
+                  >
+                    <Upload className="mr-2 h-4 w-4" />
+                    {restore.isPending ? "Restaurando…" : "Restaurar backup"}
+                  </Button>
+                  <input
+                    ref={restoreInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={event => {
+                      const file = event.target.files?.[0];
+                      if (file) readBackupFile(file);
+                      event.target.value = "";
                     }}
-                  >
-                    <LocateFixed className="mr-2 h-4 w-4" /> Usar minha
-                    localização atual
-                  </Button>
-                  <div className="grid gap-5 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label>Intervalo de atualização</Label>
-                      <select
-                        value={refreshMinutes}
-                        onChange={event =>
-                          setRefreshMinutes(
-                            Number(event.target.value) as 15 | 30 | 60
-                          )
-                        }
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                      >
-                        <option value={15}>A cada 15 minutos</option>
-                        <option value={30}>A cada 30 minutos</option>
-                        <option value={60}>A cada 1 hora</option>
-                      </select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Fuso horário</Label>
-                      <Input
-                        value={timezone}
-                        onChange={event => setTimezone(event.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <Button
-                    type="submit"
-                    disabled={weatherSave.isPending}
-                    className="rounded-xl"
-                  >
-                    {weatherSave.isPending
-                      ? "Salvando…"
-                      : "Salvar configurações"}
-                  </Button>
-                </form>
+                  />
+                </div>
               </CardContent>
             </Card>
-          </TabsContent>
-          <TabsContent value="glpi">
-            <Card className="rounded-2xl border-border bg-card">
-              <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Database className="h-5 w-5 text-primary" /> GLPI e computadores Windows
-                  </CardTitle>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Importe o inventário do GLPI para o SNMPWatch. O GLPI permanece responsável pelo patrimônio; as métricas e alertas ficam no SNMPWatch.
+          </div>
+        </TabsContent>
+        <TabsContent value="email" className="space-y-6">
+          <Card className="rounded-2xl border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+            <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Mail className="h-5 w-5 text-primary" /> Notificações por
+                  E-mail
+                </CardTitle>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Envio adicional pelo Gmail SMTP. Use uma senha de aplicativo,
+                  nunca a senha normal da conta.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className={
+                    enabled ? "border-emerald-300 text-emerald-700" : ""
+                  }
+                >
+                  {enabled ? "Ativo" : "Desativado"}
+                </Badge>
+                <Switch
+                  checked={enabled}
+                  onCheckedChange={setEnabled}
+                  aria-label="Ativar notificações por e-mail"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              <form onSubmit={submit} className="grid gap-5 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Servidor SMTP</Label>
+                  <Input
+                    value={host}
+                    onChange={event => setHost(event.target.value)}
+                    placeholder="smtp.gmail.com"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Porta e segurança</Label>
+                  <select
+                    value={port}
+                    onChange={event =>
+                      setPort(Number(event.target.value) as 465 | 587)
+                    }
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  >
+                    <option value={465}>465 — SSL/TLS</option>
+                    <option value={587}>587 — STARTTLS</option>
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label>E-mail remetente Gmail</Label>
+                  <Input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={event => setEmail(event.target.value)}
+                    placeholder="monitoramento@gmail.com"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>
+                    Senha de aplicativo{" "}
+                    {query.data?.hasAppPassword
+                      ? "(deixe em branco para manter)"
+                      : "*"}
+                  </Label>
+                  <Input
+                    type="password"
+                    minLength={8}
+                    value={password}
+                    onChange={event => setPassword(event.target.value)}
+                    placeholder="16 caracteres"
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
+                  <Button
+                    type="submit"
+                    disabled={save.isPending}
+                    className="rounded-xl bg-primary text-white hover:bg-primary/90"
+                  >
+                    {save.isPending ? "Salvando…" : "Salvar configuração"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={test.isPending || !query.data?.hasAppPassword}
+                    onClick={() => test.mutate({})}
+                    className="rounded-xl"
+                  >
+                    <ShieldCheck className="mr-2 h-4 w-4" />
+                    {test.isPending ? "Testando…" : "Testar configuração SMTP"}
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    A senha nunca é exibida nem retornada pela API.
+                  </span>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl border-border bg-card">
+            <CardHeader className="border-b border-muted px-6 py-5">
+              <CardTitle className="text-lg">Destinatários ativos</CardTitle>
+              <p className="mt-2 text-sm text-muted-foreground">
+                A mesma notificação será enviada a todos os destinatários
+                cadastrados.
+              </p>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="flex gap-2">
+                <Input
+                  type="email"
+                  value={recipient}
+                  onChange={event => setRecipient(event.target.value)}
+                  placeholder="alertas@empresa.com.br"
+                />
+                <Button
+                  type="button"
+                  disabled={add.isPending || !recipient}
+                  onClick={() => add.mutate({ email: recipient })}
+                  className="shrink-0 rounded-xl"
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Adicionar
+                </Button>
+              </div>
+              <div className="mt-5 divide-y divide-border">
+                {query.data?.recipients.length ? (
+                  query.data.recipients.map(item => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between py-3"
+                    >
+                      <span className="text-sm text-foreground">
+                        {item.email}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remover ${item.email}`}
+                        onClick={() => remove.mutate({ id: item.id })}
+                      >
+                        <Trash2 className="h-4 w-4 text-muted-foreground" />
+                      </Button>
+                    </div>
+                  ))
+                ) : (
+                  <p className="py-5 text-sm text-muted-foreground">
+                    Nenhum destinatário cadastrado.
                   </p>
+                )}
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void query.refetch()}
+                className="mt-3 text-muted-foreground"
+              >
+                <RefreshCw className="mr-2 h-3.5 w-3.5" />
+                Atualizar lista
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="weather">
+          <Card className="rounded-2xl border-border bg-card">
+            <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <MapPin className="h-5 w-5 text-primary" /> Monitoramento
+                  climático
+                </CardTitle>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Configure o local usado pelo card de clima do Dashboard.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge variant="outline">
+                  {weatherEnabled ? "Ativo" : "Desativado"}
+                </Badge>
+                <Switch
+                  checked={weatherEnabled}
+                  onCheckedChange={setWeatherEnabled}
+                  aria-label="Habilitar monitoramento climático no Dashboard"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              <form
+                className="space-y-6"
+                onSubmit={event => {
+                  event.preventDefault();
+                  weatherSave.mutate({
+                    enabled: weatherEnabled,
+                    latitude: Number(latitude),
+                    longitude: Number(longitude),
+                    locationName,
+                    displayName: displayName || undefined,
+                    timezone,
+                    refreshIntervalMinutes: refreshMinutes,
+                  });
+                }}
+              >
+                <div className="space-y-2">
+                  <Label>Buscar cidade ou município</Label>
+                  <Input
+                    value={weatherSearch}
+                    onChange={event => setWeatherSearch(event.target.value)}
+                    placeholder="Rondonópolis, MT"
+                  />
+                  {geocode.data?.length ? (
+                    <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+                      {geocode.data.map(item => (
+                        <button
+                          type="button"
+                          key={item.id}
+                          className="block w-full px-3 py-2 text-left text-sm hover:bg-accent"
+                          onClick={() => {
+                            setLocationName(
+                              `${item.name}${item.region ? `, ${item.region}` : ""}`
+                            );
+                            setLatitude(String(item.latitude));
+                            setLongitude(String(item.longitude));
+                            setTimezone(item.timezone);
+                            setWeatherSearch("");
+                          }}
+                        >
+                          {item.name}
+                          {item.region ? `, ${item.region}` : ""}{" "}
+                          <span className="text-muted-foreground">
+                            · {item.country}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex items-center gap-3">
-                  <Badge variant="outline">{glpiEnabled ? "Ativo" : "Desativado"}</Badge>
-                  <Switch checked={glpiEnabled} onCheckedChange={setGlpiEnabled} aria-label="Ativar sincronização com GLPI" />
+                <div className="grid gap-5 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Nome da localidade</Label>
+                    <Input
+                      value={locationName}
+                      onChange={event => setLocationName(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Nome de exibição (opcional)</Label>
+                    <Input
+                      value={displayName}
+                      onChange={event => setDisplayName(event.target.value)}
+                      placeholder="Pátio Rondonópolis"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Latitude</Label>
+                    <Input
+                      inputMode="decimal"
+                      value={latitude}
+                      onChange={event => setLatitude(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Longitude</Label>
+                    <Input
+                      inputMode="decimal"
+                      value={longitude}
+                      onChange={event => setLongitude(event.target.value)}
+                    />
+                  </div>
                 </div>
-              </CardHeader>
-              <CardContent className="p-6">
-                <form className="grid gap-5 md:grid-cols-2" onSubmit={event => {
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-xl"
+                  onClick={() => {
+                    if (!navigator.geolocation)
+                      return toast.error(
+                        "Geolocalização indisponível neste navegador"
+                      );
+                    navigator.geolocation.getCurrentPosition(
+                      position => {
+                        setLatitude(String(position.coords.latitude));
+                        setLongitude(String(position.coords.longitude));
+                        toast.success("Coordenadas atuais preenchidas");
+                      },
+                      error =>
+                        toast.error(
+                          error.message ||
+                            "Não foi possível obter sua localização"
+                        )
+                    );
+                  }}
+                >
+                  <LocateFixed className="mr-2 h-4 w-4" /> Usar minha
+                  localização atual
+                </Button>
+                <div className="grid gap-5 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Intervalo de atualização</Label>
+                    <select
+                      value={refreshMinutes}
+                      onChange={event =>
+                        setRefreshMinutes(
+                          Number(event.target.value) as 15 | 30 | 60
+                        )
+                      }
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                      <option value={15}>A cada 15 minutos</option>
+                      <option value={30}>A cada 30 minutos</option>
+                      <option value={60}>A cada 1 hora</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Fuso horário</Label>
+                    <Input
+                      value={timezone}
+                      onChange={event => setTimezone(event.target.value)}
+                    />
+                  </div>
+                </div>
+                <Button
+                  type="submit"
+                  disabled={weatherSave.isPending}
+                  className="rounded-xl"
+                >
+                  {weatherSave.isPending ? "Salvando…" : "Salvar configurações"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="glpi">
+          <Card className="rounded-2xl border-border bg-card">
+            <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Database className="h-5 w-5 text-primary" /> GLPI e
+                  computadores Windows
+                </CardTitle>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Importe o inventário do GLPI para o SNMPWatch. O GLPI
+                  permanece responsável pelo patrimônio; as métricas e alertas
+                  ficam no SNMPWatch.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge variant="outline">
+                  {glpiEnabled ? "Ativo" : "Desativado"}
+                </Badge>
+                <Switch
+                  checked={glpiEnabled}
+                  onCheckedChange={setGlpiEnabled}
+                  aria-label="Ativar sincronização com GLPI"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              <form
+                className="grid gap-5 md:grid-cols-2"
+                onSubmit={event => {
                   event.preventDefault();
                   glpiSave.mutate({
                     baseUrl: glpiBaseUrl,
@@ -1017,73 +1340,286 @@ export default function Settings() {
                     enabled: glpiEnabled,
                     syncIntervalMinutes: glpiRefreshMinutes,
                   });
-                }}>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label>URL base da API do GLPI</Label>
-                    <Input value={glpiBaseUrl} onChange={event => setGlpiBaseUrl(event.target.value)} placeholder="http://192.168.100.7/glpi/apirest.php" required />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>App-Token</Label>
-                    <Input type="password" value={glpiAppToken} onChange={event => setGlpiAppToken(event.target.value)} placeholder={glpiQuery.data?.hasAppToken ? "Deixe em branco para manter" : "Token da aplicação"} autoComplete="new-password" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>User-Token</Label>
-                    <Input type="password" value={glpiUserToken} onChange={event => setGlpiUserToken(event.target.value)} placeholder={glpiQuery.data?.hasUserToken ? "Deixe em branco para manter" : "Token do usuário"} autoComplete="new-password" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Intervalo de sincronização</Label>
-                    <select value={glpiRefreshMinutes} onChange={event => setGlpiRefreshMinutes(Number(event.target.value) as 15 | 30 | 60)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                      <option value={15}>A cada 15 minutos</option>
-                      <option value={30}>A cada 30 minutos</option>
-                      <option value={60}>A cada 1 hora</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
-                    <Button type="submit" disabled={glpiSave.isPending} className="rounded-xl">{glpiSave.isPending ? "Salvando…" : "Salvar configuração"}</Button>
-                    <Button type="button" variant="outline" disabled={glpiTest.isPending || !glpiQuery.data?.hasAppToken || !glpiQuery.data?.hasUserToken} onClick={() => glpiTest.mutate()} className="rounded-xl">{glpiTest.isPending ? "Testando…" : "Testar conexão"}</Button>
-                    <Button type="button" variant="outline" disabled={glpiSync.isPending || !glpiQuery.data?.hasAppToken || !glpiQuery.data?.hasUserToken} onClick={() => glpiSync.mutate()} className="rounded-xl">{glpiSync.isPending ? "Sincronizando…" : "Sincronizar computadores"}</Button>
-                  </div>
-                  <div className="text-xs text-muted-foreground md:col-span-2">
-                    {glpiQuery.data?.lastSyncAt ? `Última sincronização: ${new Date(glpiQuery.data.lastSyncAt).toLocaleString("pt-BR")}` : "Nenhuma sincronização realizada ainda."}
-                    {glpiQuery.data?.lastError ? ` · Erro: ${glpiQuery.data.lastError}` : ""}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-          </TabsContent>
-          <TabsContent value="ai">
-            <Card className="rounded-2xl border-border bg-card">
-              <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-lg"><BrainCircuit className="h-5 w-5 text-primary" /> Inteligência Artificial</CardTitle>
-                  <p className="mt-2 text-sm text-muted-foreground">Use a Groq apenas para explicar alertas e diagnósticos já coletados pelo SNMPWatch. O monitoramento SNMP continua funcionando sem IA.</p>
+                }}
+              >
+                <div className="space-y-2 md:col-span-2">
+                  <Label>URL base da API do GLPI</Label>
+                  <Input
+                    value={glpiBaseUrl}
+                    onChange={event => setGlpiBaseUrl(event.target.value)}
+                    placeholder="http://192.168.100.7/glpi/apirest.php"
+                    required
+                  />
                 </div>
-                <div className="flex items-center gap-3"><Badge variant="outline">{aiEnabled ? "Ativo" : "Desativado"}</Badge><Switch checked={aiEnabled} onCheckedChange={setAiEnabled} aria-label="Habilitar integração de inteligência artificial" /></div>
-              </CardHeader>
-              <CardContent className="p-6">
-                <form className="grid gap-5 md:grid-cols-2" onSubmit={event => { event.preventDefault(); aiSave.mutate({ enabled: aiEnabled, apiBaseUrl: aiBaseUrl, model: aiModel, token: aiToken || undefined, temperature: Number(aiTemperature), maxCompletionTokens: Number(aiMaxTokens) }); }}>
-                  <div className="space-y-2 md:col-span-2"><Label>Provedor</Label><Input value="Groq" readOnly /></div>
-                  <div className="space-y-2 md:col-span-2"><Label>Endereço da API</Label><Input value={aiBaseUrl} onChange={event => setAiBaseUrl(event.target.value)} required /></div>
-                  <div className="space-y-2 md:col-span-2"><Label>Modelo</Label><Input value={aiModel} onChange={event => setAiModel(event.target.value)} placeholder="openai/gpt-oss-120b" required /></div>
-                  <div className="space-y-2"><Label>Token de autenticação {aiQuery.data?.hasToken ? "(deixe em branco para manter)" : "*"}</Label><Input type="password" value={aiToken} onChange={event => setAiToken(event.target.value)} placeholder={aiQuery.data?.hasToken ? "Token armazenado com segurança" : "gsk_…"} autoComplete="new-password" /></div>
-                  <div className="space-y-2"><Label>Temperatura</Label><Input type="number" min="0" max="2" step="0.1" value={aiTemperature} onChange={event => setAiTemperature(event.target.value)} /></div>
-                  <div className="space-y-2"><Label>Limite de tokens de resposta</Label><Input type="number" min="128" max="8192" step="1" value={aiMaxTokens} onChange={event => setAiMaxTokens(event.target.value)} /></div>
-                  <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
-                    <Button type="submit" disabled={aiSave.isPending} className="rounded-xl">{aiSave.isPending ? "Salvando…" : "Salvar configuração"}</Button>
-                    <Button type="button" variant="outline" disabled={aiTest.isPending || (!aiToken && !aiQuery.data?.hasToken)} onClick={() => aiTest.mutate({ apiBaseUrl: aiBaseUrl, model: aiModel, token: aiToken || undefined, temperature: Number(aiTemperature), maxCompletionTokens: Number(aiMaxTokens) })}>{aiTest.isPending ? "Testando…" : "Testar conexão"}</Button>
-                    <Button type="button" variant="outline" disabled={aiRemoveToken.isPending || !aiQuery.data?.hasToken} onClick={() => aiRemoveToken.mutate()}>{aiRemoveToken.isPending ? "Removendo…" : "Remover credencial"}</Button>
-                    <span className="text-xs text-muted-foreground">O token nunca é exibido, enviado ao navegador após salvar ou registrado nos logs.</span>
+                <div className="space-y-2">
+                  <Label>App-Token</Label>
+                  <Input
+                    type="password"
+                    value={glpiAppToken}
+                    onChange={event => setGlpiAppToken(event.target.value)}
+                    placeholder={
+                      glpiQuery.data?.hasAppToken
+                        ? "Deixe em branco para manter"
+                        : "Token da aplicação"
+                    }
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>User-Token</Label>
+                  <Input
+                    type="password"
+                    value={glpiUserToken}
+                    onChange={event => setGlpiUserToken(event.target.value)}
+                    placeholder={
+                      glpiQuery.data?.hasUserToken
+                        ? "Deixe em branco para manter"
+                        : "Token do usuário"
+                    }
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Intervalo de sincronização</Label>
+                  <select
+                    value={glpiRefreshMinutes}
+                    onChange={event =>
+                      setGlpiRefreshMinutes(
+                        Number(event.target.value) as 15 | 30 | 60
+                      )
+                    }
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  >
+                    <option value={15}>A cada 15 minutos</option>
+                    <option value={30}>A cada 30 minutos</option>
+                    <option value={60}>A cada 1 hora</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
+                  <Button
+                    type="submit"
+                    disabled={glpiSave.isPending}
+                    className="rounded-xl"
+                  >
+                    {glpiSave.isPending ? "Salvando…" : "Salvar configuração"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      glpiTest.isPending ||
+                      !glpiQuery.data?.hasAppToken ||
+                      !glpiQuery.data?.hasUserToken
+                    }
+                    onClick={() => glpiTest.mutate()}
+                    className="rounded-xl"
+                  >
+                    {glpiTest.isPending ? "Testando…" : "Testar conexão"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      glpiSync.isPending ||
+                      !glpiQuery.data?.hasAppToken ||
+                      !glpiQuery.data?.hasUserToken
+                    }
+                    onClick={() => glpiSync.mutate()}
+                    className="rounded-xl"
+                  >
+                    {glpiSync.isPending
+                      ? "Sincronizando…"
+                      : "Sincronizar computadores"}
+                  </Button>
+                </div>
+                <div className="text-xs text-muted-foreground md:col-span-2">
+                  {glpiQuery.data?.lastSyncAt
+                    ? `Última sincronização: ${new Date(glpiQuery.data.lastSyncAt).toLocaleString("pt-BR")}`
+                    : "Nenhuma sincronização realizada ainda."}
+                  {glpiQuery.data?.lastError
+                    ? ` · Erro: ${glpiQuery.data.lastError}`
+                    : ""}
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="ai">
+          <Card className="rounded-2xl border-border bg-card">
+            <CardHeader className="flex-row items-start justify-between border-b border-muted px-6 py-5">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <BrainCircuit className="h-5 w-5 text-primary" /> Inteligência
+                  Artificial
+                </CardTitle>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Use a Groq apenas para explicar alertas e diagnósticos já
+                  coletados pelo SNMPWatch. O monitoramento SNMP continua
+                  funcionando sem IA.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge variant="outline">
+                  {aiEnabled ? "Ativo" : "Desativado"}
+                </Badge>
+                <Switch
+                  checked={aiEnabled}
+                  onCheckedChange={setAiEnabled}
+                  aria-label="Habilitar integração de inteligência artificial"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              <form
+                className="grid gap-5 md:grid-cols-2"
+                onSubmit={event => {
+                  event.preventDefault();
+                  aiSave.mutate({
+                    enabled: aiEnabled,
+                    apiBaseUrl: aiBaseUrl,
+                    model: aiModel,
+                    token: aiToken || undefined,
+                    temperature: Number(aiTemperature),
+                    maxCompletionTokens: Number(aiMaxTokens),
+                  });
+                }}
+              >
+                <div className="space-y-2 md:col-span-2">
+                  <Label>Provedor</Label>
+                  <Input value="Groq" readOnly />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <Label>Endereço da API</Label>
+                  <Input
+                    value={aiBaseUrl}
+                    onChange={event => setAiBaseUrl(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <Label>Modelo</Label>
+                  <Input
+                    value={aiModel}
+                    onChange={event => setAiModel(event.target.value)}
+                    placeholder="openai/gpt-oss-120b"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>
+                    Token de autenticação{" "}
+                    {aiQuery.data?.hasToken
+                      ? "(deixe em branco para manter)"
+                      : "*"}
+                  </Label>
+                  <Input
+                    type="password"
+                    value={aiToken}
+                    onChange={event => setAiToken(event.target.value)}
+                    placeholder={
+                      aiQuery.data?.hasToken
+                        ? "Token armazenado com segurança"
+                        : "gsk_…"
+                    }
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Temperatura</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="2"
+                    step="0.1"
+                    value={aiTemperature}
+                    onChange={event => setAiTemperature(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Limite de tokens de resposta</Label>
+                  <Input
+                    type="number"
+                    min="128"
+                    max="8192"
+                    step="1"
+                    value={aiMaxTokens}
+                    onChange={event => setAiMaxTokens(event.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-2 md:col-span-2">
+                  <Button
+                    type="submit"
+                    disabled={aiSave.isPending}
+                    className="rounded-xl"
+                  >
+                    {aiSave.isPending ? "Salvando…" : "Salvar configuração"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      aiTest.isPending || (!aiToken && !aiQuery.data?.hasToken)
+                    }
+                    onClick={() =>
+                      aiTest.mutate({
+                        apiBaseUrl: aiBaseUrl,
+                        model: aiModel,
+                        token: aiToken || undefined,
+                        temperature: Number(aiTemperature),
+                        maxCompletionTokens: Number(aiMaxTokens),
+                      })
+                    }
+                  >
+                    {aiTest.isPending ? "Testando…" : "Testar conexão"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      aiRemoveToken.isPending || !aiQuery.data?.hasToken
+                    }
+                    onClick={() => aiRemoveToken.mutate()}
+                  >
+                    {aiRemoveToken.isPending
+                      ? "Removendo…"
+                      : "Remover credencial"}
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    O token nunca é exibido, enviado ao navegador após salvar ou
+                    registrado nos logs.
+                  </span>
+                </div>
+                {aiTestResult && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 md:col-span-2">
+                    <p className="font-semibold">Conexão estabelecida</p>
+                    <p className="mt-1">
+                      Provedor: {aiTestResult.provider} · Modelo:{" "}
+                      {aiTestResult.model} · Tempo: {aiTestResult.durationMs} ms
+                    </p>
+                    <p className="mt-2 whitespace-pre-line">
+                      Resposta recebida: {aiTestResult.response}
+                    </p>
                   </div>
-                  {aiTestResult && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 md:col-span-2"><p className="font-semibold">Conexão estabelecida</p><p className="mt-1">Provedor: {aiTestResult.provider} · Modelo: {aiTestResult.model} · Tempo: {aiTestResult.durationMs} ms</p><p className="mt-2 whitespace-pre-line">Resposta recebida: {aiTestResult.response}</p></div>}
-                  <div className="rounded-xl border border-muted bg-muted/20 p-4 text-xs text-muted-foreground md:col-span-2">{aiQuery.data?.requestCount ? `${aiQuery.data.requestCount} requisição(ões) registrada(s)` : "Nenhuma requisição de IA registrada ainda."}{aiQuery.data?.lastRequestAt ? ` · última: ${new Date(aiQuery.data.lastRequestAt).toLocaleString("pt-BR")}` : ""}{aiQuery.data?.lastError ? ` · último erro: ${aiQuery.data.lastError}` : ""}</div>
-                </form>
-              </CardContent>
-            </Card>
-          </TabsContent>
-          <TabsContent value="whatsapp">
-            <WhatsAppSettingsPanel />
-          </TabsContent>
-        </Tabs>
+                )}
+                <div className="rounded-xl border border-muted bg-muted/20 p-4 text-xs text-muted-foreground md:col-span-2">
+                  {aiQuery.data?.requestCount
+                    ? `${aiQuery.data.requestCount} requisição(ões) registrada(s)`
+                    : "Nenhuma requisição de IA registrada ainda."}
+                  {aiQuery.data?.lastRequestAt
+                    ? ` · última: ${new Date(aiQuery.data.lastRequestAt).toLocaleString("pt-BR")}`
+                    : ""}
+                  {aiQuery.data?.lastError
+                    ? ` · último erro: ${aiQuery.data.lastError}`
+                    : ""}
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="whatsapp">
+          <WhatsAppSettingsPanel />
+        </TabsContent>
+      </Tabs>
     </DashboardLayout>
   );
 }
