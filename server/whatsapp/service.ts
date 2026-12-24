@@ -62,14 +62,20 @@ MEDIA_PATH_MAP.ptt ??= "/mms/ptt";
 const MAX_TEXT_LENGTH = 4000;
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
-const SAFE_IMAGE_MIME_TYPES = new Map<string, { mimeType: string; ext: string }>([
+const SAFE_IMAGE_MIME_TYPES = new Map<
+  string,
+  { mimeType: string; ext: string }
+>([
   ["image/jpeg", { mimeType: "image/jpeg", ext: "jpg" }],
   ["image/jpg", { mimeType: "image/jpeg", ext: "jpg" }],
   ["image/png", { mimeType: "image/png", ext: "png" }],
   ["image/webp", { mimeType: "image/webp", ext: "webp" }],
   ["image/gif", { mimeType: "image/gif", ext: "gif" }],
 ]);
-const SAFE_AUDIO_MIME_TYPES = new Map<string, { mimeType: string; ext: string }>([
+const SAFE_AUDIO_MIME_TYPES = new Map<
+  string,
+  { mimeType: string; ext: string }
+>([
   ["audio/ogg", { mimeType: "audio/ogg", ext: "ogg" }],
   ["audio/opus", { mimeType: "audio/ogg", ext: "ogg" }],
   ["audio/mpeg", { mimeType: "audio/mpeg", ext: "mp3" }],
@@ -82,7 +88,10 @@ const SAFE_AUDIO_MIME_TYPES = new Map<string, { mimeType: string; ext: string }>
   ["audio/webm", { mimeType: "audio/webm", ext: "webm" }],
   ["audio/amr", { mimeType: "audio/amr", ext: "amr" }],
 ]);
-const SAFE_VIDEO_MIME_TYPES = new Map<string, { mimeType: string; ext: string }>([
+const SAFE_VIDEO_MIME_TYPES = new Map<
+  string,
+  { mimeType: string; ext: string }
+>([
   ["video/mp4", { mimeType: "video/mp4", ext: "mp4" }],
   ["video/webm", { mimeType: "video/webm", ext: "webm" }],
   ["video/3gpp", { mimeType: "video/3gpp", ext: "3gp" }],
@@ -102,10 +111,7 @@ const DOCUMENT_EXTENSION_BY_MIME = new Map<string, string>([
     "docx",
   ],
   ["application/vnd.ms-excel", "xls"],
-  [
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "xlsx",
-  ],
+  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
   ["application/vnd.ms-powerpoint", "ppt"],
   [
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -246,7 +252,7 @@ function normalizeEmbeddedThumbnail(value: unknown): Buffer | null {
     return value.byteLength ? Buffer.from(value) : null;
   }
   if (typeof value === "string") {
-    const raw = value.includes(",") ? value.split(",").pop() ?? "" : value;
+    const raw = value.includes(",") ? (value.split(",").pop() ?? "") : value;
     const trimmed = raw.trim();
     if (!trimmed) return null;
     const buffer = Buffer.from(trimmed, "base64");
@@ -522,25 +528,19 @@ export function extractWhatsAppReply(
   const contextInfo = getMessageContextInfo(content);
   if (!contextInfo) return null;
   const quotedMessageId =
-    typeof contextInfo.stanzaId === "string"
-      ? contextInfo.stanzaId.trim()
-      : "";
+    typeof contextInfo.stanzaId === "string" ? contextInfo.stanzaId.trim() : "";
   if (!quotedMessageId) return null;
   const quotedMessage = asRecord(contextInfo.quotedMessage);
   let quotedText = "";
   if (quotedMessage) {
     try {
-      quotedText = extractWhatsAppText(
-        quotedMessage as WAMessage["message"]
-      );
+      quotedText = extractWhatsAppText(quotedMessage as WAMessage["message"]);
     } catch {
       quotedText = "";
     }
   }
   const participant =
-    typeof contextInfo.participant === "string"
-      ? contextInfo.participant
-      : "";
+    typeof contextInfo.participant === "string" ? contextInfo.participant : "";
   const participantPhone = participant ? getPhoneFromJid(participant) : null;
   return {
     quotedMessageId,
@@ -614,10 +614,7 @@ export function extractWhatsAppText(message: WAMessage["message"]): string {
 }
 
 function getPhoneFromJid(jid: string | null | undefined): string | null {
-  if (
-    !jid ||
-    (!jid.endsWith("@s.whatsapp.net") && !jid.endsWith("@c.us"))
-  ) {
+  if (!jid || (!jid.endsWith("@s.whatsapp.net") && !jid.endsWith("@c.us"))) {
     return null;
   }
   const digits = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
@@ -660,7 +657,10 @@ function readContactText(
   const value = record[key];
   if (value === null) return null;
   if (typeof value !== "string") return undefined;
-  const cleaned = value.replace(/[\r\n\t]+/g, " ").trim().slice(0, 120);
+  const cleaned = value
+    .replace(/[\r\n\t]+/g, " ")
+    .trim()
+    .slice(0, 120);
   return cleaned || null;
 }
 
@@ -788,6 +788,16 @@ export type WhatsAppProfilePhotosResult = {
   pending: boolean;
 };
 
+export type WhatsAppGroupParticipant = {
+  jid: string;
+  phone: string | null;
+  name: string | null;
+  notify: string | null;
+  username: string | null;
+  isAdmin: boolean;
+  isSuperAdmin: boolean;
+};
+
 export type WhatsAppContactProfile = {
   conversationId: string;
   isGroup: boolean;
@@ -803,6 +813,7 @@ export type WhatsAppContactProfile = {
     subject: string | null;
     description: string | null;
     participantsCount: number | null;
+    participants: WhatsAppGroupParticipant[] | null;
     owner: string | null;
     createdAt: Date | null;
     announce: boolean;
@@ -851,13 +862,12 @@ export function toPersistedWhatsAppMessage(
   return {
     waMessageId: message.key.id ?? null,
     direction: isFromMe ? "outbound" : "inbound",
-    remotePhone: isGroup ? participantPhone ?? "" : conversationId,
+    remotePhone: isGroup ? (participantPhone ?? "") : conversationId,
     conversationId,
     snmpUserId: null,
     snmpUserName: null,
     contactName: isGroup
-      ? groupName?.trim().slice(0, 120) ||
-        `Grupo ${remoteJid.split("@")[0]}`
+      ? groupName?.trim().slice(0, 120) || `Grupo ${remoteJid.split("@")[0]}`
       : isFromMe
         ? null
         : message.pushName?.trim().slice(0, 120) || null,
@@ -1228,9 +1238,10 @@ class WhatsAppService {
     }
     const conversationId = normalizeWhatsAppConversationId(input.phoneNumber);
     const isGroup = conversationId.endsWith("@g.us");
-    const signedText = input.signed === false
-      ? input.message.trim()
-      : formatSignedWhatsAppMessage(input.userName, input.message);
+    const signedText =
+      input.signed === false
+        ? input.message.trim()
+        : formatSignedWhatsAppMessage(input.userName, input.message);
     if (!signedText) throw new Error("Digite uma mensagem antes de enviar");
     const replyContext = await this.resolveReplyContext({
       conversationId,
@@ -1288,10 +1299,15 @@ class WhatsAppService {
   }) {
     try {
       const result = await this.sendMessage({ ...input, signed: false });
-      console.info(`[WhatsAppAlert] enviado para ${maskPhone(input.phoneNumber)} (usuário ${input.userId})`);
+      console.info(
+        `[WhatsAppAlert] enviado para ${maskPhone(input.phoneNumber)} (usuário ${input.userId})`
+      );
       return result;
     } catch (error) {
-      console.warn(`[WhatsAppAlert] falha para ${maskPhone(input.phoneNumber)} (usuário ${input.userId}):`, error instanceof Error ? error.message : error);
+      console.warn(
+        `[WhatsAppAlert] falha para ${maskPhone(input.phoneNumber)} (usuário ${input.userId}):`,
+        error instanceof Error ? error.message : error
+      );
       throw error;
     }
   }
@@ -1372,7 +1388,7 @@ class WhatsAppService {
     const conversationId = normalizeWhatsAppConversationId(input.phoneNumber);
     const isGroup = conversationId.endsWith("@g.us");
     const rawBase64 = input.dataBase64.includes(",")
-      ? input.dataBase64.split(",").pop() ?? ""
+      ? (input.dataBase64.split(",").pop() ?? "")
       : input.dataBase64;
     let buffer = Buffer.from(rawBase64.trim(), "base64");
     if (!buffer.length) {
@@ -1499,9 +1515,7 @@ class WhatsAppService {
                   ...(signedCaption ? { caption: signedCaption } : {}),
                 };
 
-      const pttOptions: NonNullable<
-        Parameters<Socket["sendMessage"]>[2]
-      > & {
+      const pttOptions: NonNullable<Parameters<Socket["sendMessage"]>[2]> & {
         upload: WAMediaUploadFunction;
       } = {
         upload: (filePath, uploadOptions) =>
@@ -1510,9 +1524,8 @@ class WhatsAppService {
             mediaType: "ptt",
           }),
       };
-      const messageOptions: NonNullable<
-        Parameters<Socket["sendMessage"]>[2]
-      > = replyContext ? { quoted: replyContext.quoted } : {};
+      const messageOptions: NonNullable<Parameters<Socket["sendMessage"]>[2]> =
+        replyContext ? { quoted: replyContext.quoted } : {};
       const result = isPtt
         ? await socket.sendMessage(jid, payload, {
             ...pttOptions,
@@ -1686,7 +1699,9 @@ class WhatsAppService {
     let contactLids: Map<string, string | null> | null = null;
     if (socket && normalizedIds.some(id => !id.endsWith("@g.us"))) {
       const contacts = await listWhatsAppContacts().catch(() => []);
-      contactLids = new Map(contacts.map(contact => [contact.phone, contact.lid ?? null]));
+      contactLids = new Map(
+        contacts.map(contact => [contact.phone, contact.lid ?? null])
+      );
     }
     const now = Date.now();
     const lookups: Promise<void>[] = [];
@@ -1741,7 +1756,9 @@ class WhatsAppService {
   async getContactProfile(input: {
     conversationId: string;
   }): Promise<WhatsAppContactProfile> {
-    const conversationId = normalizeWhatsAppConversationId(input.conversationId);
+    const conversationId = normalizeWhatsAppConversationId(
+      input.conversationId
+    );
     const jid = toWhatsAppJid(conversationId);
     const isGroup = conversationId.endsWith("@g.us");
     const socket = this.status === "connected" ? this.socket : null;
@@ -1756,6 +1773,7 @@ class WhatsAppService {
       let announce = false;
       let restrict = false;
       let isCommunity = this.groupCommunityCache.get(jid) ?? false;
+      let participants: WhatsAppGroupParticipant[] | null = null;
       if (socket) {
         try {
           const metadata = await socket.groupMetadata(jid);
@@ -1775,6 +1793,34 @@ class WhatsAppService {
           restrict = Boolean(metadata.restrict);
           isCommunity = Boolean(metadata.isCommunity);
           this.groupCommunityCache.set(jid, isCommunity);
+          participants = (metadata.participants ?? []).map(participant => {
+            const id = typeof participant.id === "string" ? participant.id : "";
+            const pn =
+              typeof participant.phoneNumber === "string"
+                ? participant.phoneNumber
+                : "";
+            let phone: string | null = null;
+            if (pn) {
+              const digits = pn.replace(/\D/g, "");
+              if (digits) phone = digits;
+            } else if (id.endsWith("@s.whatsapp.net")) {
+              const digits = id.split("@")[0].replace(/\D/g, "");
+              if (digits) phone = digits;
+            }
+            return {
+              jid: id,
+              phone,
+              name: participant.name?.trim() || null,
+              notify: participant.notify?.trim() || null,
+              username: participant.username?.trim() || null,
+              isAdmin: Boolean(
+                participant.isAdmin || participant.admin === "admin"
+              ),
+              isSuperAdmin: Boolean(
+                participant.isSuperAdmin || participant.admin === "superadmin"
+              ),
+            };
+          });
         } catch {
           // Mantém as informações locais caso os metadados não estejam disponíveis.
         }
@@ -1797,6 +1843,7 @@ class WhatsAppService {
           subject,
           description,
           participantsCount,
+          participants,
           owner,
           createdAt,
           announce,
@@ -1828,7 +1875,9 @@ class WhatsAppService {
           const results = await socket.fetchStatus(candidate);
           const status = Array.isArray(results)
             ? results
-                .map(entry => (typeof entry?.status === "string" ? entry.status.trim() : ""))
+                .map(entry =>
+                  typeof entry?.status === "string" ? entry.status.trim() : ""
+                )
                 .find(Boolean)
             : "";
           if (status) {
@@ -1862,10 +1911,7 @@ class WhatsAppService {
     };
   }
 
-  async sendReaction(input: {
-    messageId: number;
-    emoji: string;
-  }): Promise<{
+  async sendReaction(input: { messageId: number; emoji: string }): Promise<{
     messageId: number;
     emoji: string;
     reactions: WhatsAppStoredReaction[];
@@ -1887,9 +1933,12 @@ class WhatsAppService {
     }
     const emoji = [...input.emoji.trim()].slice(0, 8).join("");
     try {
-      const result = await socket.sendMessage(toWhatsAppJid(row.conversationId), {
-        react: { text: emoji, key },
-      });
+      const result = await socket.sendMessage(
+        toWhatsAppJid(row.conversationId),
+        {
+          react: { text: emoji, key },
+        }
+      );
       if (!result) throw new Error("Sem confirmação de reação");
     } catch {
       throw new Error(
@@ -1922,9 +1971,12 @@ class WhatsAppService {
       throw new Error("A mensagem ainda não foi enviada ao WhatsApp");
     }
     try {
-      const result = await socket.sendMessage(toWhatsAppJid(row.conversationId), {
-        delete: key,
-      });
+      const result = await socket.sendMessage(
+        toWhatsAppJid(row.conversationId),
+        {
+          delete: key,
+        }
+      );
       if (!result) throw new Error("Sem confirmação de exclusão");
     } catch {
       throw new Error(

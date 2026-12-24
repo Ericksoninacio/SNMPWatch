@@ -5,6 +5,7 @@ import { trpc } from "@/lib/trpc";
 import {
   AlertCircle,
   ArrowLeft,
+  Archive,
   Check,
   CheckCheck,
   Clock3,
@@ -19,6 +20,7 @@ import {
   Music,
   Paperclip,
   Phone,
+  Pin,
   Plus,
   RefreshCw,
   Reply,
@@ -31,6 +33,8 @@ import {
   Trash2,
   Users,
   Video,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
   X,
@@ -175,7 +179,9 @@ function readFileAsBase64(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
-      const base64 = result.includes(",") ? result.split(",").pop() ?? "" : result;
+      const base64 = result.includes(",")
+        ? (result.split(",").pop() ?? "")
+        : result;
       if (!base64) {
         reject(new Error("Não foi possível ler o arquivo selecionado"));
         return;
@@ -239,6 +245,43 @@ function formatConversationAddress(
   return isCommunity ? "Comunidade do WhatsApp" : "Grupo do WhatsApp";
 }
 
+const conversationFlagsStorageKey = (userId: number) =>
+  `snmpwatch:whatsapp:conversation-flags:${userId}`;
+
+type ConversationFlags = {
+  pinned: boolean;
+  muted: boolean;
+  archived: boolean;
+};
+
+function readConversationFlags(
+  userId: number
+): Record<string, ConversationFlags> {
+  try {
+    const raw = localStorage.getItem(conversationFlagsStorageKey(userId));
+    const value: unknown = raw ? JSON.parse(raw) : {};
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, ConversationFlags>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeConversationFlags(
+  userId: number,
+  flags: Record<string, ConversationFlags>
+) {
+  try {
+    localStorage.setItem(
+      conversationFlagsStorageKey(userId),
+      JSON.stringify(flags)
+    );
+  } catch {
+    // O armazenamento local é opcional; a sessão continua funcionando sem ele.
+  }
+}
+
 function getContactDisplayName(contact: {
   phone: string;
   name?: string | null;
@@ -255,9 +298,7 @@ function getContactDisplayName(contact: {
 
 function conversationIdFromAddress(value: string) {
   const trimmed = value.trim();
-  return isGroupConversationId(trimmed)
-    ? trimmed
-    : trimmed.replace(/\D/g, "");
+  return isGroupConversationId(trimmed) ? trimmed : trimmed.replace(/\D/g, "");
 }
 
 function getInitials(name: string) {
@@ -419,6 +460,8 @@ function WhatsAppInbox({
   const [messageSearch, setMessageSearch] = useState("");
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [archivedView, setArchivedView] = useState(false);
+  const [openMenuPhone, setOpenMenuPhone] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [newChatSearch, setNewChatSearch] = useState("");
@@ -435,6 +478,12 @@ function WhatsAppInbox({
   const [seenMessageIds, setSeenMessageIds] = useState(() =>
     readSeenMessages(userId)
   );
+  const [conversationFlags, setConversationFlags] = useState<
+    Record<string, ConversationFlags>
+  >(() => readConversationFlags(userId));
+  const [conversationNameOverrides, setConversationNameOverrides] = useState<
+    Record<string, string>
+  >({});
   const [failedMediaIds, setFailedMediaIds] = useState<Set<number>>(
     () => new Set()
   );
@@ -529,8 +578,12 @@ function WhatsAppInbox({
         const displayName = getContactDisplayName(contact);
         const username = (contact.username ?? "").replace(/^@/, "");
         return (
-          displayName.toLocaleLowerCase("pt-BR").includes(normalizedContactSearch) ||
-          username.toLocaleLowerCase("pt-BR").includes(normalizedContactSearch) ||
+          displayName
+            .toLocaleLowerCase("pt-BR")
+            .includes(normalizedContactSearch) ||
+          username
+            .toLocaleLowerCase("pt-BR")
+            .includes(normalizedContactSearch) ||
           (digitsSearch.length > 0 && contact.phone.includes(digitsSearch))
         );
       })
@@ -577,15 +630,20 @@ function WhatsAppInbox({
         const unreadCount = sorted.filter(
           item => item.direction === "inbound" && !seenMessageIds.has(item.id)
         ).length;
+        const flags = conversationFlags[phone] ?? {
+          pinned: false,
+          muted: false,
+          archived: false,
+        };
         return {
           phone,
-          name:
-            addressBookName ||
-            contactName ||
-            formatConversationName(phone),
+          name: addressBookName || contactName || formatConversationName(phone),
           messages: sorted,
           lastMessage,
           unreadCount,
+          isPinned: flags.pinned,
+          isMuted: flags.muted,
+          isArchived: flags.archived,
         };
       })
       .sort(
@@ -595,7 +653,38 @@ function WhatsAppInbox({
           (right.lastMessage?.id ?? 0) - (left.lastMessage?.id ?? 0) ||
           left.phone.localeCompare(right.phone)
       );
-  }, [messages, seenMessageIds, contactsByPhone]);
+  }, [messages, seenMessageIds, contactsByPhone, conversationFlags]);
+
+  const mainConversations = useMemo(() => {
+    return [...conversations]
+      .filter(conversation => !conversation.isArchived)
+      .sort((left, right) => {
+        if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
+        const leftTime = new Date(left.lastMessage?.createdAt ?? 0).getTime();
+        const rightTime = new Date(right.lastMessage?.createdAt ?? 0).getTime();
+        if (rightTime !== leftTime) return rightTime - leftTime;
+        return (
+          (right.lastMessage?.id ?? 0) - (left.lastMessage?.id ?? 0) ||
+          left.phone.localeCompare(right.phone)
+        );
+      });
+  }, [conversations]);
+
+  const archivedConversations = useMemo(() => {
+    return [...conversations]
+      .filter(conversation => conversation.isArchived)
+      .sort((left, right) => {
+        const leftTime = new Date(left.lastMessage?.createdAt ?? 0).getTime();
+        const rightTime = new Date(right.lastMessage?.createdAt ?? 0).getTime();
+        if (rightTime !== leftTime) return rightTime - leftTime;
+        return (
+          (right.lastMessage?.id ?? 0) - (left.lastMessage?.id ?? 0) ||
+          left.phone.localeCompare(right.phone)
+        );
+      });
+  }, [conversations]);
+
+  const archivedCount = archivedConversations.length;
 
   const selectedThreadMessages = useMemo(() => {
     if (!selectedPhone) return [];
@@ -624,6 +713,7 @@ function WhatsAppInbox({
           phone: selectedPhone,
           name:
             (contact ? getContactDisplayName(contact) : undefined) ??
+            conversationNameOverrides[selectedPhone] ??
             summary?.name ??
             formatConversationName(selectedPhone),
           messages: selectedThreadMessages,
@@ -640,18 +730,28 @@ function WhatsAppInbox({
 
   const contactPhotoIds = useMemo(() => {
     if (!newChatOpen) return [] as string[];
-    return filteredContacts
-      .slice(0, 60)
-      .map(contact => contact.phone);
+    return filteredContacts.slice(0, 60).map(contact => contact.phone);
   }, [filteredContacts, newChatOpen]);
+
+  const participantPhotoIds = useMemo(() => {
+    const profile = profileQuery.data;
+    if (!profileOpen || !profile?.isGroup || !profile.group?.participants) {
+      return [] as string[];
+    }
+    return profile.group.participants
+      .map(participant => participant.phone)
+      .filter((phone): phone is string => Boolean(phone))
+      .slice(0, 500);
+  }, [profileOpen, profileQuery.data]);
 
   const requestedPhotoIds = useMemo(() => {
     const ids = new Set<string>();
     for (const conversation of conversations) ids.add(conversation.phone);
     if (selectedPhone) ids.add(selectedPhone);
     for (const id of contactPhotoIds) ids.add(id);
+    for (const id of participantPhotoIds) ids.add(id);
     return Array.from(ids).sort();
-  }, [contactPhotoIds, conversations, selectedPhone]);
+  }, [contactPhotoIds, conversations, selectedPhone, participantPhotoIds]);
 
   const [photosPending, setPhotosPending] = useState(false);
   const profilePhotosQuery = trpc.whatsapp.getProfilePhotos.useQuery(
@@ -753,6 +853,19 @@ function WhatsAppInbox({
     window.addEventListener("mousedown", onPointerDown);
     return () => window.removeEventListener("mousedown", onPointerDown);
   }, [messageMenu]);
+
+  useEffect(() => {
+    if (!openMenuPhone) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-wa-conversation-menu]")) {
+        return;
+      }
+      setOpenMenuPhone(null);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [openMenuPhone]);
 
   useEffect(() => {
     if (!attachMenuOpen) return;
@@ -911,13 +1024,12 @@ function WhatsAppInbox({
       input.setSelectionRange(input.value.length, input.value.length);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [
-    sendMessage.isError,
-    sendMessage.isPending,
-    sendMessage.isSuccess,
-  ]);
+  }, [sendMessage.isError, sendMessage.isPending, sendMessage.isSuccess]);
 
-  const filteredConversations = conversations.filter(conversation => {
+  const baseConversations = archivedView
+    ? archivedConversations
+    : mainConversations;
+  const filteredConversations = baseConversations.filter(conversation => {
     const matchesSearch = `${conversation.name} ${conversation.phone}`
       .toLocaleLowerCase("pt-BR")
       .includes(listSearch.trim().toLocaleLowerCase("pt-BR"));
@@ -946,6 +1058,26 @@ function WhatsAppInbox({
     setMessageMenu(null);
     setProfileOpen(false);
     setProfilePhotoFailed(false);
+  };
+
+  const toggleConversationFlag = (
+    phone: string,
+    key: "pinned" | "muted" | "archived"
+  ) => {
+    setConversationFlags(current => {
+      const existing = current[phone] ?? {
+        pinned: false,
+        muted: false,
+        archived: false,
+      };
+      const next = {
+        ...current,
+        [phone]: { ...existing, [key]: !existing[key] },
+      };
+      writeConversationFlags(userId, next);
+      return next;
+    });
+    setOpenMenuPhone(null);
   };
 
   const closeConversation = () => {
@@ -997,9 +1129,8 @@ function WhatsAppInbox({
     const digitsQuery = newChatSearch.replace(/\D/g, "");
     const exactContact = query
       ? contacts.find(contact => {
-          const displayName = getContactDisplayName(contact).toLocaleLowerCase(
-            "pt-BR"
-          );
+          const displayName =
+            getContactDisplayName(contact).toLocaleLowerCase("pt-BR");
           const username = (contact.username ?? "")
             .replace(/^@/, "")
             .toLocaleLowerCase("pt-BR");
@@ -1082,7 +1213,12 @@ function WhatsAppInbox({
   };
 
   const startAudioRecording = async () => {
-    if (!selectedConversation || !isConnected || isSending || pendingAttachment) {
+    if (
+      !selectedConversation ||
+      !isConnected ||
+      isSending ||
+      pendingAttachment
+    ) {
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -1419,12 +1555,32 @@ function WhatsAppInbox({
               title={`WhatsApp · ${connectionLabel(status)}`}
               className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${isConnected ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}
             >
-              {isConnected ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
+              {isConnected ? (
+                <Wifi className="h-4 w-4" />
+              ) : (
+                <WifiOff className="h-4 w-4" />
+              )}
             </span>
             <span
               role="status"
-              aria-label={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
-              title={apiUnavailable ? "API indisponível · reconectando" : initialHistoryLoading ? "Carregando histórico" : historyIsFetching ? "Sincronizando histórico" : "Histórico sincronizado"}
+              aria-label={
+                apiUnavailable
+                  ? "API indisponível · reconectando"
+                  : initialHistoryLoading
+                    ? "Carregando histórico"
+                    : historyIsFetching
+                      ? "Sincronizando histórico"
+                      : "Histórico sincronizado"
+              }
+              title={
+                apiUnavailable
+                  ? "API indisponível · reconectando"
+                  : initialHistoryLoading
+                    ? "Carregando histórico"
+                    : historyIsFetching
+                      ? "Sincronizando histórico"
+                      : "Histórico sincronizado"
+              }
               className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground shadow-xs transition-all ${apiUnavailable ? "bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" : "bg-transparent hover:bg-accent dark:border-input dark:bg-transparent dark:hover:bg-input/50"}`}
             >
               {apiUnavailable ? (
@@ -1465,17 +1621,34 @@ function WhatsAppInbox({
         >
           <header className="flex h-[60px] shrink-0 items-center justify-between bg-[#f0f2f5] px-4 dark:bg-[#202c33]">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white">
-                <MessageCircle className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold text-[#111b21] dark:text-[#e9edef]">
-                  WhatsApp
-                </p>
-                <p className="truncate text-[11px] text-[#667781] dark:text-[#8696a0]">
-                  SNMPWatch · {userName}
-                </p>
-              </div>
+              {archivedView ? (
+                <button
+                  type="button"
+                  onClick={() => setArchivedView(false)}
+                  className="flex items-center gap-2 rounded-full p-2 transition hover:bg-black/5 dark:hover:bg-white/10"
+                  aria-label="Voltar às conversas"
+                  title="Voltar às conversas"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                  <span className="text-[15px] font-semibold text-[#111b21] dark:text-[#e9edef]">
+                    Conversas
+                  </span>
+                </button>
+              ) : (
+                <>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white">
+                    <MessageCircle className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold text-[#111b21] dark:text-[#e9edef]">
+                      WhatsApp
+                    </p>
+                    <p className="truncate text-[11px] text-[#667781] dark:text-[#8696a0]">
+                      SNMPWatch · {userName}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
             <div className="flex items-center gap-1 text-[#54656f] dark:text-[#aebac1]">
               <button
@@ -1554,6 +1727,26 @@ function WhatsAppInbox({
             </div>
           </div>
 
+          {!archivedView && (
+            <button
+              type="button"
+              onClick={() => setArchivedView(true)}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition border border-transparent hover:border-[#e9edef] dark:hover:border-[#2a3942] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
+            >
+              <div className="flex items-center gap-2">
+                <Archive className="h-4 w-4 shrink-0 text-[#54656f] dark:text-[#aebac1]" />
+                <span className="font-medium text-[#111b21] dark:text-[#e9edef]">
+                  Arquivadas
+                </span>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${archivedCount === 0 ? "text-[#667781] dark:text-[#8696a0]" : "bg-[#d9fdd3] text-[#176b56] dark:bg-[#005c4b] dark:text-[#d9fdd3]"}`}
+              >
+                {archivedCount}
+              </span>
+            </button>
+          )}
+
           {!isConnected && (
             <div className="flex shrink-0 items-start gap-2 border-b border-[#e9edef] bg-[#fff7e6] px-4 py-2.5 text-xs text-[#7a5412] dark:border-[#2a3942] dark:bg-[#3b3322] dark:text-[#f3d48a]">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1578,6 +1771,23 @@ function WhatsAppInbox({
           )}
 
           <div className="min-h-0 flex-1 overflow-y-auto">
+            {archivedView && (
+              <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 border-b border-[#e9edef] dark:border-[#2a3942]">
+                <button
+                  type="button"
+                  onClick={() => setArchivedView(false)}
+                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-[#54656f] dark:text-[#aebac1] hover:bg-[#e9edef] dark:hover:bg-[#2a3942]"
+                  aria-label="Voltar às conversas"
+                  title="Voltar às conversas"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span className="font-medium">Conversas</span>
+                </button>
+                <span className="text-[15px] font-semibold text-[#111b21] dark:text-[#e9edef]">
+                  Arquivadas
+                </span>
+              </div>
+            )}
             {messagesQuery.isLoading && !messagesQuery.data ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-[#667781] dark:text-[#8696a0]">
                 <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -1592,16 +1802,33 @@ function WhatsAppInbox({
               filteredConversations.map(conversation => {
                 const last = conversation.lastMessage;
                 const selected = selectedPhone === conversation.phone;
+                const isPinned = conversation.isPinned;
+                const isMuted = conversation.isMuted;
+                const menuOpen = openMenuPhone === conversation.phone;
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={conversation.phone}
-                    onClick={() => openConversation(conversation.phone)}
-                    className={`flex w-full items-center gap-3 px-3 text-left transition hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942] ${selected ? "bg-[#f0f2f5] dark:bg-[#2a3942]" : "bg-white dark:bg-[#202c33]"}`}
+                    role="button"
+                    tabIndex={0}
+                    data-wa-conversation-menu
+                    onClick={() => {
+                      setOpenMenuPhone(null);
+                      openConversation(conversation.phone);
+                    }}
+                    onKeyDown={event => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setOpenMenuPhone(null);
+                        openConversation(conversation.phone);
+                      }
+                    }}
+                    className={`relative flex w-full items-center gap-3 px-3 text-left transition hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942] ${selected ? "bg-[#f0f2f5] dark:bg-[#2a3942]" : "bg-white dark:bg-[#202c33]"}`}
                   >
                     <WhatsAppAvatar
                       name={conversation.name}
-                      photoUrl={profilePhotosById.get(conversation.phone)?.photoUrl}
+                      photoUrl={
+                        profilePhotosById.get(conversation.phone)?.photoUrl
+                      }
                       className="my-2 h-[49px] w-[49px] text-sm"
                     />
                     <div className="min-w-0 flex-1 border-b border-[#e9edef] py-[13px] dark:border-[#2a3942]">
@@ -1609,13 +1836,31 @@ function WhatsAppInbox({
                         <span className="truncate text-[15px] font-normal text-[#111b21] dark:text-[#e9edef]">
                           {conversation.name}
                         </span>
-                        {last && (
-                          <span
-                            className={`shrink-0 text-[11px] ${conversation.unreadCount ? "text-[#00a884]" : "text-[#667781] dark:text-[#8696a0]"}`}
-                          >
-                            {formatConversationTime(last.createdAt)}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {last && (
+                            <span
+                              className={`shrink-0 text-[11px] ${
+                                conversation.unreadCount && !isMuted
+                                  ? "text-[#00a884]"
+                                  : "text-[#667781] dark:text-[#8696a0]"
+                              }`}
+                            >
+                              {formatConversationTime(last.createdAt)}
+                            </span>
+                          )}
+                          {isPinned && (
+                            <Pin
+                              className="h-3.5 w-3.5 shrink-0 text-[#00a884] dark:text-[#8dd9c5]"
+                              aria-label="Conversa fixada"
+                            />
+                          )}
+                          {isMuted && (
+                            <VolumeX
+                              className="h-3.5 w-3.5 shrink-0 text-[#667781] dark:text-[#8696a0]"
+                              aria-label="Conversa silenciada"
+                            />
+                          )}
+                        </div>
                       </div>
                       <div className="mt-1 flex min-w-0 items-center gap-1.5">
                         {last?.direction === "outbound" && (
@@ -1631,19 +1876,25 @@ function WhatsAppInbox({
                                   : last.mediaType === "link_preview"
                                     ? `🔗 ${last.content}`
                                     : last.mediaType === "sticker"
-                                    ? "Figurinha"
-                                    : last.mediaType === "audio"
-                                      ? "🎵 Áudio"
-                                      : last.mediaType === "video"
-                                        ? `🎬 ${last.content === "[Vídeo]" ? "Vídeo" : last.content}`
-                                        : last.mediaType === "document"
-                                          ? `📄 ${last.mediaOriginalName || last.content}`
-                                          : last.content
+                                      ? "Figurinha"
+                                      : last.mediaType === "audio"
+                                        ? "🎵 Áudio"
+                                        : last.mediaType === "video"
+                                          ? `🎬 ${last.content === "[Vídeo]" ? "Vídeo" : last.content}`
+                                          : last.mediaType === "document"
+                                            ? `📄 ${last.mediaOriginalName || last.content}`
+                                            : last.content
                               }`
                             : "Nova conversa"}
                         </span>
                         {conversation.unreadCount > 0 && (
-                          <span className="flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#00a884] px-1.5 text-[11px] font-semibold text-white">
+                          <span
+                            className={`flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${
+                              isMuted
+                                ? "bg-[#e9edef] text-[#667781] dark:bg-[#2a3942] dark:text-[#8696a0]"
+                                : "bg-[#00a884] text-white"
+                            }`}
+                          >
                             {conversation.unreadCount > 99
                               ? "99+"
                               : conversation.unreadCount}
@@ -1651,7 +1902,121 @@ function WhatsAppInbox({
                         )}
                       </div>
                     </div>
-                  </button>
+                    <button
+                      type="button"
+                      data-wa-conversation-menu
+                      onClick={event => {
+                        event.stopPropagation();
+                        setOpenMenuPhone(
+                          openMenuPhone === conversation.phone
+                            ? null
+                            : conversation.phone
+                        );
+                      }}
+                      className="shrink-0 rounded-full p-1.5 text-[#54656f] dark:text-[#aebac1] hover:bg-black/5 dark:hover:bg-white/10 transition"
+                      aria-label="Mais opções"
+                      aria-expanded={menuOpen}
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </button>
+                    {menuOpen && (
+                      <div className="absolute left-0 top-full mt-1.5 w-56 rounded-lg border border-[#e9edef] bg-white py-1.5 shadow-xl z-[60] dark:border-[#2a3942] dark:bg-[#233138]">
+                        {isPinned ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleConversationFlag(
+                                conversation.phone,
+                                "pinned"
+                              );
+                              setOpenMenuPhone(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-[#111b21] dark:text-[#e9edef] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
+                          >
+                            <Pin className="h-4 w-4 shrink-0" />
+                            Desfixar conversa
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleConversationFlag(
+                                conversation.phone,
+                                "pinned"
+                              );
+                              setOpenMenuPhone(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-[#111b21] dark:text-[#e9edef] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
+                          >
+                            <Pin className="h-4 w-4 shrink-0" />
+                            Fixar conversa
+                          </button>
+                        )}
+                        {isMuted ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleConversationFlag(
+                                conversation.phone,
+                                "muted"
+                              );
+                              setOpenMenuPhone(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-[#111b21] dark:text-[#e9edef] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
+                          >
+                            <Volume2 className="h-4 w-4 shrink-0" />
+                            Ativar som
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleConversationFlag(
+                                conversation.phone,
+                                "muted"
+                              );
+                              setOpenMenuPhone(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-[#111b21] dark:text-[#e9edef] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
+                          >
+                            <VolumeX className="h-4 w-4 shrink-0" />
+                            Silenciar conversa
+                          </button>
+                        )}
+                        {conversation.isArchived ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleConversationFlag(
+                                conversation.phone,
+                                "archived"
+                              );
+                              setOpenMenuPhone(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-[#111b21] dark:text-[#e9edef] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
+                          >
+                            <Archive className="h-4 w-4 shrink-0" />
+                            Desarquivar conversa
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleConversationFlag(
+                                conversation.phone,
+                                "archived"
+                              );
+                              setOpenMenuPhone(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-[#111b21] dark:text-[#e9edef] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
+                          >
+                            <Archive className="h-4 w-4 shrink-0" />
+                            Arquivar conversa
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })
             ) : (
@@ -1989,7 +2354,9 @@ function WhatsAppInbox({
                                   aria-label="Ações da mensagem"
                                   title="Ações da mensagem"
                                   aria-haspopup="menu"
-                                  aria-expanded={messageMenu?.messageId === item.id}
+                                  aria-expanded={
+                                    messageMenu?.messageId === item.id
+                                  }
                                 >
                                   <MoreVertical className="h-4 w-4" />
                                 </button>
@@ -2004,235 +2371,237 @@ function WhatsAppInbox({
                                       : `w-fit max-w-full rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.12)] ${outbound ? "rounded-tr-sm bg-[#00a884] text-[#062d24] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-tl-sm bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"}`
                                   }
                                 >
-                                {item.senderName && !outbound && (
-                                  <p
-                                    className={`mb-1 text-[11px] font-semibold text-[#008f72] dark:text-[#8dd9c5] ${
-                                      isStickerRendered
-                                        ? "inline-block rounded-md bg-white/90 px-2 py-0.5 shadow-sm dark:bg-[#202c33]/95"
-                                        : ""
-                                    }`}
-                                  >
-                                    {item.senderName}
-                                  </p>
-                                )}
-                                {isDeleted ? (
-                                  <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-2.5 py-1.5 text-[13px] italic opacity-80 dark:border-white/10 dark:bg-white/5">
-                                    <Trash2 className="h-4 w-4 shrink-0" />
-                                    <span>Mensagem apagada</span>
-                                  </div>
-                                ) : (
-                                  <>
-                                    {item.replyToContent && (
-                                      <div
-                                        className={`mb-1.5 rounded-md border-l-[3px] px-2 py-1.5 text-[12px] ${
-                                          outbound
-                                            ? "border-[#062d24]/30 bg-black/10 dark:border-[#8dd9c5]/60 dark:bg-black/20"
-                                            : "border-[#00a884] bg-black/[0.04] dark:bg-white/[0.06]"
-                                        }`}
-                                      >
-                                        <p className="truncate text-[11px] font-semibold opacity-90">
-                                          {item.replyToSenderName ||
-                                            "Mensagem citada"}
-                                        </p>
-                                        <p className="line-clamp-2 break-words text-[12px] opacity-80">
-                                          {item.replyToContent}
-                                        </p>
-                                      </div>
-                                    )}
-                                {isSticker &&
-                                  (hasRenderableMedia ? (
-                                    <img
-                                      src={mediaSrc}
-                                      alt="Figurinha do WhatsApp"
-                                      loading="lazy"
-                                      onError={markMediaFailed}
-                                      className="h-32 w-32 select-none object-contain drop-shadow-sm sm:h-36 sm:w-36"
-                                    />
-                                  ) : (
-                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
-                                      <Sticker className="h-4 w-4 shrink-0" />
-                                      <span>Figurinha indisponível</span>
-                                    </div>
-                                  ))}
-                                {isImage &&
-                                  (hasRenderableMedia ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setLightboxImage({
-                                          id: item.id,
-                                          src: mediaSrc,
-                                          caption:
-                                            item.content !== "[Imagem]"
-                                              ? item.content
-                                              : null,
-                                          sender:
-                                            item.senderName ||
-                                            (outbound ? "Você" : null),
-                                        })
-                                      }
-                                      className="block overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
-                                      aria-label="Ampliar imagem"
-                                    >
-                                      <img
-                                        src={mediaSrc}
-                                        alt={
-                                          item.content !== "[Imagem]"
-                                            ? item.content
-                                            : "Imagem do WhatsApp"
-                                        }
-                                        loading="lazy"
-                                        onError={markMediaFailed}
-                                        className="max-h-72 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
-                                      />
-                                    </button>
-                                  ) : (
-                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
-                                      <ImageIcon className="h-4 w-4 shrink-0" />
-                                      <span>Imagem indisponível</span>
-                                    </div>
-                                  ))}
-                                {isAudio &&
-                                  (hasRenderableMedia ? (
-                                    <div className="flex flex-col gap-1">
-                                      <audio
-                                        controls
-                                        preload="metadata"
-                                        src={mediaSrc}
-                                        onError={markMediaFailed}
-                                        className="h-10 w-64 max-w-full sm:w-72"
-                                      />
-                                    </div>
-                                  ) : (
-                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
-                                      <Music className="h-4 w-4 shrink-0" />
-                                      <span>Áudio indisponível</span>
-                                    </div>
-                                  ))}
-                                {isVideo &&
-                                  (hasRenderableMedia ? (
-                                    <video
-                                      controls
-                                      preload="metadata"
-                                      src={mediaSrc}
-                                      onError={markMediaFailed}
-                                      className="max-h-72 w-full max-w-[320px] rounded-md bg-black"
-                                    />
-                                  ) : (
-                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
-                                      <Video className="h-4 w-4 shrink-0" />
-                                      <span>Vídeo indisponível</span>
-                                    </div>
-                                  ))}
-                                {isDocument &&
-                                  (hasRenderableMedia ? (
-                                    <a
-                                      href={`${mediaSrc}?download=1`}
-                                      download={documentDisplayName}
-                                      className={`flex items-center gap-3 rounded-md border px-3 py-2.5 transition ${
-                                        outbound
-                                          ? "border-black/10 bg-black/10 hover:bg-black/15 dark:border-white/15 dark:bg-black/20 dark:hover:bg-black/30"
-                                          : "border-[#e9edef] bg-[#f7f8fa] hover:bg-[#eef1f4] dark:border-[#2a3942] dark:bg-[#182229] dark:hover:bg-[#1f2c34]"
+                                  {item.senderName && !outbound && (
+                                    <p
+                                      className={`mb-1 text-[11px] font-semibold text-[#008f72] dark:text-[#8dd9c5] ${
+                                        isStickerRendered
+                                          ? "inline-block rounded-md bg-white/90 px-2 py-0.5 shadow-sm dark:bg-[#202c33]/95"
+                                          : ""
                                       }`}
                                     >
-                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#00a884]/15 text-[#008f72] dark:text-[#8dd9c5]">
-                                        <FileText className="h-5 w-5" />
-                                      </div>
-                                      <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] font-medium">
-                                          {documentDisplayName}
-                                        </p>
-                                        <p className="text-[11px] opacity-75">
-                                          {documentSizeLabel || "Documento"}
-                                        </p>
-                                      </div>
-                                      <Download className="h-4 w-4 shrink-0 opacity-75" />
-                                    </a>
-                                  ) : (
-                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
-                                      <FileText className="h-4 w-4 shrink-0" />
-                                      <span>
-                                        Documento indisponível ({documentDisplayName})
-                                      </span>
-                                    </div>
-                                  ))}
-                                {isLinkPreview &&
-                                  hasRenderableMedia &&
-                                  (linkPreviewUrl ? (
-                                    <a
-                                      href={linkPreviewUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      title="Abrir link"
-                                      className="mb-1.5 block w-fit overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
-                                    >
-                                      <img
-                                        src={mediaSrc}
-                                        alt="Prévia do link"
-                                        loading="lazy"
-                                        onError={markMediaFailed}
-                                        className="max-h-56 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
-                                      />
-                                    </a>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setLightboxImage({
-                                          id: item.id,
-                                          src: mediaSrc,
-                                          caption: item.content,
-                                          sender:
-                                            item.senderName ||
-                                            (outbound ? "Você" : null),
-                                        })
-                                      }
-                                      className="mb-1.5 block w-fit overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
-                                      aria-label="Ampliar prévia do link"
-                                    >
-                                      <img
-                                        src={mediaSrc}
-                                        alt="Prévia do link"
-                                        loading="lazy"
-                                        onError={markMediaFailed}
-                                        className="max-h-56 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
-                                      />
-                                    </button>
-                                  ))}
-                                {showText && (
-                                  <p
-                                    className={`whitespace-pre-wrap break-words text-[14px] leading-[1.45] ${isImage || isVideo || isDocument || isLinkPreview ? "mt-1.5" : ""}`}
-                                  >
-                                    {item.content}
-                                  </p>
-                                )}
-                                  </>
-                                )}
-                                <div
-                                  className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                                    isStickerRendered
-                                      ? "ml-auto w-fit rounded-full bg-white/90 px-2 py-0.5 text-[#54656f] shadow-sm dark:bg-[#202c33]/95 dark:text-[#aebac1]"
-                                      : outbound
-                                        ? "text-[#35675b] dark:text-[#a9dacc]"
-                                        : "text-[#667781] dark:text-[#8696a0]"
-                                  }`}
-                                >
-                                  <time
-                                    dateTime={new Date(
-                                      item.createdAt
-                                    ).toISOString()}
-                                  >
-                                    {formatClock(item.createdAt)}
-                                  </time>
-                                  {outbound && (
-                                    <MessageDelivery status={item.status} />
+                                      {item.senderName}
+                                    </p>
                                   )}
-                                </div>
-                                {item.failureReason && (
-                                  <p className="mt-1 text-[10px] text-[#a33d3d] dark:text-[#ffb4ab]">
-                                    Falha no envio: {item.failureReason}
-                                  </p>
-                                )}
+                                  {isDeleted ? (
+                                    <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-2.5 py-1.5 text-[13px] italic opacity-80 dark:border-white/10 dark:bg-white/5">
+                                      <Trash2 className="h-4 w-4 shrink-0" />
+                                      <span>Mensagem apagada</span>
+                                    </div>
+                                  ) : (
+                                    <>
+                                      {item.replyToContent && (
+                                        <div
+                                          className={`mb-1.5 rounded-md border-l-[3px] px-2 py-1.5 text-[12px] ${
+                                            outbound
+                                              ? "border-[#062d24]/30 bg-black/10 dark:border-[#8dd9c5]/60 dark:bg-black/20"
+                                              : "border-[#00a884] bg-black/[0.04] dark:bg-white/[0.06]"
+                                          }`}
+                                        >
+                                          <p className="truncate text-[11px] font-semibold opacity-90">
+                                            {item.replyToSenderName ||
+                                              "Mensagem citada"}
+                                          </p>
+                                          <p className="line-clamp-2 break-words text-[12px] opacity-80">
+                                            {item.replyToContent}
+                                          </p>
+                                        </div>
+                                      )}
+                                      {isSticker &&
+                                        (hasRenderableMedia ? (
+                                          <img
+                                            src={mediaSrc}
+                                            alt="Figurinha do WhatsApp"
+                                            loading="lazy"
+                                            onError={markMediaFailed}
+                                            className="h-32 w-32 select-none object-contain drop-shadow-sm sm:h-36 sm:w-36"
+                                          />
+                                        ) : (
+                                          <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                            <Sticker className="h-4 w-4 shrink-0" />
+                                            <span>Figurinha indisponível</span>
+                                          </div>
+                                        ))}
+                                      {isImage &&
+                                        (hasRenderableMedia ? (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setLightboxImage({
+                                                id: item.id,
+                                                src: mediaSrc,
+                                                caption:
+                                                  item.content !== "[Imagem]"
+                                                    ? item.content
+                                                    : null,
+                                                sender:
+                                                  item.senderName ||
+                                                  (outbound ? "Você" : null),
+                                              })
+                                            }
+                                            className="block overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
+                                            aria-label="Ampliar imagem"
+                                          >
+                                            <img
+                                              src={mediaSrc}
+                                              alt={
+                                                item.content !== "[Imagem]"
+                                                  ? item.content
+                                                  : "Imagem do WhatsApp"
+                                              }
+                                              loading="lazy"
+                                              onError={markMediaFailed}
+                                              className="max-h-72 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
+                                            />
+                                          </button>
+                                        ) : (
+                                          <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                            <ImageIcon className="h-4 w-4 shrink-0" />
+                                            <span>Imagem indisponível</span>
+                                          </div>
+                                        ))}
+                                      {isAudio &&
+                                        (hasRenderableMedia ? (
+                                          <div className="flex flex-col gap-1">
+                                            <audio
+                                              controls
+                                              preload="metadata"
+                                              src={mediaSrc}
+                                              onError={markMediaFailed}
+                                              className="h-10 w-64 max-w-full sm:w-72"
+                                            />
+                                          </div>
+                                        ) : (
+                                          <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                            <Music className="h-4 w-4 shrink-0" />
+                                            <span>Áudio indisponível</span>
+                                          </div>
+                                        ))}
+                                      {isVideo &&
+                                        (hasRenderableMedia ? (
+                                          <video
+                                            controls
+                                            preload="metadata"
+                                            src={mediaSrc}
+                                            onError={markMediaFailed}
+                                            className="max-h-72 w-full max-w-[320px] rounded-md bg-black"
+                                          />
+                                        ) : (
+                                          <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                            <Video className="h-4 w-4 shrink-0" />
+                                            <span>Vídeo indisponível</span>
+                                          </div>
+                                        ))}
+                                      {isDocument &&
+                                        (hasRenderableMedia ? (
+                                          <a
+                                            href={`${mediaSrc}?download=1`}
+                                            download={documentDisplayName}
+                                            className={`flex items-center gap-3 rounded-md border px-3 py-2.5 transition ${
+                                              outbound
+                                                ? "border-black/10 bg-black/10 hover:bg-black/15 dark:border-white/15 dark:bg-black/20 dark:hover:bg-black/30"
+                                                : "border-[#e9edef] bg-[#f7f8fa] hover:bg-[#eef1f4] dark:border-[#2a3942] dark:bg-[#182229] dark:hover:bg-[#1f2c34]"
+                                            }`}
+                                          >
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#00a884]/15 text-[#008f72] dark:text-[#8dd9c5]">
+                                              <FileText className="h-5 w-5" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                              <p className="truncate text-[13px] font-medium">
+                                                {documentDisplayName}
+                                              </p>
+                                              <p className="text-[11px] opacity-75">
+                                                {documentSizeLabel ||
+                                                  "Documento"}
+                                              </p>
+                                            </div>
+                                            <Download className="h-4 w-4 shrink-0 opacity-75" />
+                                          </a>
+                                        ) : (
+                                          <div className="flex items-center gap-2 rounded-md border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+                                            <FileText className="h-4 w-4 shrink-0" />
+                                            <span>
+                                              Documento indisponível (
+                                              {documentDisplayName})
+                                            </span>
+                                          </div>
+                                        ))}
+                                      {isLinkPreview &&
+                                        hasRenderableMedia &&
+                                        (linkPreviewUrl ? (
+                                          <a
+                                            href={linkPreviewUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title="Abrir link"
+                                            className="mb-1.5 block w-fit overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
+                                          >
+                                            <img
+                                              src={mediaSrc}
+                                              alt="Prévia do link"
+                                              loading="lazy"
+                                              onError={markMediaFailed}
+                                              className="max-h-56 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
+                                            />
+                                          </a>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setLightboxImage({
+                                                id: item.id,
+                                                src: mediaSrc,
+                                                caption: item.content,
+                                                sender:
+                                                  item.senderName ||
+                                                  (outbound ? "Você" : null),
+                                              })
+                                            }
+                                            className="mb-1.5 block w-fit overflow-hidden rounded-md focus:outline-none focus:ring-2 focus:ring-[#00a884]"
+                                            aria-label="Ampliar prévia do link"
+                                          >
+                                            <img
+                                              src={mediaSrc}
+                                              alt="Prévia do link"
+                                              loading="lazy"
+                                              onError={markMediaFailed}
+                                              className="max-h-56 w-full max-w-[320px] rounded-md bg-black/5 object-cover transition hover:opacity-95 dark:bg-white/5"
+                                            />
+                                          </button>
+                                        ))}
+                                      {showText && (
+                                        <p
+                                          className={`whitespace-pre-wrap break-words text-[14px] leading-[1.45] ${isImage || isVideo || isDocument || isLinkPreview ? "mt-1.5" : ""}`}
+                                        >
+                                          {item.content}
+                                        </p>
+                                      )}
+                                    </>
+                                  )}
+                                  <div
+                                    className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                                      isStickerRendered
+                                        ? "ml-auto w-fit rounded-full bg-white/90 px-2 py-0.5 text-[#54656f] shadow-sm dark:bg-[#202c33]/95 dark:text-[#aebac1]"
+                                        : outbound
+                                          ? "text-[#35675b] dark:text-[#a9dacc]"
+                                          : "text-[#667781] dark:text-[#8696a0]"
+                                    }`}
+                                  >
+                                    <time
+                                      dateTime={new Date(
+                                        item.createdAt
+                                      ).toISOString()}
+                                    >
+                                      {formatClock(item.createdAt)}
+                                    </time>
+                                    {outbound && (
+                                      <MessageDelivery status={item.status} />
+                                    )}
+                                  </div>
+                                  {item.failureReason && (
+                                    <p className="mt-1 text-[10px] text-[#a33d3d] dark:text-[#ffb4ab]">
+                                      Falha no envio: {item.failureReason}
+                                    </p>
+                                  )}
                                 </article>
                                 {!isDeleted && reactionGroups.length > 0 && (
                                   <div
@@ -2268,7 +2637,9 @@ function WhatsAppInbox({
                                   aria-label="Ações da mensagem"
                                   title="Ações da mensagem"
                                   aria-haspopup="menu"
-                                  aria-expanded={messageMenu?.messageId === item.id}
+                                  aria-expanded={
+                                    messageMenu?.messageId === item.id
+                                  }
                                 >
                                   <MoreVertical className="h-4 w-4" />
                                 </button>
@@ -2488,9 +2859,14 @@ function WhatsAppInbox({
                   <Smile className="h-5 w-5" />
                 </button>
                 {isRecordingAudio && (
-                  <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-white px-4 text-sm text-[#54656f] dark:bg-[#2a3942] dark:text-[#aebac1]" aria-live="polite">
+                  <div
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-white px-4 text-sm text-[#54656f] dark:bg-[#2a3942] dark:text-[#aebac1]"
+                    aria-live="polite"
+                  >
                     <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
-                    <span>Gravando {formatRecordingTime(recordingSeconds)}</span>
+                    <span>
+                      Gravando {formatRecordingTime(recordingSeconds)}
+                    </span>
                     <span className="hidden text-xs text-[#8696a0] sm:inline">
                       Clique no quadrado para finalizar
                     </span>
@@ -2691,7 +3067,9 @@ function WhatsAppInbox({
                 </div>
               ) : contactsQuery.isError && !contacts.length ? (
                 <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-[#667781] dark:text-[#8696a0]">
-                  <span>Não foi possível carregar os contatos do WhatsApp.</span>
+                  <span>
+                    Não foi possível carregar os contatos do WhatsApp.
+                  </span>
                   <button
                     type="button"
                     onClick={() => void contactsQuery.refetch()}
@@ -2785,9 +3163,7 @@ function WhatsAppInbox({
               onReaction={emoji =>
                 sendReaction.mutate({ messageId: item.id, emoji })
               }
-              onDelete={() =>
-                deleteMessage.mutate({ messageId: item.id })
-              }
+              onDelete={() => deleteMessage.mutate({ messageId: item.id })}
             />
           );
         })()}
@@ -2863,16 +3239,14 @@ function WhatsAppInbox({
                     profile.name?.trim() || selectedConversation.name;
                   const isCommunity = Boolean(
                     profile.group?.isCommunity ??
-                      profilePhotosById.get(profile.conversationId)
-                        ?.isCommunity
+                      profilePhotosById.get(profile.conversationId)?.isCommunity
                   );
                   const cachedPhotoUrl =
                     profilePhotosById.get(profile.conversationId)?.photoUrl ??
                     null;
                   const photoUrl =
-                    (profile.photoUrl || cachedPhotoUrl) &&
-                    !profilePhotoFailed
-                      ? (profile.photoUrl || cachedPhotoUrl)
+                    (profile.photoUrl || cachedPhotoUrl) && !profilePhotoFailed
+                      ? profile.photoUrl || cachedPhotoUrl
                       : null;
                   const openProfilePhoto = () => {
                     if (!photoUrl) return;
@@ -2944,8 +3318,8 @@ function WhatsAppInbox({
                         </p>
                         {!profile.connected && (
                           <p className="mt-3 rounded-lg bg-[#fff7e6] px-3 py-2 text-[11px] leading-5 text-[#7a5412] dark:bg-[#3b3322] dark:text-[#f3d48a]">
-                            O WhatsApp está desconectado. Algumas informações
-                            do perfil podem não estar disponíveis.
+                            O WhatsApp está desconectado. Algumas informações do
+                            perfil podem não estar disponíveis.
                           </p>
                         )}
                       </div>
@@ -2955,7 +3329,9 @@ function WhatsAppInbox({
                           <>
                             <ProfileInfoRow
                               label={
-                                isCommunity ? "Nome da comunidade" : "Nome do grupo"
+                                isCommunity
+                                  ? "Nome da comunidade"
+                                  : "Nome do grupo"
                               }
                             >
                               {profile.group.subject || displayName}
@@ -3053,6 +3429,78 @@ function WhatsAppInbox({
                           </>
                         )}
                       </div>
+                      {profile.group?.participants &&
+                        profile.group.participants.length > 0 && (
+                          <div className="mt-4">
+                            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#667781] dark:text-[#8696a0]">
+                              Participantes ({profile.group.participants.length}
+                              )
+                            </p>
+                            <div className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-[#e9edef] p-1 dark:border-[#2a3942]">
+                              {profile.group.participants.map(participant => {
+                                const participantName =
+                                  participant.name ||
+                                  participant.notify ||
+                                  (participant.phone
+                                    ? formatPhone(participant.phone)
+                                    : "Participante");
+                                const canOpen = Boolean(participant.phone);
+                                return (
+                                  <button
+                                    key={participant.jid}
+                                    type="button"
+                                    disabled={!canOpen}
+                                    onClick={() => {
+                                      const phone = participant.phone;
+                                      if (!phone) return;
+                                      setConversationNameOverrides(prev => ({
+                                        ...prev,
+                                        [phone]: participantName,
+                                      }));
+                                      setProfileOpen(false);
+                                      openConversation(phone);
+                                    }}
+                                    className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left transition hover:bg-[#f5f6f6] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#2a3942]"
+                                    title={
+                                      canOpen
+                                        ? "Iniciar conversa com este participante"
+                                        : "Sem número de telefone disponível"
+                                    }
+                                  >
+                                    <WhatsAppAvatar
+                                      name={participantName}
+                                      photoUrl={
+                                        participant.phone
+                                          ? profilePhotosById.get(
+                                              participant.phone
+                                            )?.photoUrl
+                                          : undefined
+                                      }
+                                      toneKey={participant.jid}
+                                      className="h-9 w-9 text-xs"
+                                    />
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate text-[13px] font-medium text-[#111b21] dark:text-[#e9edef]">
+                                        {participantName}
+                                      </span>
+                                      {participant.phone && (
+                                        <span className="block truncate text-[11px] text-[#667781] dark:text-[#8696a0]">
+                                          {formatPhone(participant.phone)}
+                                        </span>
+                                      )}
+                                    </span>
+                                    {(participant.isSuperAdmin ||
+                                      participant.isAdmin) && (
+                                      <span className="shrink-0 rounded-full bg-[#e7f8f3] px-2 py-0.5 text-[10px] font-medium text-[#176b56] dark:bg-[#1d3833] dark:text-[#8dd9c5]">
+                                        Admin
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                     </>
                   );
                 })()
@@ -3255,7 +3703,10 @@ function MessageActionsMenu({
               Remover minha reação ({myReaction})
             </button>
           )}
-          <form onSubmit={submitCustomReaction} className="mt-2 flex items-center gap-1.5">
+          <form
+            onSubmit={submitCustomReaction}
+            className="mt-2 flex items-center gap-1.5"
+          >
             <input
               type="text"
               value={customReaction}
