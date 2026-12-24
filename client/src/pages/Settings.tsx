@@ -11,12 +11,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import WhatsAppSettingsPanel from "@/components/WhatsAppSettingsPanel";
 import { useTheme } from "@/contexts/ThemeContext";
 import { trpc } from "@/lib/trpc";
+import {
+  DEFAULT_ENVIRONMENT_ALERT_SETTINGS,
+  useEnvironmentAlertSettings,
+} from "@/lib/environmentAlertSettings";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArchiveRestore,
   BrainCircuit,
   Database,
   Download,
+  Droplets,
   LocateFixed,
   Mail,
   MapPin,
@@ -24,11 +29,158 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Thermometer,
   Trash2,
   Upload,
 } from "lucide-react";
 import { useRef, useEffect, useState } from "react";
 import { toast } from "sonner";
+
+function EnvironmentAlertSettingsCard() {
+  const { settings, saveSettings } = useEnvironmentAlertSettings();
+  const [temperatureHigh, setTemperatureHigh] = useState(
+    String(settings.temperatureHigh)
+  );
+  const [humidityHigh, setHumidityHigh] = useState(
+    String(settings.humidityHigh)
+  );
+
+  useEffect(() => {
+    setTemperatureHigh(String(settings.temperatureHigh));
+    setHumidityHigh(String(settings.humidityHigh));
+  }, [settings]);
+
+  const temperatureValue = Number(temperatureHigh);
+  const humidityValue = Number(humidityHigh);
+  const validValues =
+    temperatureHigh.trim() !== "" &&
+    Number.isFinite(temperatureValue) &&
+    temperatureValue >= -50 &&
+    temperatureValue <= 150 &&
+    humidityHigh.trim() !== "" &&
+    Number.isFinite(humidityValue) &&
+    humidityValue >= 0 &&
+    humidityValue <= 100;
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!validValues) return;
+    if (
+      saveSettings({
+        temperatureHigh: temperatureValue,
+        humidityHigh: humidityValue,
+      })
+    ) {
+      toast.success("Limites de alerta ambiental salvos");
+    } else {
+      toast.error("Não foi possível salvar os limites neste navegador");
+    }
+  };
+
+  const reset = () => {
+    setTemperatureHigh(
+      String(DEFAULT_ENVIRONMENT_ALERT_SETTINGS.temperatureHigh)
+    );
+    setHumidityHigh(String(DEFAULT_ENVIRONMENT_ALERT_SETTINGS.humidityHigh));
+    if (saveSettings(DEFAULT_ENVIRONMENT_ALERT_SETTINGS)) {
+      toast.success("Limites padrão restaurados");
+    } else {
+      toast.error("Não foi possível salvar os limites neste navegador");
+    }
+  };
+
+  return (
+    <Card className="rounded-2xl border-border bg-card">
+      <CardHeader className="border-b border-muted px-6 py-5">
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Thermometer className="h-5 w-5 text-primary" /> Alertas do ambiente
+        </CardTitle>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+          Defina os limites máximos exibidos na barra “Ambiente monitorado”. Ao
+          ultrapassar um limite, a barra recebe um contorno vermelho luminoso e
+          indica qual leitura está elevada.
+        </p>
+      </CardHeader>
+      <CardContent className="p-6">
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="environment-temperature-limit">
+              Temperatura elevada acima de (°C)
+            </Label>
+            <div className="relative">
+              <Thermometer className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="environment-temperature-limit"
+                type="number"
+                min="-50"
+                max="150"
+                step="0.1"
+                required
+                value={temperatureHigh}
+                onChange={event => setTemperatureHigh(event.target.value)}
+                className="pl-9"
+                aria-describedby="environment-temperature-help"
+              />
+            </div>
+            <p
+              id="environment-temperature-help"
+              className="text-xs text-muted-foreground"
+            >
+              Faixa permitida: −50 a 150 °C. Padrão: 30 °C.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="environment-humidity-limit">
+              Umidade elevada acima de (%)
+            </Label>
+            <div className="relative">
+              <Droplets className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="environment-humidity-limit"
+                type="number"
+                min="0"
+                max="100"
+                step="0.1"
+                required
+                value={humidityHigh}
+                onChange={event => setHumidityHigh(event.target.value)}
+                className="pl-9"
+                aria-describedby="environment-humidity-help"
+              />
+            </div>
+            <p
+              id="environment-humidity-help"
+              className="text-xs text-muted-foreground"
+            >
+              Faixa permitida: 0 a 100%. Padrão: 70%.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button
+              type="submit"
+              disabled={!validValues}
+              className="rounded-xl"
+            >
+              Salvar limites
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={reset}
+              className="rounded-xl"
+            >
+              Restaurar padrões
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            As preferências ficam salvas neste navegador. Os alertas sonoros e a
+            coleta SNMP não são alterados.
+          </p>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Settings() {
   const requestedTab = new URLSearchParams(window.location.search).get("tab");
@@ -340,6 +492,7 @@ export default function Settings() {
           <TabsContent value="general">
             <div className="space-y-6">
               <LiquidGlassSettingsCard />
+              <EnvironmentAlertSettingsCard />
               <Card className="rounded-2xl border-border bg-card">
                 <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
                   <div>

@@ -591,6 +591,7 @@ html[data-liquid-glass="on"] .liquid-glass-surface {
 .wx-bob{animation:wx-float 3s ease-in-out infinite}
 .pulse-dot{animation:pulse-ring 1.8s infinite}
 .sev-ping{animation:sev-ping 1.3s ease-out infinite}
+.environment-alert-glow{border-color:#ef4444!important;box-shadow:0 0 0 1px rgb(239 68 68 / .85),0 0 18px rgb(239 68 68 / .62),inset 0 0 16px rgb(239 68 68 / .08)!important;animation:environment-alert-glow 1.8s ease-in-out infinite}
 .bell-shake{animation:bell-shake 2.6s ease-in-out infinite;transform-origin:50% 10%}
 .alert-glow{animation:alert-glow 2s ease-in-out infinite}
 @keyframes wx-spin{to{transform:rotate(360deg)}}
@@ -599,8 +600,9 @@ html[data-liquid-glass="on"] .liquid-glass-surface {
 @keyframes wx-flash{0%,86%,100%{opacity:0}90%,96%{opacity:1}}
 @keyframes pulse-ring{0%{box-shadow:0 0 0 0 rgb(31 169 143 / .5)}100%{box-shadow:0 0 0 8px rgb(31 169 143 / 0)}}
 @keyframes sev-ping{0%{box-shadow:0 0 0 0 rgb(224 64 63 / .6)}100%{box-shadow:0 0 0 7px rgb(224 64 63 / 0)}}
+@keyframes environment-alert-glow{0%,100%{box-shadow:0 0 0 1px rgb(239 68 68 / .72),0 0 12px rgb(239 68 68 / .42),inset 0 0 10px rgb(239 68 68 / .05)}50%{box-shadow:0 0 0 2px rgb(239 68 68 / .95),0 0 24px rgb(239 68 68 / .78),inset 0 0 18px rgb(239 68 68 / .12)}}
 @keyframes bell-shake{0%,88%,100%{transform:rotate(0)}91%{transform:rotate(-14deg)}94%{transform:rotate(14deg)}97%{transform:rotate(-8deg)}}
 @keyframes alert-glow{50%{box-shadow:0 0 0 5px rgb(232 163 23 / .22)}}
 @media (prefers-reduced-motion: reduce){
-  .wx-sun,.wx-cloud,.wx-drop,.wx-bolt,.wx-bob,.pulse-dot,.sev-ping,.bell-shake,.alert-glow{animation:none}
+  .wx-sun,.wx-cloud,.wx-drop,.wx-bolt,.wx-bob,.pulse-dot,.sev-ping,.environment-alert-glow,.bell-shake,.alert-glow{animation:none}
 }

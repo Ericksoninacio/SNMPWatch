@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
 import { trpc } from "@/lib/trpc";
+import { useEnvironmentAlertSettings } from "@/lib/environmentAlertSettings";
 import {
   Activity,
   Battery,
@@ -858,6 +859,8 @@ function EnvironmentTopbar({
   hiddenOnMobile?: boolean;
 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
+  const { settings: environmentAlertSettings } =
+    useEnvironmentAlertSettings();
   const [currentDate, setCurrentDate] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentDate(new Date()), 1000);
@@ -883,12 +886,32 @@ function EnvironmentTopbar({
   const temperatureAlert =
     temperature?.valueNumeric !== null &&
     temperature?.valueNumeric !== undefined &&
-    (temperature.valueNumeric < 0 || temperature.valueNumeric > 40);
+    (temperature.valueNumeric < 0 ||
+      temperature.valueNumeric > environmentAlertSettings.temperatureHigh);
   const humidityAlert =
     humidity?.valueNumeric !== null &&
     humidity?.valueNumeric !== undefined &&
-    (humidity.valueNumeric < 20 || humidity.valueNumeric > 80);
+    (humidity.valueNumeric < 20 ||
+      humidity.valueNumeric > environmentAlertSettings.humidityHigh);
   const hasAlert = temperatureAlert || humidityAlert;
+  const environmentAlertMessage = [
+    temperatureAlert
+      ? temperature?.valueNumeric !== null &&
+        temperature?.valueNumeric !== undefined &&
+        temperature.valueNumeric > environmentAlertSettings.temperatureHigh
+        ? "Temperatura alta"
+        : "Temperatura baixa"
+      : null,
+    humidityAlert
+      ? humidity?.valueNumeric !== null &&
+        humidity?.valueNumeric !== undefined &&
+        humidity.valueNumeric > environmentAlertSettings.humidityHigh
+        ? "Umidade alta"
+        : "Umidade baixa"
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const formatValue = (metric?: {
     valueNumeric: number | null;
     valueText: string | null;
@@ -907,7 +930,7 @@ function EnvironmentTopbar({
       }`}
     >
       <div className="flex h-16 w-full items-center justify-end px-[var(--page-padding-x)] pt-3 max-md:h-auto max-md:min-h-14 max-md:px-0 max-md:pt-0">
-        <div className="liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-auto max-md:min-h-14 max-md:max-w-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:py-1 max-md:shadow-none sm:px-4">
+        <div className={`liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-auto max-md:min-h-14 max-md:max-w-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:py-1 max-md:shadow-none sm:px-4 ${hasAlert ? "environment-alert-glow" : ""}`}>
           {isMobile && (
             <>
               <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
@@ -919,14 +942,20 @@ function EnvironmentTopbar({
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1">
             <div className="flex min-w-0 items-center gap-2">
               <span
-                className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-destructive" : loading ? "bg-amber-500" : temperature || humidity ? "bg-emerald-600" : "bg-muted-foreground"}`}
+                className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-destructive pulse-dot" : loading ? "bg-amber-500" : temperature || humidity ? "bg-emerald-600" : "bg-muted-foreground"}`}
               />
               <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
                 Ambiente monitorado
               </span>
               {hasAlert && (
-                <span className="hidden rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive sm:inline">
-                  Fora da faixa
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive"
+                  title={`Leituras fora do limite configurado: ${environmentAlertMessage}`}
+                >
+                  <span aria-hidden="true">!</span>
+                  <span className="truncate">{environmentAlertMessage}</span>
                 </span>
               )}
             </div>
