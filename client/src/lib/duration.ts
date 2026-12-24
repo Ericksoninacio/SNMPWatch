@@ -58,3 +58,30 @@ export function formatOfflineDuration(
   if (milliseconds === null) return null;
   return `fora do ar há ${formatDowntime(milliseconds)}`;
 }
+
+/**
+ * Janela em que a confirmação de ping ainda é considerada "recente" para
+ * diferenciar "host fora do ar" de "host alcançável com SNMP indisponível".
+ */
+export const SNMP_REACHABLE_WINDOW_MS = 10 * 60 * 1000;
+
+export type ReachableStateSource = {
+  status?: string | null;
+  lastReachableAt?: Date | string | null;
+};
+
+/**
+ * true quando o dispositivo está sem coleta (offline) mas o host respondeu ao
+ * ping há pouco — o problema é o SNMP (desativado, comunidade inválida ou
+ * porta bloqueada), não a rede.
+ */
+export function isSnmpUnreachable(
+  device: ReachableStateSource,
+  now: number
+): boolean {
+  if (!device.lastReachableAt) return false;
+  if (device.status && device.status !== "offline") return false;
+  const time = new Date(device.lastReachableAt).getTime();
+  if (Number.isNaN(time)) return false;
+  return now - time < SNMP_REACHABLE_WINDOW_MS;
+}

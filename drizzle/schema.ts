@@ -108,6 +108,8 @@ export const devices = sqliteTable("devices", {
   lastCheckedAt: timestamp("lastCheckedAt"),
   /** Início do período offline ativo; nulo quando o dispositivo não está offline. */
   offlineSince: timestamp("offlineSince"),
+  /** Última confirmação de alcançabilidade via ping (host up, SNMP falhou). */
+  lastReachableAt: timestamp("lastReachableAt"),
   lastError: text("lastError"),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")

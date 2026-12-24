@@ -6,7 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useNowTick } from "@/hooks/useNowTick";
-import { formatDowntime, offlineDurationMs } from "@/lib/duration";
+import {
+  formatDowntime,
+  isSnmpUnreachable,
+  offlineDurationMs,
+} from "@/lib/duration";
 import { trpc } from "@/lib/trpc";
 import {
   Activity as ActivityIcon,
@@ -104,6 +108,7 @@ type OperationalPriorityItem = {
   ipAddress: string;
   lastCheckedAt: Date | string | null;
   offlineSince: Date | string | null;
+  lastReachableAt: Date | string | null;
   status: string;
 };
 
@@ -218,6 +223,7 @@ export default function Home() {
       ipAddress: item.device.ipAddress,
       lastCheckedAt: item.device.lastCheckedAt,
       offlineSince: item.device.offlineSince,
+      lastReachableAt: item.device.lastReachableAt,
       status: item.device.status,
     }));
   const operationalItems: OperationalPriorityItem[] = [
@@ -232,6 +238,7 @@ export default function Home() {
       ipAddress: device.ipAddress,
       lastCheckedAt: device.lastCheckedAt,
       offlineSince: device.offlineSince,
+      lastReachableAt: device.lastReachableAt,
       status: device.status,
     })),
     ...unknownDevices.map(device => ({
@@ -245,6 +252,7 @@ export default function Home() {
       ipAddress: device.ipAddress,
       lastCheckedAt: device.lastCheckedAt,
       offlineSince: device.offlineSince,
+      lastReachableAt: device.lastReachableAt,
       status: device.status,
     })),
     ...batteryAttentionItems,
@@ -604,7 +612,10 @@ export default function Home() {
                         </span>
                       </span>
                     </span>
-                    <StatusBadge status={item.status} />
+                    <StatusBadge
+                      status={item.status}
+                      snmpUnreachable={isSnmpUnreachable(item, now)}
+                    />
                   </button>
                 ))}
                 {operationalItems.length > 6 && (
@@ -795,7 +806,10 @@ export default function Home() {
                         </p>
                       </div>
                     </div>
-                    <StatusBadge status={device.status} />
+                    <StatusBadge
+                      status={device.status}
+                      snmpUnreachable={isSnmpUnreachable(device, now)}
+                    />
                   </button>
                 ))}
               </div>
@@ -1665,6 +1679,7 @@ function OperationalItemMeta({
   now: number;
 }) {
   const downtimeMs = offlineDurationMs(item, now);
+  const snmpDown = isSnmpUnreachable(item, now);
   if (downtimeMs === null)
     return (
       <>
@@ -1675,8 +1690,12 @@ function OperationalItemMeta({
   return (
     <>
       {item.ipAddress} · {item.reason} ·{" "}
-      <span className="font-semibold text-[#b94b42] dark:text-[#f28b82]">
-        fora do ar há {formatDowntime(downtimeMs)}
+      <span
+        className={`font-semibold ${snmpDown ? "text-amber-700 dark:text-amber-300" : "text-[#b94b42] dark:text-[#f28b82]"}`}
+      >
+        {snmpDown
+          ? `SNMP indisponível há ${formatDowntime(downtimeMs)}`
+          : `fora do ar há ${formatDowntime(downtimeMs)}`}
       </span>
       {" · coleta: "}
       {formatLastContact(item.lastCheckedAt)}
@@ -1692,17 +1711,23 @@ function DeviceContactMeta({
     status: string;
     offlineSince?: Date | string | null;
     lastSeenAt?: Date | string | null;
+    lastReachableAt?: Date | string | null;
     lastCheckedAt: Date | string | null;
   };
   now: number;
 }) {
   const downtimeMs = offlineDurationMs(device, now);
+  const snmpDown = isSnmpUnreachable(device, now);
   if (downtimeMs === null)
     return <>{formatLastContact(device.lastCheckedAt)}</>;
   return (
     <>
-      <span className="font-semibold text-[#b94b42] dark:text-[#f28b82]">
-        fora do ar há {formatDowntime(downtimeMs)}
+      <span
+        className={`font-semibold ${snmpDown ? "text-amber-700 dark:text-amber-300" : "text-[#b94b42] dark:text-[#f28b82]"}`}
+      >
+        {snmpDown
+          ? `SNMP indisponível há ${formatDowntime(downtimeMs)}`
+          : `fora do ar há ${formatDowntime(downtimeMs)}`}
       </span>
       {" · coleta: "}
       {formatLastContact(device.lastCheckedAt)}
@@ -1730,6 +1755,16 @@ function RecurringAlertTimeMeta({
         fora do ar há {formatDowntime(Math.max(0, now - openedMs))}
       </span>
     );
+  const isSnmpIncident =
+    item.type === "device_snmp_unreachable" &&
+    item.status !== "resolved" &&
+    !Number.isNaN(openedMs);
+  if (isSnmpIncident)
+    return (
+      <span className="font-semibold text-amber-700 dark:text-amber-300">
+        SNMP indisponível há {formatDowntime(Math.max(0, now - openedMs))}
+      </span>
+    );
   return <>{formatLastContact(item.lastSeenAt)}</>;
 }
 
@@ -1746,7 +1781,24 @@ function formatLastContact(value: Date | string | null) {
   return `às ${date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({
+  status,
+  snmpUnreachable = false,
+}: {
+  status: string;
+  snmpUnreachable?: boolean;
+}) {
+  if (status === "offline" && snmpUnreachable) {
+    return (
+      <Badge
+        variant="outline"
+        className="rounded-full border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+        title="Host alcançável via ping, mas o SNMP está desativado, sem comunidade válida ou com a porta bloqueada"
+      >
+        SNMP indisponível
+      </Badge>
+    );
+  }
   const map: Record<string, { label: string; className: string }> = {
     online: {
       label: "Online",

@@ -361,6 +361,7 @@ export async function listDevices() {
       lastSeenAt: devices.lastSeenAt,
       lastCheckedAt: devices.lastCheckedAt,
       offlineSince: devices.offlineSince,
+      lastReachableAt: devices.lastReachableAt,
       lastError: devices.lastError,
       createdAt: devices.createdAt,
       updatedAt: devices.updatedAt,
@@ -1406,6 +1407,15 @@ export async function listEnvironmentReadings(): Promise<
   return readings;
 }
 
+export async function setDeviceLastReachableAt(id: number, value: Date | null) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(devices)
+    .set({ lastReachableAt: value })
+    .where(eq(devices.id, id));
+}
+
 export async function listWhatsAppGroupConversationIds(
   limit = 40
 ): Promise<string[]> {
@@ -2060,6 +2070,7 @@ export async function recordDeviceCheck(
             lastSeenAt: new Date(),
             // Recuperação encerra o período offline ativo.
             offlineSince: null,
+            lastReachableAt: null,
           }
         : {
             status: "offline" as const,

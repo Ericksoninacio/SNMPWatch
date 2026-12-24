@@ -94,6 +94,7 @@ const statusConfig: Record<
 
 const typeLabels: Record<string, string> = {
   device_offline: "Equipamento offline",
+  device_snmp_unreachable: "SNMP indisponível",
   device_flapping: "Equipamento instável",
   device_cpu_high: "CPU alta",
   device_memory_high: "Memória alta",
@@ -126,6 +127,11 @@ const typeLabel = (type: string) => typeLabels[type] ?? type.replace(/_/g, " ");
 
 const detailLabels: Record<string, string> = {
   error: "Erro",
+  snmpError: "Erro SNMP",
+  ipAddress: "Endereço IP",
+  port: "Porta SNMP",
+  pingLatencyMs: "Latência do ping (ms)",
+  pingedAt: "Ping realizado em",
   failures: "Falhas consecutivas",
   recentOfflineIncidents: "Quedas recentes",
   windowMinutes: "Janela (min)",

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   formatDowntime,
   formatOfflineDuration,
+  isSnmpUnreachable,
   offlineDurationMs,
+  SNMP_REACHABLE_WINDOW_MS,
 } from "./duration";
 
 describe("formatDowntime", () => {
@@ -93,5 +95,46 @@ describe("formatOfflineDuration", () => {
 
   it("retorna null quando não há downtime", () => {
     expect(formatOfflineDuration({ status: "online" }, Date.now())).toBeNull();
+  });
+});
+
+describe("isSnmpUnreachable", () => {
+  const now = Date.parse("2026-12-24T18:00:00.000Z");
+
+  it("detecta host alcançável com SNMP indisponível", () => {
+    expect(
+      isSnmpUnreachable(
+        { status: "offline", lastReachableAt: new Date(now - 60_000) },
+        now
+      )
+    ).toBe(true);
+  });
+
+  it("ignora confirmações de ping fora da janela", () => {
+    expect(
+      isSnmpUnreachable(
+        {
+          status: "offline",
+          lastReachableAt: new Date(now - SNMP_REACHABLE_WINDOW_MS - 1),
+        },
+        now
+      )
+    ).toBe(false);
+  });
+
+  it("ignora dispositivos online, sem marcação ou com data inválida", () => {
+    expect(
+      isSnmpUnreachable(
+        { status: "online", lastReachableAt: new Date(now - 1_000) },
+        now
+      )
+    ).toBe(false);
+    expect(
+      isSnmpUnreachable({ status: "offline", lastReachableAt: null }, now)
+    ).toBe(false);
+    expect(isSnmpUnreachable({ status: "offline" }, now)).toBe(false);
+    expect(
+      isSnmpUnreachable({ status: "offline", lastReachableAt: "inválida" }, now)
+    ).toBe(false);
   });
 });

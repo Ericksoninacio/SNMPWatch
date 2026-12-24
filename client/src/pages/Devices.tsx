@@ -14,7 +14,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNowTick } from "@/hooks/useNowTick";
-import { formatDowntime, offlineDurationMs } from "@/lib/duration";
+import {
+  formatDowntime,
+  isSnmpUnreachable,
+  offlineDurationMs,
+} from "@/lib/duration";
 import { trpc } from "@/lib/trpc";
 import { useStableOrder } from "@/lib/stableOrder";
 import {
@@ -250,6 +254,7 @@ function OfflineSinceLabel({
     status: string;
     offlineSince?: Date | string | null;
     lastSeenAt?: Date | string | null;
+    lastReachableAt?: Date | string | null;
   };
   now: number;
   className?: string;
@@ -257,16 +262,25 @@ function OfflineSinceLabel({
   const downtimeMs = offlineDurationMs(device, now);
   if (downtimeMs === null) return null;
   const source = device.offlineSince ?? device.lastSeenAt;
+  const snmpDown = isSnmpUnreachable(device, now);
   return (
     <span
-      className={`font-mono text-[10px] font-semibold text-[#b94b42] dark:text-[#f28b82] ${className ?? ""}`}
+      className={`font-mono text-[10px] font-semibold ${
+        snmpDown
+          ? "text-amber-700 dark:text-amber-300"
+          : "text-[#b94b42] dark:text-[#f28b82]"
+      } ${className ?? ""}`}
       title={
         source
-          ? `Fora do ar desde ${new Date(source).toLocaleString("pt-BR")}`
+          ? snmpDown
+            ? `Host alcançável via ping · SNMP indisponível desde ${new Date(source).toLocaleString("pt-BR")}`
+            : `Fora do ar desde ${new Date(source).toLocaleString("pt-BR")}`
           : undefined
       }
     >
-      fora do ar há {formatDowntime(downtimeMs)}
+      {snmpDown
+        ? `SNMP indisponível há ${formatDowntime(downtimeMs)}`
+        : `fora do ar há ${formatDowntime(downtimeMs)}`}
     </span>
   );
 }
@@ -1364,6 +1378,7 @@ function DeviceRow({
     lastCheckedAt: Date | string | null;
     lastSeenAt: Date | string | null;
     offlineSince: Date | string | null;
+    lastReachableAt: Date | string | null;
     ignoreAlerts: boolean;
   };
   now: number;
@@ -1568,7 +1583,10 @@ function DeviceRow({
             </p>
           </div>
           <div className="flex flex-col items-start gap-1">
-            <StatusBadge status={device.status} />
+            <StatusBadge
+              status={device.status}
+              snmpUnreachable={isSnmpUnreachable(device, now)}
+            />
             <OfflineSinceLabel device={device} now={now} />
           </div>
           <CompactActionColumn
@@ -1838,6 +1856,7 @@ function ThermostatSummaryRow({
     snmpVersion: string;
     status: string;
     offlineSince: Date | string | null;
+    lastReachableAt: Date | string | null;
   };
   now: number;
   metrics: Array<{
@@ -1896,7 +1915,10 @@ function ThermostatSummaryRow({
           SNMP {device.snmpVersion}
         </p>
         <div className="mt-1 flex flex-col items-start gap-1">
-          <StatusBadge status={device.status} />
+          <StatusBadge
+            status={device.status}
+            snmpUnreachable={isSnmpUnreachable(device, now)}
+          />
           <OfflineSinceLabel device={device} now={now} />
         </div>
       </div>
@@ -1958,6 +1980,7 @@ function NetworkSummaryRow({
     snmpVersion: string;
     status: string;
     offlineSince: Date | string | null;
+    lastReachableAt: Date | string | null;
   };
   now: number;
   trafficSummary?: TrafficSummary;
@@ -2038,7 +2061,10 @@ function NetworkSummaryRow({
           >
             {generalState}
           </span>
-          <StatusBadge status={device.status} />
+          <StatusBadge
+            status={device.status}
+            snmpUnreachable={isSnmpUnreachable(device, now)}
+          />
           <OfflineSinceLabel device={device} now={now} />
         </div>
       </div>
@@ -2134,6 +2160,7 @@ function PrinterSummaryRow({
     lastCheckedAt: Date | string | null;
     lastSeenAt: Date | string | null;
     offlineSince: Date | string | null;
+    lastReachableAt: Date | string | null;
   };
   now: number;
   supplies: Array<{
@@ -2172,7 +2199,9 @@ function PrinterSummaryRow({
       // Downtime real (início do período offline), não a última tentativa.
       const downtimeMs = offlineDurationMs(device, now);
       if (downtimeMs !== null)
-        return `Offline há ${formatDowntime(downtimeMs)}`;
+        return isSnmpUnreachable(device, now)
+          ? `SNMP indisponível há ${formatDowntime(downtimeMs)}`
+          : `Offline há ${formatDowntime(downtimeMs)}`;
       return device.lastCheckedAt
         ? "Offline (início não registrado)"
         : "Sem contato registrado";
@@ -2296,7 +2325,10 @@ function PrinterSummaryRow({
         )}
       </div>
       <div>
-        <StatusBadge status={device.status} />
+        <StatusBadge
+          status={device.status}
+          snmpUnreachable={isSnmpUnreachable(device, now)}
+        />
         <p className="mt-2 text-xs text-muted-foreground">
           {device.status === "offline" ? formatContact() : "SNMP respondendo"}
         </p>
@@ -2338,6 +2370,7 @@ function UpsSummaryRow({
     snmpVersion: string;
     status: string;
     offlineSince: Date | string | null;
+    lastReachableAt: Date | string | null;
   };
   now: number;
   metrics: Array<{
@@ -2417,7 +2450,10 @@ function UpsSummaryRow({
           {sourceLabel}
         </div>
         <div className="mt-1 flex flex-col items-start gap-1">
-          <StatusBadge status={device.status} />
+          <StatusBadge
+            status={device.status}
+            snmpUnreachable={isSnmpUnreachable(device, now)}
+          />
           <OfflineSinceLabel device={device} now={now} />
         </div>
       </div>
@@ -3846,7 +3882,24 @@ function Field({
     </div>
   );
 }
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({
+  status,
+  snmpUnreachable = false,
+}: {
+  status: string;
+  snmpUnreachable?: boolean;
+}) {
+  if (status === "offline" && snmpUnreachable) {
+    return (
+      <Badge
+        variant="outline"
+        className="rounded-full border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+        title="Host alcançável via ping, mas o SNMP está desativado, sem comunidade válida ou com a porta bloqueada"
+      >
+        SNMP indisponível
+      </Badge>
+    );
+  }
   const map: Record<string, { label: string; className: string }> = {
     online: {
       label: "Online",

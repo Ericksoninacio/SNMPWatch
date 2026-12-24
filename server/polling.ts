@@ -12,9 +12,15 @@ import {
   upsertPrinterCollectionState,
   updateDevice,
   resolveOperationalAlert,
+  setDeviceLastReachableAt,
 } from "./db";
 import { notifyOwner } from "./_core/notification";
-import { inferDeviceIdentity, pollDevice, type TopologyCollection } from "./snmp";
+import {
+  inferDeviceIdentity,
+  pollDevice,
+  type TopologyCollection,
+} from "./snmp";
+import { checkHostReachable, type HostReachability } from "./reachability";
 import { notifyWhatsAppUsers } from "./whatsapp/alerts";
 
 const running = new Set<number>();
@@ -23,6 +29,14 @@ const OFFLINE_RETRY_INTERVAL_SEC = 5;
 const NETWORK_TRAFFIC_INTERVAL_SEC = 10;
 const OFFLINE_CONFIRMATION_FAILURES = 3;
 const FLAPPING_WINDOW_MS = 10 * 60 * 1000;
+/** Pings de reavaliação para equipamentos já offline (evita rajadas de processos). */
+const RE_PING_INTERVAL_MS = 30_000;
+const lastReachablePingAt = new Map<number, number>();
+
+function shouldRepollPing(deviceId: number) {
+  const last = lastReachablePingAt.get(deviceId) ?? 0;
+  return Date.now() - last >= RE_PING_INTERVAL_MS;
+}
 export const DEFAULT_POLLING_CONCURRENCY = 16;
 const MAX_POLLING_CONCURRENCY = 64;
 const interfaceSamples = new Map<number, Map<string, string>>();
@@ -126,6 +140,85 @@ function notifyStatusChange(
       );
     });
   }
+}
+
+type PollableDevice = Awaited<ReturnType<typeof listDevicesForPolling>>[number];
+
+/**
+ * Fallback de ping quando o SNMP falhou: o host está alcançável, mas o SNMP
+ * está desativado, sem comunidade válida ou com a porta bloqueada. Marca a
+ * alcançabilidade e mantém um único alerta por incidente (a deduplicação de
+ * openOperationalAlert preserva o openedAt e evita duplicar a cada ciclo).
+ */
+async function markSnmpUnreachable(
+  device: PollableDevice,
+  snmpError: string,
+  reachability: HostReachability
+) {
+  await setDeviceLastReachableAt(device.id, new Date());
+  if (device.ignoreAlerts) return;
+  await openOperationalAlert({
+    deviceId: device.id,
+    type: "device_snmp_unreachable",
+    severity: "warning",
+    description:
+      "Host alcançável via ping, mas o SNMP está indisponível (desativado, comunidade inválida ou porta bloqueada)",
+    details: {
+      ipAddress: device.ipAddress,
+      port: device.port,
+      snmpError: snmpError.slice(0, 500),
+      pingLatencyMs: reachability.latencyMs,
+      pingedAt: new Date().toLocaleString("pt-BR"),
+    },
+  });
+}
+
+/** Notificação do canal owner apenas na transição (não a cada ciclo). */
+function notifySnmpUnreachable(device: PollableDevice, snmpError: string) {
+  if (device.ignoreAlerts) return;
+  const location =
+    device.location || device.department || "Local não informado";
+  const content = [
+    `Equipamento: ${device.name}`,
+    `IP: ${device.ipAddress}:${device.port}`,
+    `Localização: ${location}`,
+    `Diagnóstico: o host respondeu ao ping, mas a consulta SNMP falhou — verifique se o SNMP está desativado, a comunidade SNMP ou a porta 161.`,
+    `Motivo SNMP: ${snmpError.slice(0, 500)}`,
+    `Data/hora: ${new Date().toLocaleString("pt-BR")}`,
+  ].join("\n");
+  void notifyOwner({
+    title: `SNMPWatch — SNMP indisponível (host alcançável): ${device.name}`,
+    content,
+  }).catch(notificationError => {
+    console.warn(
+      `[Polling] Could not notify SNMP-unreachable transition for ${device.name}:`,
+      notificationError instanceof Error
+        ? notificationError.message
+        : notificationError
+    );
+  });
+}
+
+/**
+ * O host voltou a falhar também no ping: encerra o diagnóstico de "SNMP
+ * indisponível" e assume o tratamento de queda total de rede, sem misturar os
+ * dois incidentes. Só age quando havia alcançabilidade marcada (evita escrita
+ * a cada ciclo de retry).
+ */
+async function clearSnmpUnreachable(device: PollableDevice, snmpError: string) {
+  if (!device.lastReachableAt) return;
+  await resolveOperationalAlert(device.id, "device_snmp_unreachable");
+  await setDeviceLastReachableAt(device.id, null);
+  if (device.ignoreAlerts) return;
+  notifyStatusChange(device, "offline", snmpError);
+  await openOperationalAlert({
+    deviceId: device.id,
+    type: "device_offline",
+    severity: "critical",
+    description: `Equipamento sem resposta SNMP: ${snmpError.slice(0, 300)}`,
+    details: { error: snmpError.slice(0, 500) },
+    recordOccurrence: true,
+  });
 }
 
 type CollectedMetric = {
@@ -729,7 +822,10 @@ async function checkDevice(
         manufacturer?: string;
         model?: string;
       } = {};
-      if (identity.manufacturer && identity.manufacturer !== device.manufacturer)
+      if (
+        identity.manufacturer &&
+        identity.manufacturer !== device.manufacturer
+      )
         identityChanges.manufacturer = identity.manufacturer;
       if (identity.model && identity.model !== device.model)
         identityChanges.model = identity.model;
@@ -810,6 +906,8 @@ async function checkDevice(
       notifyStatusChange(device, "online");
       await resolveOperationalAlert(device.id, "device_offline");
       await resolveOperationalAlert(device.id, "device_flapping");
+      await resolveOperationalAlert(device.id, "device_snmp_unreachable");
+      lastReachablePingAt.delete(device.id);
     }
   } catch (error) {
     const message =
@@ -822,32 +920,44 @@ async function checkDevice(
       online: failures >= OFFLINE_CONFIRMATION_FAILURES ? false : null,
       error: message.slice(0, 1000),
     });
-    if (
-      failures >= OFFLINE_CONFIRMATION_FAILURES &&
-      device.status !== "offline"
-    ) {
-      notifyStatusChange(device, "offline", message);
-      await openOperationalAlert({
-        deviceId: device.id,
-        type: "device_offline",
-        severity: "critical",
-        description: `Equipamento sem resposta SNMP: ${message.slice(0, 300)}`,
-        details: { error: message.slice(0, 500), failures },
-        recordOccurrence: true,
-      });
-      const recentOfflineIncidents = await countRecentAlerts(
-        device.id,
-        "device_offline",
-        new Date(Date.now() - FLAPPING_WINDOW_MS)
-      );
-      if (recentOfflineIncidents >= 3)
-        await openOperationalAlert({
-          deviceId: device.id,
-          type: "device_flapping",
-          severity: "critical",
-          description: `Equipamento instável: ${recentOfflineIncidents} quedas em 10 minutos`,
-          details: { recentOfflineIncidents, windowMinutes: 10 },
-        });
+    if (failures >= OFFLINE_CONFIRMATION_FAILURES) {
+      const isTransition = device.status !== "offline";
+      // O ping de reavaliação para equipamentos já offline é limitado a cada
+      // 30s para não disparar processos em excesso a cada retry de 5s.
+      if (isTransition || shouldRepollPing(device.id)) {
+        const reachability = await checkHostReachable(device.ipAddress);
+        lastReachablePingAt.set(device.id, Date.now());
+        if (reachability.reachable) {
+          // Host vivo com SNMP quebrado: não é perda total de rede.
+          await markSnmpUnreachable(device, message, reachability);
+          if (isTransition) notifySnmpUnreachable(device, message);
+        } else if (isTransition) {
+          notifyStatusChange(device, "offline", message);
+          await openOperationalAlert({
+            deviceId: device.id,
+            type: "device_offline",
+            severity: "critical",
+            description: `Equipamento sem resposta SNMP: ${message.slice(0, 300)}`,
+            details: { error: message.slice(0, 500), failures },
+            recordOccurrence: true,
+          });
+          const recentOfflineIncidents = await countRecentAlerts(
+            device.id,
+            "device_offline",
+            new Date(Date.now() - FLAPPING_WINDOW_MS)
+          );
+          if (recentOfflineIncidents >= 3)
+            await openOperationalAlert({
+              deviceId: device.id,
+              type: "device_flapping",
+              severity: "critical",
+              description: `Equipamento instável: ${recentOfflineIncidents} quedas em 10 minutos`,
+              details: { recentOfflineIncidents, windowMinutes: 10 },
+            });
+        } else {
+          await clearSnmpUnreachable(device, message);
+        }
+      }
     }
     if (device.deviceType === "printer")
       await upsertPrinterCollectionState({
@@ -884,7 +994,9 @@ export async function runPollingCycle(options?: { concurrency?: number }) {
       );
     });
     const concurrency = getPollingConcurrency(
-      options?.concurrency !== undefined ? String(options.concurrency) : undefined
+      options?.concurrency !== undefined
+        ? String(options.concurrency)
+        : undefined
     );
     await runWithConcurrencyLimit(dueDevices, concurrency, device =>
       checkDevice(device, autoUpdateIdentity)
