@@ -82,7 +82,11 @@ const menuItems = [
   { icon: Router, label: "Grupos e setores", path: "/grupos" },
   { icon: Settings2, label: "Configurações", path: "/configuracoes" },
   { icon: Users, label: "Usuários", path: "/usuarios" },
-  { icon: ShieldCheck, label: "Segurança e auditoria", path: "/seguranca-auditoria" },
+  {
+    icon: ShieldCheck,
+    label: "Segurança e auditoria",
+    path: "/seguranca-auditoria",
+  },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
@@ -100,9 +104,7 @@ function readWhatsAppSeenMessageIds(userId?: number): Set<number> {
     const value: unknown = raw ? JSON.parse(raw) : [];
     return new Set(
       Array.isArray(value)
-        ? value.filter(
-            (id): id is number => Number.isInteger(id) && id > 0
-          )
+        ? value.filter((id): id is number => Number.isInteger(id) && id > 0)
         : []
     );
   } catch {
@@ -153,31 +155,68 @@ function LocalLoginForm() {
 
   if (challengeToken) {
     return (
-      <form className="mt-8 space-y-5" onSubmit={event => { event.preventDefault(); verifyTwoFactor.mutate({ challengeToken, code: twoFactorCode }); }} noValidate>
+      <form
+        className="mt-8 space-y-5"
+        onSubmit={event => {
+          event.preventDefault();
+          verifyTwoFactor.mutate({ challengeToken, code: twoFactorCode });
+        }}
+        noValidate
+      >
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-muted-foreground">
-          A autenticação em dois fatores está ativada. Informe o código de 6 dígitos do aplicativo autenticador ou um código de recuperação.
+          A autenticação em dois fatores está ativada. Informe o código de 6
+          dígitos do aplicativo autenticador ou um código de recuperação.
         </div>
         <div className="space-y-2">
-          <label htmlFor="login-2fa-code" className="text-sm font-medium text-foreground">Código de verificação</label>
-          <Input id="login-2fa-code" value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.slice(0, 20))} inputMode="text" autoComplete="one-time-code" autoFocus placeholder="000000 ou código de recuperação" className="h-11 rounded-xl font-mono" />
-          <p className="min-h-5 text-xs text-destructive" role="alert">{verifyTwoFactor.error?.message || ""}</p>
+          <label
+            htmlFor="login-2fa-code"
+            className="text-sm font-medium text-foreground"
+          >
+            Código de verificação
+          </label>
+          <Input
+            id="login-2fa-code"
+            value={twoFactorCode}
+            onChange={event =>
+              setTwoFactorCode(event.target.value.slice(0, 20))
+            }
+            inputMode="text"
+            autoComplete="one-time-code"
+            autoFocus
+            placeholder="000000 ou código de recuperação"
+            className="h-11 rounded-xl font-mono"
+          />
+          <p className="min-h-5 text-xs text-destructive" role="alert">
+            {verifyTwoFactor.error?.message || ""}
+          </p>
         </div>
-        <Button type="submit" disabled={verifyTwoFactor.isPending || twoFactorCode.trim().length < 6} className="h-11 w-full rounded-xl bg-primary text-primary-foreground">
+        <Button
+          type="submit"
+          disabled={
+            verifyTwoFactor.isPending || twoFactorCode.trim().length < 6
+          }
+          className="h-11 w-full rounded-xl bg-primary text-primary-foreground"
+        >
           {verifyTwoFactor.isPending ? "Validando…" : "Confirmar código"}
         </Button>
-        <button type="button" className="w-full text-sm text-muted-foreground hover:text-foreground" onClick={() => setChallengeToken(null)}>Voltar</button>
+        <button
+          type="button"
+          className="w-full text-sm text-muted-foreground hover:text-foreground"
+          onClick={() => setChallengeToken(null)}
+        >
+          Voltar
+        </button>
       </form>
     );
   }
 
   return (
-    <form
-      className="mt-8 space-y-5"
-      onSubmit={handleSubmit}
-      noValidate
-    >
+    <form className="mt-8 space-y-5" onSubmit={handleSubmit} noValidate>
       <div className="space-y-2">
-        <label htmlFor="login-username" className="text-sm font-medium text-foreground">
+        <label
+          htmlFor="login-username"
+          className="text-sm font-medium text-foreground"
+        >
           Usuário
         </label>
         <Input
@@ -190,14 +229,21 @@ function LocalLoginForm() {
           placeholder="Digite seu usuário"
           autoComplete="username"
           aria-invalid={Boolean(usernameError)}
-          className={usernameError ? "border-destructive focus-visible:border-destructive" : "h-11 rounded-xl"}
+          className={
+            usernameError
+              ? "border-destructive focus-visible:border-destructive"
+              : "h-11 rounded-xl"
+          }
         />
         <p className="min-h-5 text-xs text-destructive" role="alert">
           {usernameError}
         </p>
       </div>
       <div className="space-y-2">
-        <label htmlFor="login-password" className="text-sm font-medium text-foreground">
+        <label
+          htmlFor="login-password"
+          className="text-sm font-medium text-foreground"
+        >
           Senha
         </label>
         <div className="relative">
@@ -221,7 +267,11 @@ function LocalLoginForm() {
             aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
             title={showPassword ? "Ocultar senha" : "Mostrar senha"}
           >
-            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
           </button>
         </div>
         <p className="min-h-5 text-xs text-destructive" role="alert">
@@ -301,7 +351,8 @@ export default function DashboardLayout({
                 Visibilidade para manter sua operação sempre disponível.
               </h2>
               <p className="mt-6 max-w-md text-base leading-7 text-slate-400">
-                Acompanhe dispositivos, alertas e conectividade em um único ambiente de monitoramento.
+                Acompanhe dispositivos, alertas e conectividade em um único
+                ambiente de monitoramento.
               </p>
             </div>
             <div className="relative flex items-center gap-3 text-sm text-slate-400">
@@ -418,14 +469,11 @@ function DashboardLayoutContent({
     [user?.id, whatsappSeenRevision]
   );
   const unreadWhatsAppMessages = (whatsappMessagesQuery.data ?? []).filter(
-    item =>
-      item.direction === "inbound" && !seenWhatsAppMessageIds.has(item.id)
+    item => item.direction === "inbound" && !seenWhatsAppMessageIds.has(item.id)
   );
   const unreadWhatsAppCount = unreadWhatsAppMessages.length;
   const whatsappMessageEventSignature = JSON.stringify(
-    unreadWhatsAppMessages
-      .map(item => `whatsapp-message:${item.id}`)
-      .sort()
+    unreadWhatsAppMessages.map(item => `whatsapp-message:${item.id}`).sort()
   );
   const environmentDevicesQuery = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 30_000,
@@ -484,10 +532,7 @@ function DashboardLayoutContent({
     window.addEventListener(WHATSAPP_SEEN_EVENT_NAME, refreshSeenMessages);
     window.addEventListener("storage", refreshSeenMessages);
     return () => {
-      window.removeEventListener(
-        WHATSAPP_SEEN_EVENT_NAME,
-        refreshSeenMessages
-      );
+      window.removeEventListener(WHATSAPP_SEEN_EVENT_NAME, refreshSeenMessages);
       window.removeEventListener("storage", refreshSeenMessages);
     };
   }, []);
@@ -691,8 +736,10 @@ function DashboardLayoutContent({
           <SidebarContent className="gap-0 py-3">
             <SidebarMenu className="px-2">
               {menuItems
-                .filter(
-                  item => (["/usuarios", "/seguranca-auditoria"].includes(item.path) ? user?.role === "admin" : true)
+                .filter(item =>
+                  ["/usuarios", "/seguranca-auditoria"].includes(item.path)
+                    ? user?.role === "admin"
+                    : true
                 )
                 .map(item => {
                   const isActive = location === item.path;
@@ -818,16 +865,34 @@ function DashboardLayoutContent({
           }`}
         >
           <div className="flex w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:justify-between">
-            <span className="font-medium text-foreground">Criado por Erickson Inacio</span>
+            <span className="font-medium text-foreground">
+              Criado por Erickson Inacio
+            </span>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-              <a href="mailto:analista.erickson@gmail.com" className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
-                <Mail className="h-3.5 w-3.5" />analista.erickson@gmail.com
+              <a
+                href="mailto:analista.erickson@gmail.com"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                analista.erickson@gmail.com
               </a>
-              <a href="https://wa.me/5566992356909" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
-                <MessageCircle className="h-3.5 w-3.5" />WhatsApp (66) 99235-6909
+              <a
+                href="https://wa.me/5566992356909"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                WhatsApp (66) 99235-6909
               </a>
-              <a href="https://www.linkedin.com/in/erickson-inacio-dos-santos/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
-                <Linkedin className="h-3.5 w-3.5" />LinkedIn
+              <a
+                href="https://www.linkedin.com/in/erickson-inacio-dos-santos/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
+              >
+                <Linkedin className="h-3.5 w-3.5" />
+                LinkedIn
               </a>
             </div>
           </div>

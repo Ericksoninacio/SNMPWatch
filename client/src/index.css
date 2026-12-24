@@ -198,6 +198,9 @@
     gap: var(--section-gap);
     padding: var(--page-padding-top) var(--page-padding-x)
       var(--page-padding-bottom);
+    /* Evita overflow horizontal em telas estreitas sem criar um novo
+       container de rolagem vertical (overflow-x: clip preserva o sticky). */
+    overflow-x: clip;
   }
 
   /* Variante explícita para telas full-height no mobile sem scroll da página
@@ -357,7 +360,6 @@
     page-break-inside: avoid;
   }
 }
-
 
 /* ===== Liquid Glass global system ===== */
 html[data-liquid-glass="on"] [data-slot="sidebar-inset"] {
@@ -532,11 +534,7 @@ html[data-liquid-glass="on"] [data-slot="tabs-list"] {
   backdrop-filter: blur(calc(var(--glass-blur) * 0.7))
     saturate(var(--glass-saturate));
   border: 1px solid
-    color-mix(
-      in srgb,
-      #ffffff calc(var(--glass-level) * 30%),
-      var(--border)
-    );
+    color-mix(in srgb, #ffffff calc(var(--glass-level) * 30%), var(--border));
 }
 
 html[data-liquid-glass="on"] .liquid-glass-surface {
