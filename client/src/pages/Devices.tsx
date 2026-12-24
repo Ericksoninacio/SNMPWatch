@@ -955,7 +955,7 @@ export default function Devices({
           </CardHeader>
           <CardContent className="p-0">
             {deviceTypeFilter === "ups" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-4 py-3 font-mono md:px-7 text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto]">
                 <span>Equipamento / local</span>
                 <span>IP & protocolo</span>
                 <span>Saúde / energia</span>
@@ -965,7 +965,7 @@ export default function Devices({
               </div>
             )}
             {deviceTypeFilter === "printer" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-4 py-3 font-mono md:px-7 text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto]">
                 <span>Impressora / local</span>
                 <span>IP & protocolo</span>
                 <span>Suprimentos</span>
@@ -974,7 +974,7 @@ export default function Devices({
               </div>
             )}
             {deviceTypeFilter === "network" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-4 py-3 font-mono md:px-7 text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto]">
                 <span>Equipamento / local</span>
                 <span>IP & protocolo</span>
                 <span>Sistema / uptime</span>
@@ -984,7 +984,7 @@ export default function Devices({
               </div>
             )}
             {deviceTypeFilter === "thermostat" && devices.length > 0 && (
-              <div className="hidden gap-4 border-b border-muted bg-card px-6 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.15fr_auto]">
+              <div className="hidden gap-4 border-b border-muted bg-card px-4 py-3 font-mono md:px-7 text-[9px] font-bold uppercase tracking-[0.13em] text-muted-foreground md:grid md:grid-cols-[1.35fr_1fr_1.15fr_auto]">
                 <span>Termostato / local</span>
                 <span>IP & protocolo</span>
                 <span>Ambiente atual</span>
@@ -1010,7 +1010,7 @@ export default function Devices({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-border">
+              <div className="flex flex-col gap-2 rounded-b-2xl bg-muted/30 p-2 sm:gap-3 sm:p-3">
                 {devices.map(device => (
                   <DeviceRow
                     key={device.id}
@@ -1402,11 +1402,11 @@ function DeviceRow({
     <div
       id={`device-${device.id}`}
       data-device-id={device.id}
-      className={`relative min-w-0 px-3 py-3 transition-all duration-500 sm:px-4 sm:py-4 md:px-6 md:py-5 ${focused ? "z-10 bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : ""}`}
+      className={`relative min-w-0 rounded-xl border px-3 py-3 transition-all duration-500 sm:px-4 sm:py-4 md:px-4 md:py-4 ${focused ? "z-10 border-[#d6a63d] bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : "border-border bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)]"}`}
     >
       {snmpLatency !== null && snmpLatency !== undefined && (
         <div
-          className="absolute left-2 top-2 z-20 flex items-center gap-1.5 rounded-full bg-card/95 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shadow-sm ring-1 ring-border"
+          className="absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full bg-card/95 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shadow-sm ring-1 ring-border"
           title={`Latência SNMP: ${Math.round(snmpLatency)} ms`}
         >
           <span
@@ -1421,7 +1421,7 @@ function DeviceRow({
       {device.ignoreAlerts && (
         <Badge
           variant="outline"
-          className="absolute right-6 top-2 z-20 gap-1 border-amber-300 bg-amber-50 text-[10px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+          className="absolute right-4 top-3 z-20 gap-1 border-amber-300 bg-amber-50 text-[10px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
           title="Alertas ignorados para este dispositivo"
         >
           <BellOff className="h-3 w-3" />
@@ -1819,8 +1819,8 @@ function ThermostatSummaryRow({
   const location =
     device.location || device.department || "Local não informado";
   return (
-    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.15fr_auto] md:items-center">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-[1.35fr_1fr_1.15fr_auto] md:items-center md:gap-4">
+      <div className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-1">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
           <Thermometer className="h-4 w-4" />
         </div>
@@ -1846,7 +1846,7 @@ function ThermostatSummaryRow({
           <StatusBadge status={device.status} />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-1">
         <div className="rounded-xl border border-border bg-[#fbfcfa] px-3 py-2">
           <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Temperatura
@@ -2147,8 +2147,8 @@ function PrinterSummaryRow({
           : "OK";
 
   return (
-    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto] md:items-center">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-[1.35fr_1fr_1.25fr_1.05fr_auto] md:items-center md:gap-4">
+      <div className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-1">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
           <RadioTower className="h-4 w-4" />
         </div>
@@ -2315,8 +2315,8 @@ function UpsSummaryRow({
     device.location || device.department || "Local não informado";
 
   return (
-    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto] md:items-center">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-[1.35fr_1fr_1.05fr_0.85fr_1fr_auto] md:items-center md:gap-4">
+      <div className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-1">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
           <BatteryCharging className="h-4 w-4" />
         </div>
@@ -3356,7 +3356,8 @@ function MetricTile({
         )}
       </div>
       <p
-        className={`mt-0.5 text-[13px] font-semibold ${critical ? "text-[#b94b42]" : low ? "text-[#a46b00]" : "text-foreground"}`}
+        className={`mt-0.5 line-clamp-2 break-words text-[13px] font-semibold ${critical ? "text-[#b94b42]" : low ? "text-[#a46b00]" : "text-foreground"}`}
+        title={value}
       >
         {value}
       </p>
