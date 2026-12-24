@@ -6,14 +6,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -29,6 +33,8 @@ import {
   AlertTriangle,
   ArchiveRestore,
   BrainCircuit,
+  Check,
+  ChevronsUpDown,
   Database,
   Download,
   Droplets,
@@ -44,8 +50,63 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { useRef, useEffect, useState } from "react";
+import { useMemo, useRef, useEffect, useState } from "react";
 import { toast } from "sonner";
+
+function TargetAvatar({
+  name,
+  photoUrl,
+}: {
+  name: string;
+  photoUrl?: string | null;
+}) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(part => part.charAt(0).toLocaleUpperCase())
+    .join("");
+  if (photoUrl) {
+    return (
+      <img
+        src={photoUrl}
+        alt=""
+        loading="lazy"
+        className="h-7 w-7 shrink-0 rounded-full object-cover"
+      />
+    );
+  }
+  return (
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
+      {initials || "?"}
+    </span>
+  );
+}
+
+function TargetCommandItem({
+  target,
+  photoUrl,
+  selected,
+  onSelect,
+}: {
+  target: { conversationId: string; label: string };
+  photoUrl?: string | null;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <CommandItem
+      // O valor inclui o identificador para permitir buscar também por número.
+      value={`${target.label} ${target.conversationId}`}
+      onSelect={onSelect}
+      className="gap-2"
+    >
+      <TargetAvatar name={target.label} photoUrl={photoUrl} />
+      <span className="min-w-0 flex-1 truncate">{target.label}</span>
+      {selected && <Check className="h-4 w-4 shrink-0 text-primary" />}
+    </CommandItem>
+  );
+}
 
 function EnvironmentAlertSettingsCard() {
   const { settings, saveSettings } = useEnvironmentAlertSettings();
@@ -67,6 +128,8 @@ function EnvironmentAlertSettingsCard() {
   const [whatsappEnabled, setWhatsappEnabled] = useState(false);
   const [whatsappTarget, setWhatsappTarget] = useState("");
   const [repeatInterval, setRepeatInterval] = useState("10");
+  const [targetPickerOpen, setTargetPickerOpen] = useState(false);
+  const [targetSearch, setTargetSearch] = useState("");
 
   useEffect(() => {
     setTemperatureHigh(String(settings.temperatureHigh));
@@ -119,6 +182,36 @@ function EnvironmentAlertSettingsCard() {
       ?.label ??
     configQuery.data?.targetLabel ??
     undefined;
+  const targetPhotoIds = useMemo(
+    () =>
+      Array.from(
+        new Set(allTargets.map(target => target.conversationId))
+      ).slice(0, 900),
+    [allTargets]
+  );
+  const targetPhotosQuery = trpc.whatsapp.getProfilePhotos.useQuery(
+    { conversationIds: targetPhotoIds },
+    {
+      enabled: targetPhotoIds.length > 0,
+      staleTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+      placeholderData: previousData => previousData,
+    }
+  );
+  const targetPhotosById = useMemo(
+    () =>
+      new Map(
+        (targetPhotosQuery.data?.photos ?? []).map(photo => [
+          photo.conversationId,
+          photo.photoUrl,
+        ])
+      ),
+    [targetPhotosQuery.data?.photos]
+  );
+  const selectedTargetPhoto = whatsappTarget
+    ? targetPhotosById.get(whatsappTarget)
+    : undefined;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -274,57 +367,104 @@ function EnvironmentAlertSettingsCard() {
                 <Label htmlFor="environment-whatsapp-target">
                   Enviar para (contato ou grupo)
                 </Label>
-                <Select
-                  value={whatsappTarget || undefined}
-                  onValueChange={setWhatsappTarget}
+                <Popover
+                  open={targetPickerOpen}
+                  onOpenChange={open => {
+                    setTargetPickerOpen(open);
+                    if (!open) setTargetSearch("");
+                  }}
                 >
-                  <SelectTrigger
-                    id="environment-whatsapp-target"
-                    className="rounded-xl"
+                  <PopoverTrigger asChild>
+                    <Button
+                      id="environment-whatsapp-target"
+                      type="button"
+                      role="combobox"
+                      aria-expanded={targetPickerOpen}
+                      variant="outline"
+                      className="h-10 w-full justify-between rounded-xl border-border px-3 font-normal"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {whatsappTarget ? (
+                          <>
+                            <TargetAvatar
+                              name={selectedTargetLabel ?? whatsappTarget}
+                              photoUrl={selectedTargetPhoto}
+                            />
+                            <span className="truncate">
+                              {selectedTargetLabel ?? whatsappTarget}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            {targetsQuery.isLoading
+                              ? "Carregando destinos…"
+                              : "Selecione um contato ou grupo"}
+                          </span>
+                        )}
+                      </span>
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    className="w-[var(--radix-popover-trigger-width)] p-0"
+                    align="start"
                   >
-                    <SelectValue
-                      placeholder={
-                        targetsQuery.isLoading
-                          ? "Carregando destinos…"
-                          : "Selecione um contato ou grupo"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {groupTargets.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Grupos</SelectLabel>
-                        {groupTargets.map(target => (
-                          <SelectItem
-                            key={target.conversationId}
-                            value={target.conversationId}
-                          >
-                            {target.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    )}
-                    {contactTargets.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Contatos</SelectLabel>
-                        {contactTargets.map(target => (
-                          <SelectItem
-                            key={target.conversationId}
-                            value={target.conversationId}
-                          >
-                            {target.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    )}
-                    {allTargets.length === 0 && (
-                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                        Nenhum destino disponível. Sincronize os contatos do
-                        WhatsApp primeiro.
-                      </div>
-                    )}
-                  </SelectContent>
-                </Select>
+                    <Command className="rounded-lg border-none">
+                      <CommandInput
+                        placeholder="Buscar contato ou grupo…"
+                        value={targetSearch}
+                        onValueChange={setTargetSearch}
+                      />
+                      <CommandList className="max-h-72">
+                        <CommandEmpty>
+                          {targetSearch
+                            ? `Nenhum destino encontrado para "${targetSearch}".`
+                            : "Nenhum destino disponível. Sincronize os contatos do WhatsApp primeiro."}
+                        </CommandEmpty>
+                        {groupTargets.length > 0 && (
+                          <CommandGroup heading="Grupos">
+                            {groupTargets.map(target => (
+                              <TargetCommandItem
+                                key={target.conversationId}
+                                target={target}
+                                photoUrl={targetPhotosById.get(
+                                  target.conversationId
+                                )}
+                                selected={
+                                  target.conversationId === whatsappTarget
+                                }
+                                onSelect={() => {
+                                  setWhatsappTarget(target.conversationId);
+                                  setTargetPickerOpen(false);
+                                }}
+                              />
+                            ))}
+                          </CommandGroup>
+                        )}
+                        {contactTargets.length > 0 && (
+                          <CommandGroup heading="Contatos">
+                            {contactTargets.map(target => (
+                              <TargetCommandItem
+                                key={target.conversationId}
+                                target={target}
+                                photoUrl={targetPhotosById.get(
+                                  target.conversationId
+                                )}
+                                selected={
+                                  target.conversationId === whatsappTarget
+                                }
+                                onSelect={() => {
+                                  setWhatsappTarget(target.conversationId);
+                                  setTargetPickerOpen(false);
+                                }}
+                              />
+                            ))}
+                          </CommandGroup>
+                        )}
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
                 <p className="text-xs text-muted-foreground">
                   Grupos e contatos vêm das conversas do WhatsApp sincronizadas
                   neste servidor.
