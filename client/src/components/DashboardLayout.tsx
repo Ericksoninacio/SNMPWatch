@@ -898,14 +898,16 @@ function EnvironmentTopbar({
       return `${Number(metric.valueNumeric.toFixed(2))}${metric.valueText?.includes("%") ? " %" : " °C"}`;
     return metric.valueText || "Sem leitura";
   };
+  const temperatureValue = loading ? "…" : formatValue(temperature);
+  const humidityValue = loading ? "…" : formatValue(humidity);
   return (
     <div
       className={`sticky top-0 z-40 shrink-0 ${
         hiddenOnMobile ? "max-md:hidden" : ""
       }`}
     >
-      <div className="flex h-16 w-full items-center justify-end px-[var(--page-padding-x)] pt-3 max-md:h-14 max-md:px-0 max-md:pt-0">
-        <div className="liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-14 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none sm:px-4">
+      <div className="flex h-16 w-full items-center justify-end px-[var(--page-padding-x)] pt-3 max-md:h-auto max-md:min-h-14 max-md:px-0 max-md:pt-0">
+        <div className="liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-auto max-md:min-h-14 max-md:max-w-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:py-1 max-md:shadow-none sm:px-4">
           {isMobile && (
             <>
               <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
@@ -914,7 +916,7 @@ function EnvironmentTopbar({
               </span>
             </>
           )}
-          <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1">
             <div className="flex min-w-0 items-center gap-2">
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-destructive" : loading ? "bg-amber-500" : temperature || humidity ? "bg-emerald-600" : "bg-muted-foreground"}`}
@@ -928,7 +930,7 @@ function EnvironmentTopbar({
                 </span>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-3 text-xs sm:gap-5">
+            <div className="flex shrink-0 items-center gap-3 text-xs max-md:ml-auto max-md:flex-wrap max-md:justify-end max-md:gap-1 sm:gap-5">
               <span
                 className="hidden whitespace-nowrap text-foreground sm:inline"
                 aria-label={`Data e hora atuais: ${dateLabel}, ${timeLabel}`}
@@ -999,9 +1001,18 @@ function EnvironmentTopbar({
                     ? "font-semibold text-destructive"
                     : "text-foreground"
                 }
+                role="img"
+                aria-label={`Temperatura: ${temperatureValue}`}
+                title={`Temperatura: ${temperatureValue}`}
               >
                 <Thermometer className="mr-1 inline h-3.5 w-3.5 text-primary" />
-                {loading ? "…" : formatValue(temperature)}
+                <span
+                  className={
+                    temperatureValue === "Sem leitura" ? "max-sm:hidden" : ""
+                  }
+                >
+                  {temperatureValue}
+                </span>
               </span>
               <span
                 className={
@@ -1009,9 +1020,18 @@ function EnvironmentTopbar({
                     ? "font-semibold text-destructive"
                     : "text-foreground"
                 }
+                role="img"
+                aria-label={`Umidade: ${humidityValue}`}
+                title={`Umidade: ${humidityValue}`}
               >
                 <Droplets className="mr-1 inline h-3.5 w-3.5 text-primary" />
-                {loading ? "…" : formatValue(humidity)}
+                <span
+                  className={
+                    humidityValue === "Sem leitura" ? "max-sm:hidden" : ""
+                  }
+                >
+                  {humidityValue}
+                </span>
               </span>
             </div>
           </div>

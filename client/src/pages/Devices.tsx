@@ -241,7 +241,7 @@ function CopyOfflineButton({ device }: { device: OfflineCopyDevice }) {
       variant="outline"
       size="icon"
       onClick={() => void copyOfflineMessage(device)}
-      className="h-9 w-9 rounded-lg border-[#ead59a] text-[#a46b00] hover:bg-[#fff9e8]"
+      className="h-10 w-full rounded-lg border-[#ead59a] text-[#a46b00] hover:bg-[#fff9e8]"
       aria-label={`Copiar aviso de ${device.name}`}
       title="Copiar aviso para WhatsApp"
     >
@@ -273,12 +273,14 @@ function CompactActionColumn({
 }) {
   const isFacial = device.deviceType === "facial";
   return (
-    <div className="flex w-full flex-col gap-2 md:w-44 md:justify-self-end">
+    <div className="col-span-2 grid w-full grid-cols-4 gap-2 md:col-span-1 md:w-44 md:flex md:flex-col md:justify-self-end">
       <Button
         variant="outline"
         size="sm"
         onClick={onDiagnostic}
-        className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary"
+        className="col-span-2 h-10 w-full justify-center rounded-lg border-[#bcd2cf] text-primary md:col-span-1"
+        aria-label={`Executar diagnóstico de ${device.name}`}
+        title="Executar diagnóstico"
       >
         <Activity className="mr-2 h-3.5 w-3.5" /> Diagnóstico
       </Button>
@@ -288,53 +290,55 @@ function CompactActionColumn({
           size="sm"
           onClick={onOpenDoor}
           disabled={opening}
-          className="h-9 w-full justify-center rounded-lg border-primary/40 text-primary hover:bg-primary/10"
+          className="col-span-2 h-10 w-full justify-center rounded-lg border-primary/40 text-primary hover:bg-primary/10 md:col-span-1"
+          aria-label={`Abrir porta de ${device.name}`}
+          title="Abrir porta"
         >
           <DoorOpen className="mr-2 h-3.5 w-3.5" />
           {opening ? "Enviando…" : "Abrir porta"}
         </Button>
       )}
-      <div className="grid grid-cols-4 gap-2">
-        <CopyOfflineButton device={device} />
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="h-9 w-full rounded-lg border-[#bcd2cf] text-primary"
-          aria-label={`Forçar coleta de ${device.name}`}
-          title="Forçar coleta SNMP"
-        >
-          <RefreshCw
-            className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-          />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onEdit}
-          className="h-9 w-full rounded-lg border-border"
-          aria-label={`Editar ${device.name}`}
-          title="Editar"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onDelete}
-          className="h-9 w-full rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10"
-          aria-label={`Excluir ${device.name}`}
-          title="Excluir"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
+      <CopyOfflineButton device={device} />
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={onRefresh}
+        disabled={refreshing}
+        className="h-10 w-full rounded-lg border-[#bcd2cf] text-primary"
+        aria-label={`Forçar coleta de ${device.name}`}
+        title="Forçar coleta SNMP"
+      >
+        <RefreshCw
+          className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+        />
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={onEdit}
+        className="h-10 w-full rounded-lg border-border"
+        aria-label={`Editar ${device.name}`}
+        title="Editar"
+      >
+        <Pencil className="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={onDelete}
+        className="h-10 w-full rounded-lg border-[#f0c4c0] text-[#b94b42] hover:bg-destructive/10"
+        aria-label={`Excluir ${device.name}`}
+        title="Excluir"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </Button>
       <Button
         variant="outline"
         size="sm"
         onClick={onMetrics}
-        className="h-9 w-full justify-center rounded-lg border-[#bcd2cf] text-primary"
+        className="col-span-2 h-10 w-full justify-center rounded-lg border-[#bcd2cf] text-primary md:col-span-1"
+        aria-label={`Ver métricas de ${device.name}`}
+        title="Ver métricas"
       >
         <Gauge className="mr-2 h-3.5 w-3.5" /> Métricas
       </Button>
@@ -706,7 +710,7 @@ export default function Devices({
     });
   return (
     <DashboardLayout>
-      <div className="screen-only flex flex-col gap-[var(--section-gap)]">
+      <div className="screen-only flex min-w-0 max-w-full flex-col gap-[var(--section-gap)] max-md:overflow-x-hidden">
         <PageHeader
           kicker={
             deviceTypeFilter === "all"
@@ -716,13 +720,13 @@ export default function Devices({
           title={moduleTitle}
           description={moduleDescription}
           actions={
-            <>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
               {isNetworkModule && (
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => window.print()}
-                  className="h-10 rounded-xl"
+                  className="h-10 w-full rounded-xl sm:w-auto"
                 >
                   <Printer className="mr-2 h-4 w-4" />
                   Imprimir relatório
@@ -737,7 +741,7 @@ export default function Devices({
                     },
                   })
                 }
-                className="h-10 rounded-xl bg-primary px-4 text-white hover:bg-primary/90"
+                className="h-10 w-full rounded-xl bg-primary px-4 text-white hover:bg-primary/90 sm:w-auto"
               >
                 <Plus className="mr-2 h-4 w-4" />
                 {deviceTypeFilter === "printer"
@@ -752,11 +756,11 @@ export default function Devices({
                           ? "Novo termostato"
                           : "Novo dispositivo"}
               </Button>
-            </>
+            </div>
           }
         />
-        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="relative min-w-0 flex-1">
+        <div className="grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-3 shadow-[0_8px_24px_rgba(28,46,49,0.03)] sm:flex sm:flex-wrap sm:items-center sm:gap-3 sm:p-4">
+          <div className="relative min-w-0 flex-1 sm:w-auto">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={searchTerm}
@@ -766,7 +770,7 @@ export default function Devices({
               aria-label="Pesquisar dispositivos por IP ou descrição"
             />
           </div>
-          <div className="relative min-w-0 flex-1 sm:max-w-md">
+          <div className="relative min-w-0 flex-1 sm:w-auto sm:max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={locatorTerm}
@@ -782,7 +786,7 @@ export default function Devices({
             onClick={() =>
               setSortDirection(current => (current === "asc" ? "desc" : "asc"))
             }
-            className="h-10 shrink-0 rounded-xl border-[#bcd2cf] text-primary"
+            className="h-10 w-full shrink-0 justify-center rounded-xl border-[#bcd2cf] text-primary sm:w-auto"
           >
             {sortDirection === "asc" ? (
               <ArrowDownAZ className="mr-2 h-4 w-4" />
@@ -801,7 +805,7 @@ export default function Devices({
                     current === "ip" ? "traffic" : "ip"
                   )
                 }
-                className={`h-10 shrink-0 rounded-xl ${trafficSort === "traffic" ? "border-primary bg-[#edf3f1] text-primary" : "border-border text-muted-foreground"}`}
+                className={`h-10 w-full shrink-0 justify-center rounded-xl sm:w-auto ${trafficSort === "traffic" ? "border-primary bg-[#edf3f1] text-primary" : "border-border text-muted-foreground"}`}
                 title="Ordena pelos maiores valores de taxa disponíveis; itens sem leitura ficam no fim"
               >
                 <Gauge className="mr-2 h-4 w-4" />
@@ -817,12 +821,12 @@ export default function Devices({
                     current === "all" ? "alert" : "all"
                   )
                 }
-                className={`h-10 shrink-0 rounded-xl ${trafficFilter === "alert" ? "border-[#b94b42] bg-destructive/10 text-[#b94b42]" : "border-border text-muted-foreground"}`}
+                className={`h-10 w-full shrink-0 justify-center rounded-xl sm:w-auto ${trafficFilter === "alert" ? "border-[#b94b42] bg-destructive/10 text-[#b94b42]" : "border-border text-muted-foreground"}`}
                 title="Exibe somente equipamentos com taxa acima do limite configurado"
               >
                 Alto tráfego
               </Button>
-              <label className="flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-xs text-muted-foreground">
+              <label className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border px-3 text-xs text-muted-foreground sm:w-auto">
                 Limite
                 <Input
                   type="number"
@@ -836,7 +840,7 @@ export default function Devices({
                 Mbps
               </label>
               <span
-                className="flex items-center gap-1 text-xs text-muted-foreground"
+                className="flex items-center justify-center gap-1 text-xs text-muted-foreground sm:justify-start"
                 title="A atualização é pausada quando a aba fica inativa"
               >
                 <RefreshCw
@@ -1398,7 +1402,7 @@ function DeviceRow({
     <div
       id={`device-${device.id}`}
       data-device-id={device.id}
-      className={`relative px-6 py-5 transition-all duration-500 ${focused ? "z-10 bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : ""}`}
+      className={`relative min-w-0 px-3 py-3 transition-all duration-500 sm:px-4 sm:py-4 md:px-6 md:py-5 ${focused ? "z-10 bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : ""}`}
     >
       {snmpLatency !== null && snmpLatency !== undefined && (
         <div
@@ -1489,8 +1493,8 @@ function DeviceRow({
           refreshing={refreshing}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr_auto] md:items-center md:gap-4">
+          <div className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-1">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
               <RadioTower className="h-4 w-4" />
             </div>
@@ -1933,8 +1937,8 @@ function NetworkSummaryRow({
     device.status
   ).generalState;
   return (
-    <div className="grid gap-4 md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto] md:items-center">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-[1.35fr_1fr_1fr_0.9fr_1.15fr_auto] md:items-center md:gap-4">
+      <div className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-1">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f3f0] text-primary">
           <RadioTower className="h-4 w-4" />
         </div>
@@ -1961,17 +1965,26 @@ function NetworkSummaryRow({
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Sistema / uptime
         </p>
-        <p className="text-sm font-semibold text-foreground">{uptime}</p>
-        <span
-          className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] ${networkHealthStateClass(generalState)}`}
+        <p
+          className="line-clamp-2 break-words text-xs font-semibold leading-4 text-foreground md:line-clamp-none md:text-sm md:leading-normal"
+          title={uptime}
         >
-          {generalState}
-        </span>
-        <div className="mt-1">
+          {uptime}
+        </p>
+        <details className="mt-1 text-[10px] leading-4 text-muted-foreground md:hidden">
+          <summary className="cursor-pointer">Ver texto completo</summary>
+          <p className="mt-1 break-words">{uptime}</p>
+        </details>
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          <span
+            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] ${networkHealthStateClass(generalState)}`}
+          >
+            {generalState}
+          </span>
           <StatusBadge status={device.status} />
         </div>
       </div>
-      <div>
+      <div className="min-w-0">
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           Portas ativas
         </p>
@@ -2005,7 +2018,7 @@ function NetworkSummaryRow({
                 ↑ {formatRate(trafficSummary.txBps)}
               </span>
             </p>
-            <p className="mt-1 break-words text-[10px] leading-4 text-muted-foreground">
+            <p className="mt-1 line-clamp-2 break-words text-[10px] leading-4 text-muted-foreground md:line-clamp-none">
               <span className="font-medium">Maior:</span>{" "}
               {trafficSummary.interfaceName || "interface não identificada"} ·
               pico {formatRate(trafficSummary.peakBps)}
