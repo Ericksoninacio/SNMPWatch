@@ -887,25 +887,25 @@ function EnvironmentTopbar({
     temperature?.valueNumeric !== null &&
     temperature?.valueNumeric !== undefined &&
     (temperature.valueNumeric < 0 ||
-      temperature.valueNumeric > environmentAlertSettings.temperatureHigh);
+      temperature.valueNumeric >= environmentAlertSettings.temperatureHigh);
   const humidityAlert =
     humidity?.valueNumeric !== null &&
     humidity?.valueNumeric !== undefined &&
     (humidity.valueNumeric < 20 ||
-      humidity.valueNumeric > environmentAlertSettings.humidityHigh);
+      humidity.valueNumeric >= environmentAlertSettings.humidityHigh);
   const hasAlert = temperatureAlert || humidityAlert;
   const environmentAlertMessage = [
     temperatureAlert
       ? temperature?.valueNumeric !== null &&
         temperature?.valueNumeric !== undefined &&
-        temperature.valueNumeric > environmentAlertSettings.temperatureHigh
+        temperature.valueNumeric >= environmentAlertSettings.temperatureHigh
         ? "Temperatura alta"
         : "Temperatura baixa"
       : null,
     humidityAlert
       ? humidity?.valueNumeric !== null &&
         humidity?.valueNumeric !== undefined &&
-        humidity.valueNumeric > environmentAlertSettings.humidityHigh
+        humidity.valueNumeric >= environmentAlertSettings.humidityHigh
         ? "Umidade alta"
         : "Umidade baixa"
       : null,

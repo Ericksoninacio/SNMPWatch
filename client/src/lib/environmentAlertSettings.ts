@@ -6,7 +6,7 @@ export type EnvironmentAlertSettings = {
 };
 
 export const DEFAULT_ENVIRONMENT_ALERT_SETTINGS: EnvironmentAlertSettings = {
-  temperatureHigh: 30,
+  temperatureHigh: 29,
   humidityHigh: 70,
 };
 
@@ -34,9 +34,17 @@ function readSettings(): EnvironmentAlertSettings {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (!stored) return DEFAULT_ENVIRONMENT_ALERT_SETTINGS;
     const parsed: unknown = JSON.parse(stored);
-    return isValidSettings(parsed)
-      ? parsed
-      : DEFAULT_ENVIRONMENT_ALERT_SETTINGS;
+    if (!isValidSettings(parsed)) return DEFAULT_ENVIRONMENT_ALERT_SETTINGS;
+    if (parsed.temperatureHigh === 30) {
+      const migrated = { ...parsed, temperatureHigh: 29 };
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+      } catch {
+        // Ainda usa o valor migrado durante esta sessão se o storage for somente leitura.
+      }
+      return migrated;
+    }
+    return parsed;
   } catch {
     return DEFAULT_ENVIRONMENT_ALERT_SETTINGS;
   }

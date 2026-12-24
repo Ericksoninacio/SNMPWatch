@@ -96,16 +96,16 @@ function EnvironmentAlertSettingsCard() {
           <Thermometer className="h-5 w-5 text-primary" /> Alertas do ambiente
         </CardTitle>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-          Defina os limites máximos exibidos na barra “Ambiente monitorado”. Ao
-          ultrapassar um limite, a barra recebe um contorno vermelho luminoso e
-          indica qual leitura está elevada.
+          Defina os limites exibidos na barra “Ambiente monitorado”. Ao atingir
+          ou ultrapassar um limite, a barra recebe um contorno vermelho
+          luminoso e indica qual leitura está elevada.
         </p>
       </CardHeader>
       <CardContent className="p-6">
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="environment-temperature-limit">
-              Temperatura elevada acima de (°C)
+              Temperatura elevada a partir de (°C)
             </Label>
             <div className="relative">
               <Thermometer className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -126,12 +126,12 @@ function EnvironmentAlertSettingsCard() {
               id="environment-temperature-help"
               className="text-xs text-muted-foreground"
             >
-              Faixa permitida: −50 a 150 °C. Padrão: 30 °C.
+              Faixa permitida: −50 a 150 °C. Padrão: 29 °C.
             </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="environment-humidity-limit">
-              Umidade elevada acima de (%)
+              Umidade elevada a partir de (%)
             </Label>
             <div className="relative">
               <Droplets className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
