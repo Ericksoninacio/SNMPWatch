@@ -360,6 +360,7 @@ export async function listDevices() {
       status: devices.status,
       lastSeenAt: devices.lastSeenAt,
       lastCheckedAt: devices.lastCheckedAt,
+      offlineSince: devices.offlineSince,
       lastError: devices.lastError,
       createdAt: devices.createdAt,
       updatedAt: devices.updatedAt,
@@ -2053,10 +2054,21 @@ export async function recordDeviceCheck(
   const statusUpdate =
     result.online === null
       ? {}
-      : {
-          status: result.online ? ("online" as const) : ("offline" as const),
-          lastSeenAt: result.online ? new Date() : undefined,
-        };
+      : result.online
+        ? {
+            status: "online" as const,
+            lastSeenAt: new Date(),
+            // Recuperação encerra o período offline ativo.
+            offlineSince: null,
+          }
+        : {
+            status: "offline" as const,
+            // Retries consecutivos preservam o início real do downtime; o
+            // timestamp só é gravado na transição para offline. O CASE é
+            // avaliado com o valor antigo da linha (sem sobrescrever em
+            // ciclos falhos subsequentes nem após restart do coletor).
+            offlineSince: sql`CASE WHEN ${devices.status} = 'offline' THEN ${devices.offlineSince} ELSE ${Date.now()} END`,
+          };
   await db
     .update(devices)
     .set({
@@ -2084,7 +2096,12 @@ export async function expireStaleAgentDevices(maxAgeMs = 15 * 60 * 1000) {
   for (const device of stale) {
     await db
       .update(devices)
-      .set({ status: "offline", lastError: "Sem heartbeat do agente Windows" })
+      .set({
+        status: "offline",
+        // O WHERE garante status anterior "online": transição única.
+        offlineSince: new Date(),
+        lastError: "Sem heartbeat do agente Windows",
+      })
       .where(and(eq(devices.id, device.id), eq(devices.status, "online")));
   }
   return stale.length;

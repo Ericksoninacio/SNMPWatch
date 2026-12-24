@@ -3,6 +3,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useNowTick } from "@/hooks/useNowTick";
+import { formatDowntime } from "@/lib/duration";
 import { trpc } from "@/lib/trpc";
 import { countActiveCriticalAlerts } from "@/lib/alerts";
 import { useStableOrder } from "@/lib/stableOrder";
@@ -178,17 +180,6 @@ function formatDate(value: Date | string | null) {
   });
 }
 
-function formatSpan(milliseconds: number) {
-  const minutes = Math.max(0, Math.round(milliseconds / 60_000));
-  if (minutes < 1) return "menos de 1 min";
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24)
-    return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
-  const days = Math.floor(hours / 24);
-  return `${days} d${hours % 24 ? ` ${hours % 24} h` : ""}`;
-}
-
 function devicePath(deviceType: string, deviceId?: number) {
   const path =
     deviceType === "printer"
@@ -280,6 +271,7 @@ export default function Alertas() {
   const [expanded, setExpanded] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [busy, setBusy] = useState(false);
+  const now = useNowTick(10_000);
 
   const alertsQuery = trpc.alerts.list.useQuery(undefined, {
     refetchInterval: 15_000,
@@ -451,6 +443,7 @@ export default function Alertas() {
 
   const rowProps = (item: AlertItem) => ({
     item,
+    now,
     selected: selected.has(item.id),
     expanded: expanded === item.id,
     busy,
@@ -496,337 +489,333 @@ export default function Alertas() {
         }
       />
 
-        <section className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            label="Críticos ativos"
-            value={counts.criticalOpen}
-            icon={ShieldAlert}
-            tone="red"
-            pulse={counts.criticalOpen > 0}
-            onClick={() => {
-              setStatusView("active");
-              setSeverityFilter("critical");
-            }}
-          />
-          <SummaryCard
-            label="Abertos (sem reconhecimento)"
-            value={counts.open}
-            icon={AlertTriangle}
-            tone="amber"
-            onClick={() => {
-              setStatusView("open");
-              setSeverityFilter("all");
-            }}
-          />
-          <SummaryCard
-            label="Reincidentes"
-            value={counts.recurring}
-            icon={Clock3}
-            tone="violet"
-            onClick={() => {
-              setStatusView("active");
-              setSeverityFilter("all");
-              setSort("recurrence");
-            }}
-          />
-          <SummaryCard
-            label="Resolvidos"
-            value={counts.resolved}
-            icon={CheckCircle2}
-            tone="green"
-            onClick={() => setStatusView("resolved")}
-          />
-        </section>
+      <section className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          label="Críticos ativos"
+          value={counts.criticalOpen}
+          icon={ShieldAlert}
+          tone="red"
+          pulse={counts.criticalOpen > 0}
+          onClick={() => {
+            setStatusView("active");
+            setSeverityFilter("critical");
+          }}
+        />
+        <SummaryCard
+          label="Abertos (sem reconhecimento)"
+          value={counts.open}
+          icon={AlertTriangle}
+          tone="amber"
+          onClick={() => {
+            setStatusView("open");
+            setSeverityFilter("all");
+          }}
+        />
+        <SummaryCard
+          label="Reincidentes"
+          value={counts.recurring}
+          icon={Clock3}
+          tone="violet"
+          onClick={() => {
+            setStatusView("active");
+            setSeverityFilter("all");
+            setSort("recurrence");
+          }}
+        />
+        <SummaryCard
+          label="Resolvidos"
+          value={counts.resolved}
+          icon={CheckCircle2}
+          tone="green"
+          onClick={() => setStatusView("resolved")}
+        />
+      </section>
 
-        <section className="rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
-          <div className="space-y-3 border-b border-border px-4 py-3">
-            <div className="flex flex-wrap gap-1.5">
-              {statusTabs.map(tab => (
+      <section className="rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+        <div className="space-y-3 border-b border-border px-4 py-3">
+          <div className="flex flex-wrap gap-1.5">
+            {statusTabs.map(tab => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusView(tab.key)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition ${
+                  statusView === tab.key
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-foreground hover:bg-muted/40"
+                }`}
+              >
+                {tab.label}
+                <span
+                  className={`rounded-full px-1.5 text-[11px] tabular-nums ${statusView === tab.key ? "bg-white/20" : "bg-muted text-muted-foreground"}`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[220px] flex-1 md:max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="Buscar equipamento, IP, local ou texto…"
+                className="h-9 rounded-xl pl-9"
+              />
+            </div>
+            <div className="flex gap-1">
+              {(["critical", "warning", "info"] as Severity[]).map(level => (
                 <button
-                  key={tab.key}
+                  key={level}
                   type="button"
-                  onClick={() => setStatusView(tab.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition ${
-                    statusView === tab.key
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-foreground hover:bg-muted/40"
+                  onClick={() =>
+                    setSeverityFilter(current =>
+                      current === level ? "all" : level
+                    )
+                  }
+                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                    severityFilter === level
+                      ? severityConfig[level].badge +
+                        " ring-2 ring-offset-1 ring-current"
+                      : "border-border text-muted-foreground hover:bg-muted/40"
                   }`}
                 >
-                  {tab.label}
-                  <span
-                    className={`rounded-full px-1.5 text-[11px] tabular-nums ${statusView === tab.key ? "bg-white/20" : "bg-muted text-muted-foreground"}`}
-                  >
-                    {tab.count}
-                  </span>
+                  {severityConfig[level].label}
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[220px] flex-1 md:max-w-sm">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={event => setSearch(event.target.value)}
-                  placeholder="Buscar equipamento, IP, local ou texto…"
-                  className="h-9 rounded-xl pl-9"
-                />
-              </div>
-              <div className="flex gap-1">
-                {(["critical", "warning", "info"] as Severity[]).map(level => (
-                  <button
-                    key={level}
-                    type="button"
-                    onClick={() =>
-                      setSeverityFilter(current =>
-                        current === level ? "all" : level
-                      )
-                    }
-                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                      severityFilter === level
-                        ? severityConfig[level].badge +
-                          " ring-2 ring-offset-1 ring-current"
-                        : "border-border text-muted-foreground hover:bg-muted/40"
-                    }`}
-                  >
-                    {severityConfig[level].label}
-                  </button>
-                ))}
-              </div>
-              <select
-                value={typeFilter}
-                onChange={event => setTypeFilter(event.target.value)}
-                className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
-                aria-label="Filtrar por tipo"
+            <select
+              value={typeFilter}
+              onChange={event => setTypeFilter(event.target.value)}
+              className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
+              aria-label="Filtrar por tipo"
+            >
+              <option value="all">Todos os tipos</option>
+              {availableTypes.map(type => (
+                <option key={type} value={type}>
+                  {typeLabel(type)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={sort}
+              onChange={event => setSort(event.target.value as SortKey)}
+              className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
+              aria-label="Ordenar por"
+            >
+              <option value="priority">Prioridade</option>
+              <option value="recent">Mais recentes</option>
+              <option value="oldest">Mais antigos</option>
+              <option value="recurrence">Mais reincidentes</option>
+            </select>
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="rounded-xl text-muted-foreground"
+                onClick={() => {
+                  setSeverityFilter("all");
+                  setTypeFilter("all");
+                  setSearch("");
+                }}
               >
-                <option value="all">Todos os tipos</option>
-                {availableTypes.map(type => (
-                  <option key={type} value={type}>
-                    {typeLabel(type)}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={sort}
-                onChange={event => setSort(event.target.value as SortKey)}
-                className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
-                aria-label="Ordenar por"
-              >
-                <option value="priority">Prioridade</option>
-                <option value="recent">Mais recentes</option>
-                <option value="oldest">Mais antigos</option>
-                <option value="recurrence">Mais reincidentes</option>
-              </select>
-              {hasFilters && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="rounded-xl text-muted-foreground"
-                  onClick={() => {
-                    setSeverityFilter("all");
-                    setTypeFilter("all");
-                    setSearch("");
-                  }}
-                >
-                  <X className="mr-1 h-4 w-4" /> Limpar
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex min-h-12 flex-wrap items-center gap-3 border-b border-border bg-muted/20 px-4 py-2 text-sm">
-            <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={allShownSelected}
-                onChange={toggleAllShown}
-                className="h-4 w-4 accent-[var(--primary)]"
-                aria-label="Selecionar todos os alertas exibidos"
-              />
-              {selected.size > 0
-                ? `${selected.size} selecionado(s)`
-                : `${filtered.length} alerta(s)`}
-            </label>
-            {selected.size > 0 && (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-xl"
-                  disabled={busy || canAck.length === 0}
-                  onClick={() => void runBulk("ack", canAck, "reconhecido(s)")}
-                >
-                  <CheckCheck className="mr-1.5 h-4 w-4" />
-                  Reconhecer ({canAck.length})
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-xl"
-                  disabled={busy || canResolve.length === 0}
-                  onClick={() =>
-                    void runBulk("resolve", canResolve, "resolvido(s)")
-                  }
-                >
-                  <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                  Resolver ({canResolve.length})
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="rounded-xl"
-                  onClick={() => setSelected(new Set())}
-                >
-                  Limpar seleção
-                </Button>
-              </div>
+                <X className="mr-1 h-4 w-4" /> Limpar
+              </Button>
             )}
           </div>
+        </div>
 
-          {alertsQuery.isLoading ? (
-            <div className="flex min-h-56 items-center justify-center text-sm text-muted-foreground">
-              Carregando alertas…
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
-              <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-              <p className="mt-3 font-semibold text-foreground">
-                {hasFilters
-                  ? "Nenhum alerta com esses filtros"
-                  : "Nenhum alerta nesta visão"}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {hasFilters
-                  ? "Ajuste ou limpe os filtros para ver mais resultados."
-                  : "As próximas ocorrências detectadas pelo polling aparecerão aqui."}
-              </p>
-            </div>
-          ) : grouped ? (
-            <div className="divide-y divide-border">
-              {groups.map(group => {
-                const first = group.items[0];
-                const isCollapsed = collapsed.has(group.deviceId);
-                const worst = [...group.items].sort(
-                  (a, b) =>
-                    severityConfig[a.severity].rank -
-                    severityConfig[b.severity].rank
-                )[0];
-                const groupAckable = group.items.filter(
-                  item => item.status === "open"
-                );
-                return (
-                  <div key={group.deviceId}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2.5">
-                      <button
-                        type="button"
-                        className="flex min-w-0 items-center gap-2 text-left"
-                        onClick={() =>
-                          setCollapsed(current => {
-                            const next = new Set(current);
-                            if (next.has(group.deviceId))
-                              next.delete(group.deviceId);
-                            else next.add(group.deviceId);
-                            return next;
-                          })
-                        }
-                      >
-                        {isCollapsed ? (
-                          <ChevronRight className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 shrink-0" />
-                        )}
-                        <span
-                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${severityConfig[worst.severity].bar}`}
-                        />
-                        <span className="truncate text-sm font-semibold text-foreground">
-                          {first.deviceName ?? `Dispositivo ${group.deviceId}`}
-                        </span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {first.location ||
-                            first.department ||
-                            "Local não informado"}{" "}
-                          ·{" "}
-                          <span className="font-mono">
-                            {first.ipAddress ?? "—"}
-                          </span>
-                        </span>
-                        <Badge variant="outline" className="rounded-full">
-                          {group.items.length}
-                        </Badge>
-                      </button>
-                      <div className="flex gap-2">
-                        {groupAckable.length > 0 && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 rounded-lg text-xs"
-                            disabled={busy}
-                            onClick={() =>
-                              void runBulk(
-                                "ack",
-                                groupAckable,
-                                "reconhecido(s)"
-                              )
-                            }
-                          >
-                            Reconhecer todos ({groupAckable.length})
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 rounded-lg text-xs"
-                          onClick={() =>
-                            setLocation(
-                              devicePath(
-                                first.deviceType ?? "other",
-                                first.deviceId
-                              )
-                            )
-                          }
-                        >
-                          <RadioTower className="mr-1 h-3.5 w-3.5" />{" "}
-                          Equipamento
-                        </Button>
-                      </div>
-                    </div>
-                    {!isCollapsed && (
-                      <div className="divide-y divide-border">
-                        {group.items.map(item => (
-                          <AlertRow key={item.id} {...rowProps(item)} />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="divide-y divide-border">
-              {shown.map(item => (
-                <AlertRow key={item.id} {...rowProps(item)} />
-              ))}
-            </div>
-          )}
-
-          {filtered.length > shown.length && (
-            <div className="border-t border-border p-3 text-center">
+        <div className="flex min-h-12 flex-wrap items-center gap-3 border-b border-border bg-muted/20 px-4 py-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={allShownSelected}
+              onChange={toggleAllShown}
+              className="h-4 w-4 accent-[var(--primary)]"
+              aria-label="Selecionar todos os alertas exibidos"
+            />
+            {selected.size > 0
+              ? `${selected.size} selecionado(s)`
+              : `${filtered.length} alerta(s)`}
+          </label>
+          {selected.size > 0 && (
+            <div className="flex flex-wrap gap-2">
               <Button
-                variant="outline"
                 size="sm"
+                variant="outline"
                 className="rounded-xl"
-                onClick={() => setVisibleCount(count => count + PAGE_SIZE)}
+                disabled={busy || canAck.length === 0}
+                onClick={() => void runBulk("ack", canAck, "reconhecido(s)")}
               >
-                Mostrar mais ({filtered.length - shown.length} restantes)
+                <CheckCheck className="mr-1.5 h-4 w-4" />
+                Reconhecer ({canAck.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-xl"
+                disabled={busy || canResolve.length === 0}
+                onClick={() =>
+                  void runBulk("resolve", canResolve, "resolvido(s)")
+                }
+              >
+                <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                Resolver ({canResolve.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="rounded-xl"
+                onClick={() => setSelected(new Set())}
+              >
+                Limpar seleção
               </Button>
             </div>
           )}
-        </section>
+        </div>
+
+        {alertsQuery.isLoading ? (
+          <div className="flex min-h-56 items-center justify-center text-sm text-muted-foreground">
+            Carregando alertas…
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
+            <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+            <p className="mt-3 font-semibold text-foreground">
+              {hasFilters
+                ? "Nenhum alerta com esses filtros"
+                : "Nenhum alerta nesta visão"}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {hasFilters
+                ? "Ajuste ou limpe os filtros para ver mais resultados."
+                : "As próximas ocorrências detectadas pelo polling aparecerão aqui."}
+            </p>
+          </div>
+        ) : grouped ? (
+          <div className="divide-y divide-border">
+            {groups.map(group => {
+              const first = group.items[0];
+              const isCollapsed = collapsed.has(group.deviceId);
+              const worst = [...group.items].sort(
+                (a, b) =>
+                  severityConfig[a.severity].rank -
+                  severityConfig[b.severity].rank
+              )[0];
+              const groupAckable = group.items.filter(
+                item => item.status === "open"
+              );
+              return (
+                <div key={group.deviceId}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2.5">
+                    <button
+                      type="button"
+                      className="flex min-w-0 items-center gap-2 text-left"
+                      onClick={() =>
+                        setCollapsed(current => {
+                          const next = new Set(current);
+                          if (next.has(group.deviceId))
+                            next.delete(group.deviceId);
+                          else next.add(group.deviceId);
+                          return next;
+                        })
+                      }
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 shrink-0" />
+                      )}
+                      <span
+                        className={`h-2.5 w-2.5 shrink-0 rounded-full ${severityConfig[worst.severity].bar}`}
+                      />
+                      <span className="truncate text-sm font-semibold text-foreground">
+                        {first.deviceName ?? `Dispositivo ${group.deviceId}`}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {first.location ||
+                          first.department ||
+                          "Local não informado"}{" "}
+                        ·{" "}
+                        <span className="font-mono">
+                          {first.ipAddress ?? "—"}
+                        </span>
+                      </span>
+                      <Badge variant="outline" className="rounded-full">
+                        {group.items.length}
+                      </Badge>
+                    </button>
+                    <div className="flex gap-2">
+                      {groupAckable.length > 0 && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 rounded-lg text-xs"
+                          disabled={busy}
+                          onClick={() =>
+                            void runBulk("ack", groupAckable, "reconhecido(s)")
+                          }
+                        >
+                          Reconhecer todos ({groupAckable.length})
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 rounded-lg text-xs"
+                        onClick={() =>
+                          setLocation(
+                            devicePath(
+                              first.deviceType ?? "other",
+                              first.deviceId
+                            )
+                          )
+                        }
+                      >
+                        <RadioTower className="mr-1 h-3.5 w-3.5" /> Equipamento
+                      </Button>
+                    </div>
+                  </div>
+                  {!isCollapsed && (
+                    <div className="divide-y divide-border">
+                      {group.items.map(item => (
+                        <AlertRow key={item.id} {...rowProps(item)} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {shown.map(item => (
+              <AlertRow key={item.id} {...rowProps(item)} />
+            ))}
+          </div>
+        )}
+
+        {filtered.length > shown.length && (
+          <div className="border-t border-border p-3 text-center">
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-xl"
+              onClick={() => setVisibleCount(count => count + PAGE_SIZE)}
+            >
+              Mostrar mais ({filtered.length - shown.length} restantes)
+            </Button>
+          </div>
+        )}
+      </section>
     </DashboardLayout>
   );
 }
 
 function AlertRow({
   item,
+  now,
   selected,
   expanded,
   busy,
@@ -838,6 +827,7 @@ function AlertRow({
   onOpenDevice,
 }: {
   item: AlertItem;
+  now: number;
   selected: boolean;
   expanded: boolean;
   busy: boolean;
@@ -857,9 +847,9 @@ function AlertRow({
         ? AlertTriangle
         : Info;
   const openedAt = toTime(item.openedAt);
-  const endedAt =
-    item.status === "resolved" ? toTime(item.resolvedAt) : Date.now();
-  const duration = openedAt && endedAt ? formatSpan(endedAt - openedAt) : null;
+  const endedAt = item.status === "resolved" ? toTime(item.resolvedAt) : now;
+  const duration =
+    openedAt && endedAt ? formatDowntime(endedAt - openedAt) : null;
   const details = useMemo(
     () => parseDetails(item.detailsJson),
     [item.detailsJson]

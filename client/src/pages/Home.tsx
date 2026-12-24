@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useNowTick } from "@/hooks/useNowTick";
+import { formatDowntime, offlineDurationMs } from "@/lib/duration";
 import { trpc } from "@/lib/trpc";
 import {
   Activity as ActivityIcon,
@@ -101,6 +103,7 @@ type OperationalPriorityItem = {
   deviceType: string;
   ipAddress: string;
   lastCheckedAt: Date | string | null;
+  offlineSince: Date | string | null;
   status: string;
 };
 
@@ -115,6 +118,7 @@ type RecurringAlertItem = {
   severity: string;
   description: string;
   status: string;
+  openedAt: Date | string | null;
   lastSeenAt: Date | string | null;
   occurrenceCount: number;
 };
@@ -122,6 +126,7 @@ type RecurringAlertItem = {
 export default function Home() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
+  const now = useNowTick(10_000);
   const summaryQuery = trpc.overview.summary.useQuery(undefined, {
     enabled: Boolean(user),
     refetchInterval: 30_000,
@@ -141,9 +146,7 @@ export default function Home() {
     refetchInterval: 60_000,
   });
   const weatherQuery = trpc.weather.forecast.useQuery(undefined, {
-    enabled:
-      Boolean(user) &&
-      weatherConfigQuery.data?.enabled === true,
+    enabled: Boolean(user) && weatherConfigQuery.data?.enabled === true,
     refetchInterval:
       (weatherConfigQuery.data?.refreshIntervalMinutes ?? 30) * 60_000,
     refetchIntervalInBackground: false,
@@ -196,8 +199,12 @@ export default function Home() {
         (left.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY) -
         (right.runtime?.valueNumeric ?? Number.POSITIVE_INFINITY)
     );
-  const criticalDevices = operationalDevices.filter(device => device.status === "offline");
-  const unknownDevices = operationalDevices.filter(device => device.status === "unknown");
+  const criticalDevices = operationalDevices.filter(
+    device => device.status === "offline"
+  );
+  const unknownDevices = operationalDevices.filter(
+    device => device.status === "unknown"
+  );
   const batteryAttentionItems: OperationalPriorityItem[] = batteryUps
     .filter(item => item.device.status === "online")
     .map(item => ({
@@ -210,6 +217,7 @@ export default function Home() {
       deviceType: item.device.deviceType,
       ipAddress: item.device.ipAddress,
       lastCheckedAt: item.device.lastCheckedAt,
+      offlineSince: item.device.offlineSince,
       status: item.device.status,
     }));
   const operationalItems: OperationalPriorityItem[] = [
@@ -223,6 +231,7 @@ export default function Home() {
       deviceType: device.deviceType,
       ipAddress: device.ipAddress,
       lastCheckedAt: device.lastCheckedAt,
+      offlineSince: device.offlineSince,
       status: device.status,
     })),
     ...unknownDevices.map(device => ({
@@ -235,6 +244,7 @@ export default function Home() {
       deviceType: device.deviceType,
       ipAddress: device.ipAddress,
       lastCheckedAt: device.lastCheckedAt,
+      offlineSince: device.offlineSince,
       status: device.status,
     })),
     ...batteryAttentionItems,
@@ -249,17 +259,20 @@ export default function Home() {
   const statusSummary = [
     {
       label: "Normal",
-      value: operationalDevices.filter(device => device.status === "online").length,
+      value: operationalDevices.filter(device => device.status === "online")
+        .length,
       color: "#1fa98f",
     },
     {
       label: "Aviso",
-      value: operationalDevices.filter(device => device.status === "unknown").length,
+      value: operationalDevices.filter(device => device.status === "unknown")
+        .length,
       color: "#e6b52f",
     },
     {
       label: "Offline",
-      value: operationalDevices.filter(device => device.status === "offline").length,
+      value: operationalDevices.filter(device => device.status === "offline")
+        .length,
       color: "#d9474f",
     },
   ];
@@ -281,8 +294,12 @@ export default function Home() {
       if (right.occurrenceCount !== left.occurrenceCount) {
         return right.occurrenceCount - left.occurrenceCount;
       }
-      const rightTime = right.lastSeenAt ? new Date(right.lastSeenAt).getTime() : 0;
-      const leftTime = left.lastSeenAt ? new Date(left.lastSeenAt).getTime() : 0;
+      const rightTime = right.lastSeenAt
+        ? new Date(right.lastSeenAt).getTime()
+        : 0;
+      const leftTime = left.lastSeenAt
+        ? new Date(left.lastSeenAt).getTime()
+        : 0;
       return rightTime - leftTime;
     });
 
@@ -314,488 +331,501 @@ export default function Home() {
         }
       />
 
-        {batteryUps.length > 0 && (
-          <section className="rounded-2xl border border-[#b86f2a] bg-[#2a2119] p-[var(--card-padding)] shadow-[0_12px_40px_rgba(245,158,11,0.12)] dark:border-[#805d26] dark:bg-[#24211a]">
-            <div className="mb-4 flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5a3820] text-[#f4c56f]">
-                <BatteryWarning className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#f4c56f]">
-                  Prioridade energética
-                </p>
-                <h2 className="mt-1 text-lg font-semibold text-[#fff4d6]">
-                  {batteryUps.length === 1
-                    ? "Nobreak em modo bateria"
-                    : `${batteryUps.length} nobreaks em modo bateria`}
-                </h2>
-                <p className="mt-1 text-sm text-[#e6cfa2]">
-                  A energia elétrica pode estar indisponível. Verifique os
-                  equipamentos abaixo.
-                </p>
-              </div>
+      {batteryUps.length > 0 && (
+        <section className="rounded-2xl border border-[#b86f2a] bg-[#2a2119] p-[var(--card-padding)] shadow-[0_12px_40px_rgba(245,158,11,0.12)] dark:border-[#805d26] dark:bg-[#24211a]">
+          <div className="mb-4 flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5a3820] text-[#f4c56f]">
+              <BatteryWarning className="h-5 w-5" />
             </div>
-            <div className="grid gap-3 xl:grid-cols-2">
-              {batteryUps.map(item => (
-                <button
-                  key={item.device.id}
-                  type="button"
-                  onClick={() => setLocation(devicePath(item.device.deviceType, item.device.id))}
-                  className="rounded-xl border border-[#805d26] bg-[#33291c] p-4 text-left transition hover:border-[#b88a3d] hover:bg-[#3a2e1e]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#fff4d6]">
-                        {item.device.name}
-                      </p>
-                      <p className="mt-1 truncate text-xs text-[#e6cfa2]">
-                        {item.device.location ||
-                          item.device.department ||
-                          "Local não informado"}{" "}
-                        · <DeviceIpLink device={item.device} />
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-[#5a3820] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#f4c56f]">
-                      {item.source}
-                    </span>
-                  </div>
-                  <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-                    <UpsHighlight
-                      label="Entrada"
-                      value={formatUpsMetric(item.inputVoltage, "V")}
-                      icon={Zap}
-                    />
-                    <UpsHighlight
-                      label="Saída"
-                      value={formatUpsMetric(item.outputVoltage, "V")}
-                      icon={Zap}
-                    />
-                    <UpsHighlight
-                      label="Carga"
-                      value={formatUpsMetric(item.load, "%")}
-                      icon={ActivityIcon}
-                    />
-                    <UpsHighlight
-                      label="Bateria"
-                      value={formatUpsMetric(item.charge, "%")}
-                      icon={BatteryWarning}
-                    />
-                    <UpsHighlight
-                      label="Banco"
-                      value={formatUpsMetric(item.batteryVoltage, "V")}
-                      icon={BatteryWarning}
-                    />
-                    <UpsHighlight
-                      label="Autonomia"
-                      value={formatUpsMetric(item.runtime, "min")}
-                      icon={Clock3}
-                    />
-                    <UpsHighlight
-                      label="Em bateria"
-                      value={formatElapsed(item.elapsed?.valueNumeric)}
-                      icon={Clock3}
-                    />
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {summary?.connected === false && (
-          <div className="flex items-start gap-3 rounded-2xl border border-[#f2d7a4] bg-[#fff8e9] p-4 text-sm text-[#8a5d12] dark:border-[#453a22] dark:bg-[#24211a] dark:text-[#f1d38b]">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <p className="font-semibold">Banco de dados indisponível</p>
-              <p className="mt-1 text-[#9b761f] dark:text-[#d8bd78]">
-                Os indicadores não foram carregados. Nenhum valor foi
-                substituído por dados fictícios.
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#f4c56f]">
+                Prioridade energética
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-[#fff4d6]">
+                {batteryUps.length === 1
+                  ? "Nobreak em modo bateria"
+                  : `${batteryUps.length} nobreaks em modo bateria`}
+              </h2>
+              <p className="mt-1 text-sm text-[#e6cfa2]">
+                A energia elétrica pode estar indisponível. Verifique os
+                equipamentos abaixo.
               </p>
             </div>
           </div>
-        )}
-
-        <section className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-5">
-          <MetricCard
-            label="Dispositivos cadastrados"
-            value={summaryQuery.isLoading ? "—" : (summary?.total ?? 0)}
-            detail={
-              summary?.total
-                ? "inventário persistido"
-                : "nenhum equipamento cadastrado"
-            }
-            icon={ServerCog}
-            tone="blue"
-            onClick={() => setLocation("/dispositivos")}
-          />
-          <MetricCard
-            label="Online agora"
-            value={summaryQuery.isLoading ? "—" : (summary?.online ?? 0)}
-            detail={
-              summary?.total
-                ? `${summary.online} respondendo`
-                : "aguardando primeira coleta"
-            }
-            icon={CheckCircle2}
-            tone="green"
-            onClick={() => setLocation("/dispositivos")}
-          />
-          <MetricCard
-            label="Computadores ativos"
-            value={summaryQuery.isLoading ? "—" : (summary?.computersOnline ?? computersOnline)}
-            detail={
-              summary?.computersTotal
-                ? `${summary.computersOnline}/${summary.computersTotal} online · agente`
-                : "nenhum computador no inventário"
-            }
-            icon={MonitorCheck}
-            tone="purple"
-            onClick={() => setLocation("/computadores")}
-          />
-          <MetricCard
-            label="Offline"
-            value={summaryQuery.isLoading ? "—" : (summary?.offline ?? 0)}
-            detail={
-              summary?.offline
-                ? "requer atenção"
-                : "sem indisponibilidades"
-            }
-            icon={WifiOff}
-            tone={summary?.offline ? "red" : "neutral"}
-            onClick={() => setLocation("/alertas")}
-          />
-          <MetricCard
-            label="Disponibilidade geral"
-            value={
-              summaryQuery.isLoading
-                ? "—"
-                : summary?.availability === null ||
-                    summary?.availability === undefined
-                  ? "—"
-                  : `${summary.availability}%`
-            }
-            detail={
-              summary?.availability === null ||
-              summary?.availability === undefined
-                ? "sem histórico suficiente"
-                : `${summary.online}/${summary.total} hosts online`
-            }
-            icon={ActivityIcon}
-            tone="teal"
-            onClick={() => setLocation("/dispositivos")}
-          />
-        </section>
-
-        {weatherConfigQuery.data?.enabled !== false && (
-          <WeatherCard
-            data={weatherQuery.data}
-            isLoading={weatherQuery.isLoading || weatherConfigQuery.isLoading}
-            isFetching={weatherQuery.isFetching}
-            isError={weatherQuery.isError}
-            onRetry={() => weatherQuery.refetch()}
-          />
-        )}
-
-        <section className="grid gap-[var(--card-gap)] xl:grid-cols-[1.15fr_1fr_1fr]">
-          <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-sm dark:border-[#453a22] dark:bg-[#24211a]">
-            <CardHeader className="flex-row items-start justify-between gap-3 border-b border-[#f0d6a4]/70 px-[var(--card-padding)] py-4 dark:border-[#453a22]">
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16] dark:text-[#e4bd69]">
-                  Prioridade operacional
-                </p>
-                <CardTitle className="mt-1.5 flex items-center gap-2 text-base font-semibold text-foreground">
-                  <span className="truncate">
-                    {operationalItems.length === 0
-                      ? "Tudo sob controle"
-                      : `${operationalItems.length} ${operationalItems.length === 1 ? "ocorrência" : "ocorrências"}`}
-                  </span>
-                  <span
-                    className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
-                      operationalItems.length > 0
-                        ? "bg-[#fae9e7] text-[#b94b42] dark:bg-[#4a2928] dark:text-[#f28b82]"
-                        : "bg-[#edf8ef] text-[#2d7a45] dark:bg-[#193022] dark:text-[#a9d7b4]"
-                    }`}
-                  >
-                    {operationalItems.length}
-                  </span>
-                </CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  {criticalDevices.length} críticos · {unknownDevices.length} sem coleta · {summary?.openAlerts ?? 0} alertas abertos
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setLocation("/alertas")}
-                className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-[#a76c16] hover:bg-[#fff1d7] dark:text-[#e4bd69] dark:hover:bg-[#3b321f]"
+          <div className="grid gap-3 xl:grid-cols-2">
+            {batteryUps.map(item => (
+              <button
+                key={item.device.id}
+                type="button"
+                onClick={() =>
+                  setLocation(
+                    devicePath(item.device.deviceType, item.device.id)
+                  )
+                }
+                className="rounded-xl border border-[#805d26] bg-[#33291c] p-4 text-left transition hover:border-[#b88a3d] hover:bg-[#3a2e1e]"
               >
-                Alertas <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex-1 p-[var(--card-padding)]">
-              {operationalItems.length === 0 ? (
-                <div className="flex h-full min-h-[120px] items-center justify-center gap-2.5 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-4 text-sm text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4]">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>Nenhum equipamento requer atenção neste momento.</span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[#fff4d6]">
+                      {item.device.name}
+                    </p>
+                    <p className="mt-1 truncate text-xs text-[#e6cfa2]">
+                      {item.device.location ||
+                        item.device.department ||
+                        "Local não informado"}{" "}
+                      · <DeviceIpLink device={item.device} />
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[#5a3820] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#f4c56f]">
+                    {item.source}
+                  </span>
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  {operationalItems.slice(0, 6).map(item => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setLocation(devicePath(item.deviceType, item.deviceId))}
-                      className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-[#f0d6a4]/80 bg-card px-3 py-2 text-left transition hover:border-[#d7ad62] hover:shadow-xs dark:border-[#453a22] dark:hover:border-[#80652e]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                            item.severity === "critical"
-                              ? "bg-[#fae9e7] dark:bg-[#4a2928]"
-                              : "bg-[#fff3dc] dark:bg-[#3b321f]"
-                          }`}
-                        >
-                          {item.severity === "critical" ? (
-                            <>
-                              <AlertTriangle className="h-4 w-4 text-[#b94b42] dark:text-[#f28b82]" />
-                              <span className="sev-ping absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#e0403f]" />
-                            </>
-                          ) : (
-                            <BatteryWarning className="h-4 w-4 text-[#a76c16] dark:text-[#e4bd69]" />
-                          )}
+                <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
+                  <UpsHighlight
+                    label="Entrada"
+                    value={formatUpsMetric(item.inputVoltage, "V")}
+                    icon={Zap}
+                  />
+                  <UpsHighlight
+                    label="Saída"
+                    value={formatUpsMetric(item.outputVoltage, "V")}
+                    icon={Zap}
+                  />
+                  <UpsHighlight
+                    label="Carga"
+                    value={formatUpsMetric(item.load, "%")}
+                    icon={ActivityIcon}
+                  />
+                  <UpsHighlight
+                    label="Bateria"
+                    value={formatUpsMetric(item.charge, "%")}
+                    icon={BatteryWarning}
+                  />
+                  <UpsHighlight
+                    label="Banco"
+                    value={formatUpsMetric(item.batteryVoltage, "V")}
+                    icon={BatteryWarning}
+                  />
+                  <UpsHighlight
+                    label="Autonomia"
+                    value={formatUpsMetric(item.runtime, "min")}
+                    icon={Clock3}
+                  />
+                  <UpsHighlight
+                    label="Em bateria"
+                    value={formatElapsed(item.elapsed?.valueNumeric)}
+                    icon={Clock3}
+                  />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {summary?.connected === false && (
+        <div className="flex items-start gap-3 rounded-2xl border border-[#f2d7a4] bg-[#fff8e9] p-4 text-sm text-[#8a5d12] dark:border-[#453a22] dark:bg-[#24211a] dark:text-[#f1d38b]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-semibold">Banco de dados indisponível</p>
+            <p className="mt-1 text-[#9b761f] dark:text-[#d8bd78]">
+              Os indicadores não foram carregados. Nenhum valor foi substituído
+              por dados fictícios.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <section className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-5">
+        <MetricCard
+          label="Dispositivos cadastrados"
+          value={summaryQuery.isLoading ? "—" : (summary?.total ?? 0)}
+          detail={
+            summary?.total
+              ? "inventário persistido"
+              : "nenhum equipamento cadastrado"
+          }
+          icon={ServerCog}
+          tone="blue"
+          onClick={() => setLocation("/dispositivos")}
+        />
+        <MetricCard
+          label="Online agora"
+          value={summaryQuery.isLoading ? "—" : (summary?.online ?? 0)}
+          detail={
+            summary?.total
+              ? `${summary.online} respondendo`
+              : "aguardando primeira coleta"
+          }
+          icon={CheckCircle2}
+          tone="green"
+          onClick={() => setLocation("/dispositivos")}
+        />
+        <MetricCard
+          label="Computadores ativos"
+          value={
+            summaryQuery.isLoading
+              ? "—"
+              : (summary?.computersOnline ?? computersOnline)
+          }
+          detail={
+            summary?.computersTotal
+              ? `${summary.computersOnline}/${summary.computersTotal} online · agente`
+              : "nenhum computador no inventário"
+          }
+          icon={MonitorCheck}
+          tone="purple"
+          onClick={() => setLocation("/computadores")}
+        />
+        <MetricCard
+          label="Offline"
+          value={summaryQuery.isLoading ? "—" : (summary?.offline ?? 0)}
+          detail={
+            summary?.offline ? "requer atenção" : "sem indisponibilidades"
+          }
+          icon={WifiOff}
+          tone={summary?.offline ? "red" : "neutral"}
+          onClick={() => setLocation("/alertas")}
+        />
+        <MetricCard
+          label="Disponibilidade geral"
+          value={
+            summaryQuery.isLoading
+              ? "—"
+              : summary?.availability === null ||
+                  summary?.availability === undefined
+                ? "—"
+                : `${summary.availability}%`
+          }
+          detail={
+            summary?.availability === null ||
+            summary?.availability === undefined
+              ? "sem histórico suficiente"
+              : `${summary.online}/${summary.total} hosts online`
+          }
+          icon={ActivityIcon}
+          tone="teal"
+          onClick={() => setLocation("/dispositivos")}
+        />
+      </section>
+
+      {weatherConfigQuery.data?.enabled !== false && (
+        <WeatherCard
+          data={weatherQuery.data}
+          isLoading={weatherQuery.isLoading || weatherConfigQuery.isLoading}
+          isFetching={weatherQuery.isFetching}
+          isError={weatherQuery.isError}
+          onRetry={() => weatherQuery.refetch()}
+        />
+      )}
+
+      <section className="grid gap-[var(--card-gap)] xl:grid-cols-[1.15fr_1fr_1fr]">
+        <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-sm dark:border-[#453a22] dark:bg-[#24211a]">
+          <CardHeader className="flex-row items-start justify-between gap-3 border-b border-[#f0d6a4]/70 px-[var(--card-padding)] py-4 dark:border-[#453a22]">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16] dark:text-[#e4bd69]">
+                Prioridade operacional
+              </p>
+              <CardTitle className="mt-1.5 flex items-center gap-2 text-base font-semibold text-foreground">
+                <span className="truncate">
+                  {operationalItems.length === 0
+                    ? "Tudo sob controle"
+                    : `${operationalItems.length} ${operationalItems.length === 1 ? "ocorrência" : "ocorrências"}`}
+                </span>
+                <span
+                  className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
+                    operationalItems.length > 0
+                      ? "bg-[#fae9e7] text-[#b94b42] dark:bg-[#4a2928] dark:text-[#f28b82]"
+                      : "bg-[#edf8ef] text-[#2d7a45] dark:bg-[#193022] dark:text-[#a9d7b4]"
+                  }`}
+                >
+                  {operationalItems.length}
+                </span>
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                {criticalDevices.length} críticos · {unknownDevices.length} sem
+                coleta · {summary?.openAlerts ?? 0} alertas abertos
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation("/alertas")}
+              className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-[#a76c16] hover:bg-[#fff1d7] dark:text-[#e4bd69] dark:hover:bg-[#3b321f]"
+            >
+              Alertas <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          </CardHeader>
+          <CardContent className="flex-1 p-[var(--card-padding)]">
+            {operationalItems.length === 0 ? (
+              <div className="flex h-full min-h-[120px] items-center justify-center gap-2.5 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-4 text-sm text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>Nenhum equipamento requer atenção neste momento.</span>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {operationalItems.slice(0, 6).map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      setLocation(devicePath(item.deviceType, item.deviceId))
+                    }
+                    className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-[#f0d6a4]/80 bg-card px-3 py-2 text-left transition hover:border-[#d7ad62] hover:shadow-xs dark:border-[#453a22] dark:hover:border-[#80652e]"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                          item.severity === "critical"
+                            ? "bg-[#fae9e7] dark:bg-[#4a2928]"
+                            : "bg-[#fff3dc] dark:bg-[#3b321f]"
+                        }`}
+                      >
+                        {item.severity === "critical" ? (
+                          <>
+                            <AlertTriangle className="h-4 w-4 text-[#b94b42] dark:text-[#f28b82]" />
+                            <span className="sev-ping absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#e0403f]" />
+                          </>
+                        ) : (
+                          <BatteryWarning className="h-4 w-4 text-[#a76c16] dark:text-[#e4bd69]" />
+                        )}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="flex items-baseline gap-1.5">
+                          <span className="truncate text-[13px] font-semibold text-foreground">
+                            {item.name}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {deviceTypeLabel[item.deviceType] || "Dispositivo"}
+                          </span>
                         </span>
-                        <span className="min-w-0">
-                          <span className="flex items-baseline gap-1.5">
-                            <span className="truncate text-[13px] font-semibold text-foreground">
-                              {item.name}
-                            </span>
-                            <span className="shrink-0 text-[10px] text-muted-foreground">
-                              {deviceTypeLabel[item.deviceType] || "Dispositivo"}
-                            </span>
-                          </span>
-                          <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                            {item.ipAddress} · {item.reason} · {formatLastContact(item.lastCheckedAt)}
-                          </span>
+                        <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                          <OperationalItemMeta item={item} now={now} />
                         </span>
                       </span>
-                      <StatusBadge status={item.status} />
-                    </button>
-                  ))}
-                  {operationalItems.length > 6 && (
-                    <button
-                      type="button"
-                      onClick={() => setLocation("/dispositivos")}
-                      className="w-full pt-1 text-left text-xs font-semibold text-[#a76c16] hover:underline dark:text-[#e4bd69]"
+                    </span>
+                    <StatusBadge status={item.status} />
+                  </button>
+                ))}
+                {operationalItems.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setLocation("/dispositivos")}
+                    className="w-full pt-1 text-left text-xs font-semibold text-[#a76c16] hover:underline dark:text-[#e4bd69]"
+                  >
+                    Ver mais {operationalItems.length - 6} ocorrências no
+                    inventário
+                  </button>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-border bg-card shadow-sm">
+          <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                Visão por categoria
+              </p>
+              <CardTitle className="mt-1.5 text-base font-semibold text-foreground">
+                Saúde do inventário
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                {operationalDevices.length} monitorados · {computers.length}{" "}
+                computadores
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation("/dispositivos")}
+              className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-primary hover:bg-accent"
+            >
+              Ver tudo <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col justify-center p-[var(--card-padding)]">
+            <div className="flex flex-col items-center gap-5 sm:flex-row">
+              <div className="relative h-[160px] w-[160px] shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={statusSummary}
+                      dataKey="value"
+                      nameKey="label"
+                      innerRadius={52}
+                      outerRadius={72}
+                      paddingAngle={2}
+                      stroke="var(--card)"
+                      strokeWidth={3}
                     >
-                      Ver mais {operationalItems.length - 6} ocorrências no inventário
-                    </button>
-                  )}
+                      {statusSummary.map(item => (
+                        <Cell key={item.label} fill={item.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid var(--border)",
+                        background: "var(--popover)",
+                        color: "var(--popover-foreground)",
+                        fontSize: 12,
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                    {summary?.availability === null ||
+                    summary?.availability === undefined
+                      ? "—"
+                      : `${summary.availability}%`}
+                  </span>
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                    saúde
+                  </span>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-            <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                  Visão por categoria
-                </p>
-                <CardTitle className="mt-1.5 text-base font-semibold text-foreground">
-                  Saúde do inventário
-                </CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  {operationalDevices.length} monitorados · {computers.length} computadores
-                </p>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setLocation("/dispositivos")}
-                className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-primary hover:bg-accent"
-              >
-                Ver tudo <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex flex-1 flex-col justify-center p-[var(--card-padding)]">
-              <div className="flex flex-col items-center gap-5 sm:flex-row">
-                <div className="relative h-[160px] w-[160px] shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={statusSummary}
-                        dataKey="value"
-                        nameKey="label"
-                        innerRadius={52}
-                        outerRadius={72}
-                        paddingAngle={2}
-                        stroke="var(--card)"
-                        strokeWidth={3}
-                      >
-                        {statusSummary.map(item => (
-                          <Cell key={item.label} fill={item.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        contentStyle={{
-                          borderRadius: 10,
-                          border: "1px solid var(--border)",
-                          background: "var(--popover)",
-                          color: "var(--popover-foreground)",
-                          fontSize: 12,
-                        }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                      {summary?.availability === null ||
-                      summary?.availability === undefined
-                        ? "—"
-                        : `${summary.availability}%`}
-                    </span>
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                      saúde
-                    </span>
-                  </div>
-                </div>
-                <div className="w-full min-w-0 flex-1 space-y-3">
-                  {statusSummary.map(item => {
-                    const totalOp = operationalDevices.length || 1;
-                    const pct = Math.round((item.value / totalOp) * 100);
-                    return (
-                      <div key={item.label} className="space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="flex items-center gap-2 font-medium text-foreground">
-                            <span
-                              className="h-2.5 w-2.5 rounded-full"
-                              style={{ backgroundColor: item.color }}
-                            />
-                            {item.label}
-                          </span>
-                          <span className="font-mono text-foreground tabular-nums">
-                            {item.value}{" "}
-                            <span className="text-muted-foreground">
-                              ({operationalDevices.length ? `${pct}%` : "0%"})
-                            </span>
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full transition-all duration-500"
-                            style={{
-                              width: `${operationalDevices.length ? pct : 0}%`,
-                              backgroundColor: item.color,
-                            }}
+              <div className="w-full min-w-0 flex-1 space-y-3">
+                {statusSummary.map(item => {
+                  const totalOp = operationalDevices.length || 1;
+                  const pct = Math.round((item.value / totalOp) * 100);
+                  return (
+                    <div key={item.label} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="flex items-center gap-2 font-medium text-foreground">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: item.color }}
                           />
-                        </div>
+                          {item.label}
+                        </span>
+                        <span className="font-mono text-foreground tabular-nums">
+                          {item.value}{" "}
+                          <span className="text-muted-foreground">
+                            ({operationalDevices.length ? `${pct}%` : "0%"})
+                          </span>
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-            <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                  Inventário vivo
-                </p>
-                <CardTitle className="mt-1.5 text-base font-semibold text-foreground">
-                  Dispositivos monitorados
-                </CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Ordenados por criticidade operacional
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setLocation("/dispositivos")}
-                className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-primary hover:bg-accent"
-              >
-                Ver todos
-                <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex-1 p-0">
-              {devicesQuery.isLoading ? (
-                <div className="space-y-3 p-[var(--card-padding)]">
-                  {Array.from({ length: 4 }).map((_, index) => (
-                    <div key={index} className="flex items-center gap-3">
-                      <Skeleton className="h-10 w-10 rounded-xl" />
-                      <div className="flex-1 space-y-1.5">
-                        <Skeleton className="h-3.5 w-2/3" />
-                        <Skeleton className="h-3 w-1/2" />
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${operationalDevices.length ? pct : 0}%`,
+                            backgroundColor: item.color,
+                          }}
+                        />
                       </div>
                     </div>
-                  ))}
-                </div>
-              ) : recentDevices.length === 0 ? (
-                <EmptyInventory onAdd={() => setLocation("/dispositivos")} />
-              ) : (
-                <div className="divide-y divide-border/70">
-                  {recentDevices.map(device => (
-                    <button
-                      key={device.id}
-                      type="button"
-                      onClick={() =>
-                        setLocation(devicePath(device.deviceType, device.id))
-                      }
-                      className="flex w-full items-center justify-between gap-3 px-[var(--card-padding)] py-3 text-left transition-colors hover:bg-muted/40"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
-                          <RadioTower className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {device.name}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {device.location ||
-                              device.department ||
-                              device.ipAddress}{" "}
-                            ·{" "}
-                            {deviceTypeLabel[device.deviceType] ||
-                              "Dispositivo"}
-                          </p>
-                          <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                            <DeviceIpLink device={device} /> ·{" "}
-                            {formatLastContact(device.lastCheckedAt)}
-                          </p>
-                        </div>
-                      </div>
-                      <StatusBadge status={device.status} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </section>
+                  );
+                })}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-        <RecurringAlertsRow
-          items={recurringAlerts}
-          isLoading={alertsQuery.isLoading}
-          onViewAll={() => setLocation("/alertas?sort=recurrence")}
-          onOpenDevice={(deviceType, deviceId) =>
-            setLocation(devicePath(deviceType ?? "other", deviceId))
-          }
-        />
+        <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-border bg-card shadow-sm">
+          <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                Inventário vivo
+              </p>
+              <CardTitle className="mt-1.5 text-base font-semibold text-foreground">
+                Dispositivos monitorados
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Ordenados por criticidade operacional
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation("/dispositivos")}
+              className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-primary hover:bg-accent"
+            >
+              Ver todos
+              <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          </CardHeader>
+          <CardContent className="flex-1 p-0">
+            {devicesQuery.isLoading ? (
+              <div className="space-y-3 p-[var(--card-padding)]">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div key={index} className="flex items-center gap-3">
+                    <Skeleton className="h-10 w-10 rounded-xl" />
+                    <div className="flex-1 space-y-1.5">
+                      <Skeleton className="h-3.5 w-2/3" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : recentDevices.length === 0 ? (
+              <EmptyInventory onAdd={() => setLocation("/dispositivos")} />
+            ) : (
+              <div className="divide-y divide-border/70">
+                {recentDevices.map(device => (
+                  <button
+                    key={device.id}
+                    type="button"
+                    onClick={() =>
+                      setLocation(devicePath(device.deviceType, device.id))
+                    }
+                    className="flex w-full items-center justify-between gap-3 px-[var(--card-padding)] py-3 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
+                        <RadioTower className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {device.name}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {device.location ||
+                            device.department ||
+                            device.ipAddress}{" "}
+                          ·{" "}
+                          {deviceTypeLabel[device.deviceType] || "Dispositivo"}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                          <DeviceIpLink device={device} /> ·{" "}
+                          <DeviceContactMeta device={device} now={now} />
+                        </p>
+                      </div>
+                    </div>
+                    <StatusBadge status={device.status} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
+      <RecurringAlertsRow
+        items={recurringAlerts}
+        now={now}
+        isLoading={alertsQuery.isLoading}
+        onViewAll={() => setLocation("/alertas?sort=recurrence")}
+        onOpenDevice={(deviceType, deviceId) =>
+          setLocation(devicePath(deviceType ?? "other", deviceId))
+        }
+      />
     </DashboardLayout>
   );
 }
 
 function RecurringAlertsRow({
   items,
+  now,
   isLoading,
   onViewAll,
   onOpenDevice,
 }: {
   items: RecurringAlertItem[];
+  now: number;
   isLoading: boolean;
   onViewAll: () => void;
   onOpenDevice: (deviceType: string | null, deviceId: number) => void;
@@ -926,7 +956,7 @@ function RecurringAlertsRow({
 
                     <div className="flex shrink-0 items-center gap-2.5 pl-[4rem] sm:pl-0">
                       <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                        {formatLastContact(item.lastSeenAt)}
+                        <RecurringAlertTimeMeta item={item} now={now} />
                       </span>
                       <Badge
                         variant="outline"
@@ -1217,7 +1247,9 @@ function WeatherCard({
               secondaryIcon={Sunset}
             />
             <WeatherFact
-              icon={stormWarning ? CloudLightning : rainExpected ? CloudRain : Sun}
+              icon={
+                stormWarning ? CloudLightning : rainExpected ? CloudRain : Sun
+              }
               label="Status"
               value={
                 stormWarning
@@ -1350,13 +1382,13 @@ function WeatherFact({
     >
       <div
         className={`flex items-center justify-between gap-1.5 text-[11px] font-medium ${
-          alert
-            ? "text-[#a76c16] dark:text-[#e4bd69]"
-            : "text-muted-foreground"
+          alert ? "text-[#a76c16] dark:text-[#e4bd69]" : "text-muted-foreground"
         }`}
       >
         <span className="flex items-center gap-1.5 truncate">
-          <Icon className={`h-3.5 w-3.5 shrink-0 ${alert ? "bell-shake" : ""}`} />
+          <Icon
+            className={`h-3.5 w-3.5 shrink-0 ${alert ? "bell-shake" : ""}`}
+          />
           {label}
         </span>
         {SecondaryIcon ? (
@@ -1623,6 +1655,82 @@ function DeviceIpLink({
       <ExternalLink className="h-3 w-3" />
     </a>
   );
+}
+
+function OperationalItemMeta({
+  item,
+  now,
+}: {
+  item: OperationalPriorityItem;
+  now: number;
+}) {
+  const downtimeMs = offlineDurationMs(item, now);
+  if (downtimeMs === null)
+    return (
+      <>
+        {item.ipAddress} · {item.reason} ·{" "}
+        {formatLastContact(item.lastCheckedAt)}
+      </>
+    );
+  return (
+    <>
+      {item.ipAddress} · {item.reason} ·{" "}
+      <span className="font-semibold text-[#b94b42] dark:text-[#f28b82]">
+        fora do ar há {formatDowntime(downtimeMs)}
+      </span>
+      {" · coleta: "}
+      {formatLastContact(item.lastCheckedAt)}
+    </>
+  );
+}
+
+function DeviceContactMeta({
+  device,
+  now,
+}: {
+  device: {
+    status: string;
+    offlineSince?: Date | string | null;
+    lastSeenAt?: Date | string | null;
+    lastCheckedAt: Date | string | null;
+  };
+  now: number;
+}) {
+  const downtimeMs = offlineDurationMs(device, now);
+  if (downtimeMs === null)
+    return <>{formatLastContact(device.lastCheckedAt)}</>;
+  return (
+    <>
+      <span className="font-semibold text-[#b94b42] dark:text-[#f28b82]">
+        fora do ar há {formatDowntime(downtimeMs)}
+      </span>
+      {" · coleta: "}
+      {formatLastContact(device.lastCheckedAt)}
+    </>
+  );
+}
+
+function RecurringAlertTimeMeta({
+  item,
+  now,
+}: {
+  item: RecurringAlertItem;
+  now: number;
+}) {
+  const openedMs = item.openedAt
+    ? new Date(item.openedAt).getTime()
+    : Number.NaN;
+  const isOfflineIncident =
+    item.type === "device_offline" &&
+    item.status !== "resolved" &&
+    !Number.isNaN(openedMs);
+  if (isOfflineIncident)
+    return (
+      <span className="font-semibold text-[#b94b42] dark:text-[#f28b82]">
+        fora do ar há {formatDowntime(Math.max(0, now - openedMs))}
+      </span>
+    );
+  return <>{formatLastContact(item.lastSeenAt)}</>;
 }
 
 function formatLastContact(value: Date | string | null) {

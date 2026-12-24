@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useNowTick } from "@/hooks/useNowTick";
+import { formatDowntime, offlineDurationMs } from "@/lib/duration";
 import { trpc } from "@/lib/trpc";
 import { useStableOrder } from "@/lib/stableOrder";
 import {
@@ -184,6 +186,8 @@ type OfflineCopyDevice = {
   location?: string | null;
   department?: string | null;
   lastCheckedAt?: Date | string | null;
+  lastSeenAt?: Date | string | null;
+  offlineSince?: Date | string | null;
   status: string;
   ignoreAlerts?: boolean;
 };
@@ -204,11 +208,15 @@ function formatOfflineDateTime(value?: Date | string | null) {
 
 async function copyOfflineMessage(device: OfflineCopyDevice) {
   const location = device.location || device.department || "Não informada";
+  // O aviso para o WhatsApp reporta o início real do downtime, não a última
+  // tentativa de coleta (que o coletor atualiza a cada ciclo).
   const message = [
     `Equipamento: ${device.name}`,
     `IP: ${device.ipAddress}`,
     `Localização: ${location}`,
-    `Data/hora: ${formatOfflineDateTime(device.lastCheckedAt)}`,
+    `Offline desde: ${formatOfflineDateTime(
+      device.offlineSince ?? device.lastSeenAt ?? device.lastCheckedAt
+    )}`,
   ].join("\n");
 
   try {
@@ -231,6 +239,36 @@ async function copyOfflineMessage(device: OfflineCopyDevice) {
   } catch {
     toast.error("Não foi possível copiar o aviso");
   }
+}
+
+function OfflineSinceLabel({
+  device,
+  now,
+  className,
+}: {
+  device: {
+    status: string;
+    offlineSince?: Date | string | null;
+    lastSeenAt?: Date | string | null;
+  };
+  now: number;
+  className?: string;
+}) {
+  const downtimeMs = offlineDurationMs(device, now);
+  if (downtimeMs === null) return null;
+  const source = device.offlineSince ?? device.lastSeenAt;
+  return (
+    <span
+      className={`font-mono text-[10px] font-semibold text-[#b94b42] dark:text-[#f28b82] ${className ?? ""}`}
+      title={
+        source
+          ? `Fora do ar desde ${new Date(source).toLocaleString("pt-BR")}`
+          : undefined
+      }
+    >
+      fora do ar há {formatDowntime(downtimeMs)}
+    </span>
+  );
 }
 
 function CopyOfflineButton({ device }: { device: OfflineCopyDevice }) {
@@ -440,6 +478,7 @@ export default function Devices({
   deviceTypeFilter?: DeviceTypeFilter;
 }) {
   const [location] = useLocation();
+  const now = useNowTick(10_000);
   const query = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 15000,
   });
@@ -1015,6 +1054,7 @@ export default function Devices({
                   <DeviceRow
                     key={device.id}
                     device={device}
+                    now={now}
                     focused={focusedDeviceId === device.id}
                     trafficSummary={trafficByDevice.get(device.id)}
                     trafficThresholdMbps={trafficThresholdMbps}
@@ -1296,6 +1336,7 @@ function NetworkPrintDevice({
 
 function DeviceRow({
   device,
+  now,
   focused,
   trafficSummary,
   trafficThresholdMbps,
@@ -1322,8 +1363,10 @@ function DeviceRow({
     status: string;
     lastCheckedAt: Date | string | null;
     lastSeenAt: Date | string | null;
+    offlineSince: Date | string | null;
     ignoreAlerts: boolean;
   };
+  now: number;
   focused: boolean;
   trafficSummary?: TrafficSummary;
   trafficThresholdMbps?: number;
@@ -1431,6 +1474,7 @@ function DeviceRow({
       {isUps ? (
         <UpsSummaryRow
           device={device}
+          now={now}
           metrics={metrics}
           loading={metricsQuery.isLoading}
           expanded={false}
@@ -1447,6 +1491,7 @@ function DeviceRow({
       ) : isPrinter ? (
         <PrinterSummaryRow
           device={device}
+          now={now}
           supplies={supplies}
           trays={trays}
           expanded={false}
@@ -1463,6 +1508,7 @@ function DeviceRow({
       ) : isNetworkDevice ? (
         <NetworkSummaryRow
           device={device}
+          now={now}
           trafficSummary={trafficSummary}
           trafficThresholdMbps={trafficThresholdMbps ?? 100}
           metrics={metrics}
@@ -1480,6 +1526,7 @@ function DeviceRow({
       ) : isThermostat ? (
         <ThermostatSummaryRow
           device={device}
+          now={now}
           metrics={metrics}
           loading={metricsQuery.isLoading}
           onToggle={() => setMetricsOpen(true)}
@@ -1520,7 +1567,10 @@ function DeviceRow({
               {typeLabels[device.deviceType] || "Dispositivo"}
             </p>
           </div>
-          <StatusBadge status={device.status} />
+          <div className="flex flex-col items-start gap-1">
+            <StatusBadge status={device.status} />
+            <OfflineSinceLabel device={device} now={now} />
+          </div>
           <CompactActionColumn
             device={device}
             onDiagnostic={() => {
@@ -1767,6 +1817,7 @@ function DeviceRow({
 
 function ThermostatSummaryRow({
   device,
+  now,
   metrics,
   loading,
   onToggle,
@@ -1786,7 +1837,9 @@ function ThermostatSummaryRow({
     department: string | null;
     snmpVersion: string;
     status: string;
+    offlineSince: Date | string | null;
   };
+  now: number;
   metrics: Array<{
     category: string;
     metricKey: string;
@@ -1842,8 +1895,9 @@ function ThermostatSummaryRow({
         <p className="mt-1 text-xs text-muted-foreground">
           SNMP {device.snmpVersion}
         </p>
-        <div className="mt-1">
+        <div className="mt-1 flex flex-col items-start gap-1">
           <StatusBadge status={device.status} />
+          <OfflineSinceLabel device={device} now={now} />
         </div>
       </div>
       <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-1">
@@ -1881,6 +1935,7 @@ function ThermostatSummaryRow({
 
 function NetworkSummaryRow({
   device,
+  now,
   trafficSummary,
   trafficThresholdMbps,
   metrics,
@@ -1902,7 +1957,9 @@ function NetworkSummaryRow({
     department: string | null;
     snmpVersion: string;
     status: string;
+    offlineSince: Date | string | null;
   };
+  now: number;
   trafficSummary?: TrafficSummary;
   trafficThresholdMbps: number;
   metrics: Array<{
@@ -1982,6 +2039,7 @@ function NetworkSummaryRow({
             {generalState}
           </span>
           <StatusBadge status={device.status} />
+          <OfflineSinceLabel device={device} now={now} />
         </div>
       </div>
       <div className="min-w-0">
@@ -2052,6 +2110,7 @@ function NetworkSummaryRow({
 
 function PrinterSummaryRow({
   device,
+  now,
   supplies,
   trays,
   expanded,
@@ -2074,7 +2133,9 @@ function PrinterSummaryRow({
     status: string;
     lastCheckedAt: Date | string | null;
     lastSeenAt: Date | string | null;
+    offlineSince: Date | string | null;
   };
+  now: number;
   supplies: Array<{
     metricKey: string;
     label: string;
@@ -2107,16 +2168,19 @@ function PrinterSummaryRow({
   const location =
     device.location || device.department || "Local não informado";
   const formatContact = () => {
+    if (device.status === "offline") {
+      // Downtime real (início do período offline), não a última tentativa.
+      const downtimeMs = offlineDurationMs(device, now);
+      if (downtimeMs !== null)
+        return `Offline há ${formatDowntime(downtimeMs)}`;
+      return device.lastCheckedAt
+        ? "Offline (início não registrado)"
+        : "Sem contato registrado";
+    }
     if (!device.lastCheckedAt) return "Sem contato registrado";
     const date = new Date(device.lastCheckedAt);
     if (Number.isNaN(date.getTime())) return "Último contato não informado";
-    if (device.status !== "offline")
-      return `Último contato às ${date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
-    const minutes = Math.max(
-      0,
-      Math.round((Date.now() - date.getTime()) / 60000)
-    );
-    return minutes < 1 ? "Offline neste momento" : `Offline há ${minutes} min`;
+    return `Último contato às ${date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
   };
   const supplyTone = (value: number) =>
     value <= 10
@@ -2252,6 +2316,7 @@ function PrinterSummaryRow({
 
 function UpsSummaryRow({
   device,
+  now,
   metrics,
   loading,
   expanded,
@@ -2272,7 +2337,9 @@ function UpsSummaryRow({
     department: string | null;
     snmpVersion: string;
     status: string;
+    offlineSince: Date | string | null;
   };
+  now: number;
   metrics: Array<{
     metricKey: string;
     valueNumeric: number | null;
@@ -2349,8 +2416,9 @@ function UpsSummaryRow({
         >
           {sourceLabel}
         </div>
-        <div className="mt-1">
+        <div className="mt-1 flex flex-col items-start gap-1">
           <StatusBadge status={device.status} />
+          <OfflineSinceLabel device={device} now={now} />
         </div>
       </div>
       <div>

@@ -106,6 +106,8 @@ export const devices = sqliteTable("devices", {
     .notNull(),
   lastSeenAt: timestamp("lastSeenAt"),
   lastCheckedAt: timestamp("lastCheckedAt"),
+  /** Início do período offline ativo; nulo quando o dispositivo não está offline. */
+  offlineSince: timestamp("offlineSince"),
   lastError: text("lastError"),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")

@@ -183,6 +183,13 @@
       "when": 1798135200000,
       "tag": "0025_environment_whatsapp_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798142400000,
+      "tag": "0026_device_offline_since",
+      "breakpoints": true
     }
   ]
 }
