@@ -108,6 +108,10 @@ const AUDIT_TRAIL_LABELS: Record<string, AuditTrailInfo> = {
     eventType: "GLPI_SETTINGS_SAVED",
     description: "Configurações do GLPI salvas",
   },
+  "glpi.tickets.create": {
+    eventType: "GLPI_TICKET_CREATED",
+    description: "Chamado criado no GLPI",
+  },
   "deviceIdentitySync.save": {
     eventType: "DEVICE_IDENTITY_SYNC_SAVED",
     description: "Sincronização de identidade de dispositivos salva",

@@ -120,6 +120,13 @@ import {
 } from "./glpi";
 import { syncConfiguredGlpi } from "./glpiSync";
 import {
+  createGlpiTicket,
+  getGlpiPersonalTickets,
+  getGlpiTicketDetails,
+  listGlpiTicketCategories,
+  listGlpiTickets,
+} from "./glpiTickets";
+import {
   decryptGroqToken,
   encryptGroqToken,
   explainWithGroq,
@@ -1296,6 +1303,47 @@ export const appRouter = router({
       const result = await syncConfiguredGlpi({ force: true });
       if (result.error) throw new Error(result.error);
       return { success: true as const, ...result };
+    }),
+    // Chamados (Tickets) do GLPI reutilizando a URL base e os tokens já
+    // configurados. Visível a todos os usuários logados (mesmo escopo do menu
+    // "Assistência"); os tokens nunca são expostos ao frontend.
+    tickets: router({
+      personal: localProcedure.query(() => getGlpiPersonalTickets()),
+      list: localProcedure
+        .input(
+          z
+            .object({
+              status: z.number().int().min(1).max(5).optional(),
+              search: z.string().trim().max(120).optional(),
+              page: z.number().int().min(1).optional(),
+              pageSize: z.number().int().min(1).max(100).optional(),
+            })
+            .optional()
+        )
+        .query(({ input }) => listGlpiTickets(input ?? {})),
+      details: localProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .query(({ input }) => getGlpiTicketDetails(input.id)),
+      categories: localProcedure.query(async () => {
+        try {
+          return await listGlpiTicketCategories();
+        } catch {
+          return [];
+        }
+      }),
+      create: localProcedure
+        .use(auditMiddleware)
+        .input(
+          z.object({
+            name: z.string().trim().min(1).max(255),
+            content: z.string().trim().min(1).max(20000),
+            type: z.number().int().min(1).max(2),
+            priority: z.number().int().min(1).max(6),
+            urgency: z.number().int().min(1).max(6),
+            itilcategories_id: z.number().int().positive().optional(),
+          })
+        )
+        .mutation(({ input }) => createGlpiTicket(input)),
     }),
   }),
 

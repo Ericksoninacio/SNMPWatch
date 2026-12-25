@@ -67,6 +67,7 @@ export const AUDIT_EVENTS = [
   "AI_SETTINGS_SAVED",
   "WEATHER_SETTINGS_SAVED",
   "GLPI_SETTINGS_SAVED",
+  "GLPI_TICKET_CREATED",
   "DEVICE_IDENTITY_SYNC_SAVED",
   "EMAIL_SETTINGS_SAVED",
   "EMAIL_RECIPIENT_ADDED",
@@ -236,16 +237,14 @@ export async function recordLoginFailure(username: string, ipAddress: string) {
       .set({ failedCount, lastFailedAt: new Date(), blockedUntil })
       .where(eq(loginAttempts.id, current.id));
   else
-    await db
-      .insert(loginAttempts)
-      .values({
-        usernameKey: key,
-        ipAddress,
-        failedCount,
-        firstFailedAt: new Date(),
-        lastFailedAt: new Date(),
-        blockedUntil,
-      });
+    await db.insert(loginAttempts).values({
+      usernameKey: key,
+      ipAddress,
+      failedCount,
+      firstFailedAt: new Date(),
+      lastFailedAt: new Date(),
+      blockedUntil,
+    });
   return { blocked: Boolean(blockedUntil), blockedUntil };
 }
 export async function clearLoginFailures(username: string, ipAddress: string) {

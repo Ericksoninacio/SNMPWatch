@@ -65,7 +65,10 @@ function key() {
 export function encryptGlpiSecret(value: string) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
-  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  const encrypted = Buffer.concat([
+    cipher.update(value, "utf8"),
+    cipher.final(),
+  ]);
   return [
     PREFIX,
     iv.toString("base64url"),
@@ -105,7 +108,7 @@ function normalizeBaseUrl(value: string) {
   return value.trim().replace(/\/+$/, "");
 }
 
-async function glpiRequest<T>(
+export async function glpiRequest<T>(
   baseUrl: string,
   appToken: string,
   sessionToken: string | null,
@@ -140,7 +143,7 @@ async function glpiRequest<T>(
   return body as T;
 }
 
-async function withGlpiSession<T>(
+export async function withGlpiSession<T>(
   input: { baseUrl: string; appToken: string; userToken: string },
   callback: (sessionToken: string) => Promise<T>
 ) {
@@ -154,7 +157,8 @@ async function withGlpiSession<T>(
       headers: { Authorization: `user_token ${input.userToken}` },
     }
   );
-  if (!session.session_token) throw new Error("O GLPI não retornou um token de sessão");
+  if (!session.session_token)
+    throw new Error("O GLPI não retornou um token de sessão");
   try {
     return await callback(session.session_token);
   } finally {
@@ -168,8 +172,8 @@ async function withGlpiSession<T>(
   }
 }
 
-function collectionRows<T>(value: T[] | { data?: T[] }) {
-  return Array.isArray(value) ? value : value.data ?? [];
+export function collectionRows<T>(value: T[] | { data?: T[] }) {
+  return Array.isArray(value) ? value : (value.data ?? []);
 }
 
 export async function testGlpiConnection(input: {
@@ -283,7 +287,9 @@ function computerTypeReference(row: GlpiComputer) {
   };
 }
 
-export function normalizeGlpiComputerType(value: unknown): GlpiMappedDeviceType {
+export function normalizeGlpiComputerType(
+  value: unknown
+): GlpiMappedDeviceType {
   const raw =
     typeof value === "object" && value !== null
       ? reference(value).name
@@ -300,7 +306,11 @@ export function normalizeGlpiComputerType(value: unknown): GlpiMappedDeviceType 
   if (/\b(rack mount|rackmount|rack server|blade)\b/.test(normalized))
     return "rack_mount_chassis";
   if (/\b(server|servidor)\b/.test(normalized)) return "server";
-  if (/\b(notebook|laptop|ultrabook|portatil|mobile workstation)\b/.test(normalized))
+  if (
+    /\b(notebook|laptop|ultrabook|portatil|mobile workstation)\b/.test(
+      normalized
+    )
+  )
     return "notebook";
   if (
     /\b(desktop|workstation|all in one|aio|microcomputador|micro computer|pc)\b/.test(
@@ -337,7 +347,9 @@ export function mapGlpiComputer(
     ? typeCatalog.get(typeReference.id)
     : undefined;
   const glpiTypeName =
-    typeReference.name ?? catalogType?.name ?? (typeReference.id ? `GLPI #${typeReference.id}` : null);
+    typeReference.name ??
+    catalogType?.name ??
+    (typeReference.id ? `GLPI #${typeReference.id}` : null);
   const glpiTypeId = typeReference.id ?? catalogType?.id ?? null;
   return {
     glpiId: row.id,
