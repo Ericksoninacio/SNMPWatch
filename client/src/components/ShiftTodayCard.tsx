@@ -275,19 +275,53 @@ export function ShiftTodayCard() {
                     endTime: shift?.endTime ?? null,
                     now: new Date(now),
                   });
-                  const activityInfo = activityMeta(activity);
+                  // Fora do horário: turno com horário fixo que não está ativo
+                  // neste momento e fora da janela de deslocamento (van) — a
+                  // pessoa já está em casa (fim de turno) ou ainda não saiu.
+                  // Ganha uma casa antes do nome e a linha fica atenuada, para
+                  // diferenciar de quem está trabalhando agora. Turnos
+                  // "Variável" nunca são marcados (sem horário para avaliar).
+                  const hasFixedHours = Boolean(
+                    shift?.startTime && shift?.endTime
+                  );
+                  const outsideHours =
+                    hasFixedHours &&
+                    !isCurrentShift &&
+                    activity !== "coming" &&
+                    activity !== "going-home";
+                  // O selo "Home Office" da coluna de status já indica o modo
+                  // de trabalho; um pill de casa no nome seria redundante (e
+                  // duplicaria a casa de "fora do horário").
+                  const activityInfo =
+                    activity === "coming" || activity === "going-home"
+                      ? activityMeta(activity)
+                      : null;
                   const ActivityIcon = activityInfo?.icon;
                   return (
+                    // Colunas alinhadas entre as linhas: pessoa | turno |
+                    // status. No celular o turno desce para baixo do nome e a
+                    // grade tem apenas duas colunas.
                     <div
                       key={entry.userId}
-                      className="flex items-center justify-between gap-3 px-[var(--card-padding)] py-2.5"
+                      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-[var(--card-padding)] py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem_7.5rem] sm:gap-x-4 ${
+                        outsideHours ? "opacity-60" : ""
+                      }`}
                     >
+                      {/* Coluna 1 — pessoa */}
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-xs font-semibold text-primary">
                           {initials(entry.name)}
                         </div>
                         <div className="min-w-0">
                           <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
+                            {outsideHours && (
+                              <span
+                                className="inline-flex shrink-0 text-muted-foreground"
+                                title="Fora do horário de trabalho — já em casa"
+                              >
+                                <HomeIcon className="h-3.5 w-3.5" />
+                              </span>
+                            )}
                             {entry.name}
                             {isCurrentShift && (
                               <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
@@ -304,7 +338,7 @@ export function ShiftTodayCard() {
                               </span>
                             )}
                           </p>
-                          <p className="truncate font-mono text-[10px] text-muted-foreground">
+                          <p className="truncate font-mono text-[10px] text-muted-foreground sm:hidden">
                             {entry.shiftName} · {entry.shiftHours}
                           </p>
                           {coverageNote && (
@@ -314,9 +348,14 @@ export function ShiftTodayCard() {
                           )}
                         </div>
                       </div>
+                      {/* Coluna 2 — turno (desktop) */}
+                      <p className="hidden truncate font-mono text-[11px] text-muted-foreground sm:block">
+                        {entry.shiftName} · {entry.shiftHours}
+                      </p>
+                      {/* Coluna 3 — status */}
                       <Badge
                         variant="outline"
-                        className={`shrink-0 gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
+                        className={`justify-self-end gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
                       >
                         <StatusIcon className="h-3 w-3" />
                         {meta.label}
