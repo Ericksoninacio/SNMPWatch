@@ -10,32 +10,63 @@ import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 
 function resourceTone(value: number | null) {
-  if (value === null) return { bar: "bg-slate-300", text: "text-muted-foreground" };
+  if (value === null)
+    return { bar: "bg-slate-300", text: "text-muted-foreground" };
   if (value >= 90) return { bar: "bg-red-500", text: "text-red-600" };
   if (value >= 75) return { bar: "bg-amber-500", text: "text-amber-600" };
   return { bar: "bg-emerald-500", text: "text-emerald-600" };
 }
 
-function MiniResourceBar({ label, value }: { label: string; value: number | null }) {
+function MiniResourceBar({
+  label,
+  value,
+}: {
+  label: string;
+  value: number | null;
+}) {
   const safeValue = value === null ? 0 : Math.max(0, Math.min(100, value));
   const tone = resourceTone(value);
-  return <div className="min-w-[76px] flex-1"><div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-[0.08em]"><span className="text-muted-foreground">{label}</span><span className={`font-mono text-[11px] normal-case tracking-normal ${tone.text}`}>{value === null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full transition-all ${tone.bar}`} style={{ width: `${safeValue}%` }} /></div></div>;
+  return (
+    <div className="min-w-[76px] flex-1">
+      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-[0.08em]">
+        <span className="text-muted-foreground">{label}</span>
+        <span
+          className={`font-mono text-[11px] normal-case tracking-normal ${tone.text}`}
+        >
+          {value === null
+            ? "—"
+            : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
+        </span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={`h-full rounded-full transition-all ${tone.bar}`}
+          style={{ width: `${safeValue}%` }}
+        />
+      </div>
+    </div>
+  );
 }
 
 const computerTypeLabels: Record<string, string> = {
-  hyper_v: "Hyper-V", vmware: "VMware", desktop: "Desktop", notebook: "Notebook",
-  qemu: "QEMU", docking_station: "Docking Station", rack_mount_chassis: "Rack Mount Chassis", other: "Outro",
+  hyper_v: "Hyper-V",
+  vmware: "VMware",
+  desktop: "Desktop",
+  notebook: "Notebook",
+  qemu: "QEMU",
+  docking_station: "Docking Station",
+  rack_mount_chassis: "Rack Mount Chassis",
+  other: "Outro",
 };
-
-function isLocalNetworkIp(ipAddress: string | null | undefined) {
-  return /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(ipAddress ?? "");
-}
 
 function formatAgentSilence(value: Date | string | null | undefined) {
   if (!value) return "sem contato registrado";
   const timestamp = new Date(value).getTime();
   if (Number.isNaN(timestamp)) return "sem contato registrado";
-  const elapsedMinutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
+  const elapsedMinutes = Math.max(
+    0,
+    Math.floor((Date.now() - timestamp) / 60_000)
+  );
   if (elapsedMinutes < 1) return "há menos de 1 min";
   if (elapsedMinutes < 60) return `há ${elapsedMinutes} min`;
   const elapsedHours = Math.floor(elapsedMinutes / 60);
@@ -60,7 +91,11 @@ function compareComputerNames(left: string, right: string) {
 }
 
 function hardwareHealth(device: {
-  resourceMetrics: { cpu: number | null; memory: number | null; disk: number | null };
+  resourceMetrics: {
+    cpu: number | null;
+    memory: number | null;
+    disk: number | null;
+  };
 }) {
   const values = Object.values(device.resourceMetrics).filter(
     (value): value is number => value !== null && Number.isFinite(value)
@@ -72,11 +107,15 @@ function hardwareHealth(device: {
 
 export default function WindowsComputers() {
   const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState<"all" | "online" | "pending" | "local" | "vpn">("all");
+  const [activeFilter, setActiveFilter] = useState<
+    "all" | "online" | "pending" | "local" | "vpn"
+  >("all");
   const [sortBy, setSortBy] = useState<ComputerSort>("name");
   const [healthFilter, setHealthFilter] = useState<HardwareHealthFilter>("all");
   const [, setLocation] = useLocation();
-  const overviewQuery = trpc.devices.windowsOverview.useQuery(undefined, { refetchInterval: 30_000 });
+  const overviewQuery = trpc.devices.windowsOverview.useQuery(undefined, {
+    refetchInterval: 30_000,
+  });
   const allComputers = overviewQuery.data?.computers ?? [];
   const stableComputers = useStableOrder(
     allComputers,
@@ -90,18 +129,23 @@ export default function WindowsComputers() {
         return compareComputerNames(left.name, right.name);
       if (leftValue === null) return 1;
       if (rightValue === null) return -1;
-      return rightValue - leftValue || compareComputerNames(left.name, right.name);
+      return (
+        rightValue - leftValue || compareComputerNames(left.name, right.name)
+      );
     }
   );
   const computers = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
     return stableComputers.filter(device => {
       if (device.source !== "glpi") return false;
-      const isOnline = device.status === "online" && Boolean(device.agentLastSeenAt);
+      const isOnline =
+        device.status === "online" && Boolean(device.agentLastSeenAt);
       if (activeFilter === "online" && !isOnline) return false;
       if (activeFilter === "pending" && isOnline) return false;
-      const localNetwork = isLocalNetworkIp(device.ipAddress) || (!device.ipAddress && device.networkConnectionType?.includes("REDE_LOCAL"));
-      const vpn = !isLocalNetworkIp(device.ipAddress) && (device.networkConnectionType?.includes("VPN") || (!device.networkConnectionType && isOnline && Boolean(device.ipAddress)));
+      // Classificação vem do servidor (faixas de /redes), garantindo que os
+      // filtros mostrem exatamente os mesmos totais dos cards de resumo.
+      const localNetwork = device.connectivity === "local";
+      const vpn = device.connectivity === "vpn";
       if (activeFilter === "local" && !localNetwork) return false;
       if (activeFilter === "vpn" && !vpn) return false;
       if (
@@ -125,13 +169,54 @@ export default function WindowsComputers() {
       ].some(value => value?.toLocaleLowerCase().includes(needle));
     });
   }, [activeFilter, healthFilter, search, stableComputers]);
-  const summary = overviewQuery.data?.summary ?? { imported: allComputers.length, online: 0, offlineOrPending: allComputers.length, localNetwork: 0, vpn: 0 };
+  const summary = overviewQuery.data?.summary ?? {
+    imported: allComputers.length,
+    online: 0,
+    offlineOrPending: allComputers.length,
+    localNetwork: 0,
+    vpn: 0,
+  };
   const summaryCards = [
-    { key: "all" as const, label: "Computadores importados", value: summary.imported, icon: Monitor, color: "text-primary", valueColor: "text-foreground" },
-    { key: "online" as const, label: "Online", value: summary.online, icon: ShieldCheck, color: "text-emerald-600", valueColor: "text-emerald-700" },
-    { key: "pending" as const, label: "Aguardando agente", value: summary.offlineOrPending, icon: Monitor, color: "text-amber-600", valueColor: "text-amber-700" },
-    { key: "local" as const, label: "Rede local", value: summary.localNetwork, icon: Wifi, color: "text-sky-600", valueColor: "text-sky-700" },
-    { key: "vpn" as const, label: "VPN", value: summary.vpn, icon: Globe2, color: "text-violet-600", valueColor: "text-violet-700" },
+    {
+      key: "all" as const,
+      label: "Computadores importados",
+      value: summary.imported,
+      icon: Monitor,
+      color: "text-primary",
+      valueColor: "text-foreground",
+    },
+    {
+      key: "online" as const,
+      label: "Online",
+      value: summary.online,
+      icon: ShieldCheck,
+      color: "text-emerald-600",
+      valueColor: "text-emerald-700",
+    },
+    {
+      key: "pending" as const,
+      label: "Aguardando agente",
+      value: summary.offlineOrPending,
+      icon: Monitor,
+      color: "text-amber-600",
+      valueColor: "text-amber-700",
+    },
+    {
+      key: "local" as const,
+      label: "Rede local",
+      value: summary.localNetwork,
+      icon: Wifi,
+      color: "text-sky-600",
+      valueColor: "text-sky-700",
+    },
+    {
+      key: "vpn" as const,
+      label: "VPN",
+      value: summary.vpn,
+      icon: Globe2,
+      color: "text-violet-600",
+      valueColor: "text-violet-700",
+    },
   ];
 
   return (
@@ -143,77 +228,202 @@ export default function WindowsComputers() {
         actions={
           <div className="relative w-full sm:w-[320px] lg:w-[360px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar máquina, IP, serial ou domínio..." className="h-10 rounded-xl pl-9" />
+            <Input
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Pesquisar máquina, IP, serial ou domínio..."
+              className="h-10 rounded-xl pl-9"
+            />
           </div>
         }
       />
 
-        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
-          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[220px]">
-            <span className="whitespace-nowrap">Ordenar por</span>
-            <select
-              value={sortBy}
-              onChange={event => setSortBy(event.target.value as ComputerSort)}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
-              aria-label="Ordenar computadores por"
-            >
-              <option value="name">Nome (A-Z)</option>
-              <option value="cpu">Uso de CPU (maior primeiro)</option>
-              <option value="memory">Uso de RAM (maior primeiro)</option>
-              <option value="disk">Uso de Disco (maior primeiro)</option>
-            </select>
-          </label>
-          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[180px]">
-            <span className="whitespace-nowrap">Saúde</span>
-            <select
-              value={healthFilter}
-              onChange={event =>
-                setHealthFilter(event.target.value as HardwareHealthFilter)
-              }
-              className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
-              aria-label="Filtrar saúde do hardware"
-            >
-              <option value="all">Todos</option>
-              <option value="healthy">Saudável</option>
-              <option value="alert">Alerta / crítico</option>
-            </select>
-          </label>
-          <p className="text-xs text-muted-foreground">
-            CPU, RAM e disco: alerta a partir de 75% e crítico a partir de 90%.
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[220px]">
+          <span className="whitespace-nowrap">Ordenar por</span>
+          <select
+            value={sortBy}
+            onChange={event => setSortBy(event.target.value as ComputerSort)}
+            className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+            aria-label="Ordenar computadores por"
+          >
+            <option value="name">Nome (A-Z)</option>
+            <option value="cpu">Uso de CPU (maior primeiro)</option>
+            <option value="memory">Uso de RAM (maior primeiro)</option>
+            <option value="disk">Uso de Disco (maior primeiro)</option>
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[180px]">
+          <span className="whitespace-nowrap">Saúde</span>
+          <select
+            value={healthFilter}
+            onChange={event =>
+              setHealthFilter(event.target.value as HardwareHealthFilter)
+            }
+            className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+            aria-label="Filtrar saúde do hardware"
+          >
+            <option value="all">Todos</option>
+            <option value="healthy">Saudável</option>
+            <option value="alert">Alerta / crítico</option>
+          </select>
+        </label>
+        <p className="text-xs text-muted-foreground">
+          CPU, RAM e disco: alerta a partir de 75% e crítico a partir de 90%.
+        </p>
+      </div>
 
-        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {summaryCards.map(({ key, label, value, icon: Icon, color, valueColor }) => (
-            <Card key={key} role="button" tabIndex={0} onClick={() => setActiveFilter(key)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setActiveFilter(key); }} className={`cursor-pointer rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeFilter === key ? "border-primary bg-primary/[0.04] shadow-sm ring-1 ring-primary/30" : ""}`} title={`Filtrar por: ${label}`}>
-              <CardContent className="flex items-center gap-4 p-5"><Icon className={`h-8 w-8 ${color}`} /><div><p className="text-xs text-muted-foreground">{label}</p><p className={`text-2xl font-semibold ${valueColor}`}>{value}</p></div></CardContent>
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {summaryCards.map(
+          ({ key, label, value, icon: Icon, color, valueColor }) => (
+            <Card
+              key={key}
+              role="button"
+              tabIndex={0}
+              onClick={() => setActiveFilter(key)}
+              onKeyDown={event => {
+                if (event.key === "Enter" || event.key === " ")
+                  setActiveFilter(key);
+              }}
+              className={`cursor-pointer rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeFilter === key ? "border-primary bg-primary/[0.04] shadow-sm ring-1 ring-primary/30" : ""}`}
+              title={`Filtrar por: ${label}`}
+            >
+              <CardContent className="flex items-center gap-4 p-5">
+                <Icon className={`h-8 w-8 ${color}`} />
+                <div>
+                  <p className="text-xs text-muted-foreground">{label}</p>
+                  <p className={`text-2xl font-semibold ${valueColor}`}>
+                    {value}
+                  </p>
+                </div>
+              </CardContent>
             </Card>
-          ))}
-        </div>
+          )
+        )}
+      </div>
 
-        <Card className="rounded-2xl border-border bg-card">
-          <CardHeader className="border-b border-muted px-6 py-5">
-            <CardTitle className="text-lg">Inventário de computadores</CardTitle>
-            <p className="mt-1 text-sm text-muted-foreground">A origem patrimonial é o GLPI. CPU, RAM, discos, SMART, temperatura e alertas serão preenchidos pelo agente Windows.</p>
-            {activeFilter !== "all" && <button type="button" onClick={() => setActiveFilter("all")} className="mt-3 text-xs font-medium text-primary hover:underline">Remover filtro e mostrar todos</button>}
-          </CardHeader>
-          <CardContent className="p-0">
-            {overviewQuery.isLoading ? <p className="p-6 text-sm text-muted-foreground">Carregando computadores…</p> : computers.length === 0 ? <p className="p-6 text-sm text-muted-foreground">Nenhum computador importado do GLPI encontrado.</p> : (
-              <div className="divide-y divide-border">
-                {computers.map(device => (
-                  <div key={device.id} role="button" tabIndex={0} onClick={() => setLocation(`/computadores/${device.id}`)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setLocation(`/computadores/${device.id}`); }} className="grid cursor-pointer gap-4 px-6 py-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid-cols-[1.3fr_.8fr_1fr_1fr_1.35fr_auto] lg:items-center" title="Abrir detalhes do computador">
-                    <div className="min-w-0"><p className="truncate font-semibold text-foreground">{device.name}</p><p className="mt-1 text-xs text-muted-foreground">{device.manufacturer || "Fabricante não informado"}{device.model ? ` · ${device.model}` : ""}</p></div>
-                    <div><p className="text-xs text-muted-foreground">Tipo</p><p className="mt-1 text-sm text-foreground">{computerTypeLabels[device.deviceType] || "Outro"}</p></div>
-                    <div><p className="text-xs text-muted-foreground">IP / serial</p><p className="mt-1 text-sm text-foreground">{device.ipAddress || "IP não informado"}</p><p className="text-xs text-muted-foreground">{device.serialNumber || "Serial não informado"}</p></div>
-                    <div><p className="text-xs text-muted-foreground">Sistema / domínio</p><p className="mt-1 text-sm text-foreground">{device.osName || "Windows não informado"}{device.osVersion ? ` · ${device.osVersion}` : ""}</p><p className="text-xs text-muted-foreground">{device.domainName || "Domínio não informado"}</p></div>
-                    <div className="min-w-0"><p className="mb-2 text-xs text-muted-foreground">Saúde do Hardware</p><div className="flex flex-wrap items-center gap-x-3 gap-y-2"><MiniResourceBar label="CPU" value={device.resourceMetrics.cpu} /><MiniResourceBar label="RAM" value={device.resourceMetrics.memory} /><MiniResourceBar label="Disco" value={device.resourceMetrics.disk} /></div></div>
-                    {device.status === "online" && device.agentLastSeenAt ? <Badge variant="outline" className="border-emerald-300 text-emerald-700">Online</Badge> : <Badge variant="outline" className="flex h-auto flex-col items-start gap-0.5 text-muted-foreground"><span>Aguardando agente</span><span className="text-[10px] font-normal">{formatAgentSilence(device.agentLastSeenAt ?? device.lastCheckedAt)}</span></Badge>}
+      <Card className="rounded-2xl border-border bg-card">
+        <CardHeader className="border-b border-muted px-6 py-5">
+          <CardTitle className="text-lg">Inventário de computadores</CardTitle>
+          <p className="mt-1 text-sm text-muted-foreground">
+            A origem patrimonial é o GLPI. CPU, RAM, discos, SMART, temperatura
+            e alertas serão preenchidos pelo agente Windows.
+          </p>
+          {activeFilter !== "all" && (
+            <button
+              type="button"
+              onClick={() => setActiveFilter("all")}
+              className="mt-3 text-xs font-medium text-primary hover:underline"
+            >
+              Remover filtro e mostrar todos
+            </button>
+          )}
+        </CardHeader>
+        <CardContent className="p-0">
+          {overviewQuery.isLoading ? (
+            <p className="p-6 text-sm text-muted-foreground">
+              Carregando computadores…
+            </p>
+          ) : computers.length === 0 ? (
+            <p className="p-6 text-sm text-muted-foreground">
+              Nenhum computador importado do GLPI encontrado.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {computers.map(device => (
+                <div
+                  key={device.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setLocation(`/computadores/${device.id}`)}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" || event.key === " ")
+                      setLocation(`/computadores/${device.id}`);
+                  }}
+                  className="grid cursor-pointer gap-4 px-6 py-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid-cols-[1.3fr_.8fr_1fr_1fr_1.35fr_auto] lg:items-center"
+                  title="Abrir detalhes do computador"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-foreground">
+                      {device.name}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {device.manufacturer || "Fabricante não informado"}
+                      {device.model ? ` · ${device.model}` : ""}
+                    </p>
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Tipo</p>
+                    <p className="mt-1 text-sm text-foreground">
+                      {computerTypeLabels[device.deviceType] || "Outro"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">IP / serial</p>
+                    <p className="mt-1 text-sm text-foreground">
+                      {device.ipAddress || "IP não informado"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {device.serialNumber || "Serial não informado"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      Sistema / domínio
+                    </p>
+                    <p className="mt-1 text-sm text-foreground">
+                      {device.osName || "Windows não informado"}
+                      {device.osVersion ? ` · ${device.osVersion}` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {device.domainName || "Domínio não informado"}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Saúde do Hardware
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <MiniResourceBar
+                        label="CPU"
+                        value={device.resourceMetrics.cpu}
+                      />
+                      <MiniResourceBar
+                        label="RAM"
+                        value={device.resourceMetrics.memory}
+                      />
+                      <MiniResourceBar
+                        label="Disco"
+                        value={device.resourceMetrics.disk}
+                      />
+                    </div>
+                  </div>
+                  {device.status === "online" && device.agentLastSeenAt ? (
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-300 text-emerald-700"
+                    >
+                      Online
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="flex h-auto flex-col items-start gap-0.5 text-muted-foreground"
+                    >
+                      <span>Aguardando agente</span>
+                      <span className="text-[10px] font-normal">
+                        {formatAgentSilence(
+                          device.agentLastSeenAt ?? device.lastCheckedAt
+                        )}
+                      </span>
+                    </Badge>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </DashboardLayout>
   );
 }

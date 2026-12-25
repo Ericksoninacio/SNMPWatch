@@ -1855,6 +1855,7 @@ export const appRouter = router({
           cidr: ipv4CidrSchema,
           name: z.string().trim().max(120).optional(),
           description: z.string().trim().max(500).optional(),
+          scope: z.enum(["local", "remoto"]).default("local"),
         })
       )
       .mutation(async ({ input }) =>
@@ -1862,6 +1863,7 @@ export const appRouter = router({
           cidr: input.cidr,
           name: input.name || null,
           description: input.description || null,
+          scope: input.scope,
         })
       ),
     update: localProcedure
@@ -1871,6 +1873,7 @@ export const appRouter = router({
           cidr: ipv4CidrSchema,
           name: z.string().trim().max(120).optional(),
           description: z.string().trim().max(500).optional(),
+          scope: z.enum(["local", "remoto"]).optional(),
         })
       )
       .mutation(async ({ input }) => {
@@ -1879,6 +1882,7 @@ export const appRouter = router({
           cidr: values.cidr,
           name: values.name || null,
           description: values.description || null,
+          ...(values.scope ? { scope: values.scope } : {}),
         });
       }),
     delete: localProcedure

@@ -448,6 +448,14 @@ export const networkRanges = sqliteTable("networkRanges", {
   cidr: text("cidr").notNull().unique(),
   name: text("name"),
   description: text("description"),
+  /**
+   * Escopo da faixa para a classificação de computadores: faixas "local"
+   * contam em "Rede local" e "remoto" em "Remoto / VPN". Definição dinâmica
+   * feita nesta tela — sem faixas fixas no código.
+   */
+  scope: text("scope", { enum: ["local", "remoto"] })
+    .default("local")
+    .notNull(),
   enabled: integer("enabled").default(1).notNull(),
   lastDiscoveryAt: timestamp("lastDiscoveryAt"),
   createdAt: timestamp("createdAt").default(now).notNull(),

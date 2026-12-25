@@ -370,29 +370,108 @@ export async function listDevices() {
     .orderBy(asc(devices.id));
 }
 
-const GLPI_LOCAL_IP_PATTERN =
-  /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/;
+/** Escopo de uma faixa de rede cadastrada em /redes (redes monitoradas). */
+export type NetworkRangeScope = "local" | "remoto";
+
+type NetworkScopeRange = {
+  cidr: string;
+  scope: NetworkRangeScope;
+};
+
+function ipToInt(ip: string): number | null {
+  const parts = ip.trim().split(".");
+  if (parts.length !== 4) return null;
+  let value = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const octet = Number(part);
+    if (octet > 255) return null;
+    value = value * 256 + octet;
+  }
+  return value;
+}
+
+/**
+ * Verifica se um endereço IPv4 pertence a uma faixa CIDR (ex.:
+ * "172.15.20.0/24"). Função pura e testável, base da classificação de
+ * computadores entre Rede local e Remoto (VPN).
+ */
+export function ipInCidr(ip: string, cidr: string): boolean {
+  const [network, prefixRaw] = (cidr ?? "").trim().split("/");
+  if (!network || !prefixRaw) return false;
+  const prefix = Number(prefixRaw);
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+  const ipInt = ipToInt(ip);
+  const networkInt = ipToInt(network);
+  if (ipInt === null || networkInt === null) return false;
+  if (prefix === 0) return true;
+  const mask = (0xffffffff << (32 - prefix)) >>> 0;
+  return (ipInt & mask) === (networkInt & mask);
+}
+
+/**
+ * Escopo da faixa à qual o IP pertence. Se cair em mais de uma faixa,
+ * "local" tem prioridade. Null quando o IP não pertence a nenhuma.
+ */
+export function matchIpRangeScope(
+  ip: string,
+  ranges: NetworkScopeRange[]
+): NetworkRangeScope | null {
+  let matchedRemoto = false;
+  for (const range of ranges) {
+    if (!ipInCidr(ip, range.cidr)) continue;
+    if (range.scope === "local") return "local";
+    matchedRemoto = true;
+  }
+  return matchedRemoto ? "remoto" : null;
+}
+
+/**
+ * Faixas ativas (habilitadas) cadastradas em /redes. Consultado a cada
+ * chamada — sem cache — para que alterações feitas na tela se reflitam
+ * imediatamente na próxima atualização, sem reiniciar o servidor.
+ */
+export async function listActiveNetworkScopes(): Promise<NetworkScopeRange[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      cidr: networkRanges.cidr,
+      scope: networkRanges.scope,
+    })
+    .from(networkRanges)
+    .where(eq(networkRanges.enabled, 1));
+  return rows.map(row => ({ cidr: row.cidr, scope: row.scope }));
+}
 
 /**
  * Classifica a conectividade de um computador GLPI para os contadores
  * "Rede local" e "VPN". A mesma regra é usada pela página /computadores e
  * pelo endpoint público da TV, garantindo contagem idêntica nos dois
- * lugares. Rede local tem prioridade sobre VPN.
+ * lugares.
+ *
+ * Prioridade: faixas cadastradas em /redes (dinâmicas, sem faixa fixa no
+ * código) > tipo de conexão informado pelo agente > heurística legítima
+ * (equipamento online com IP fora de qualquer faixa cadastrada).
  */
 export function classifyGlpiConnectivity(input: {
   ipAddress: string | null | undefined;
   status: string;
   agentLastSeenAt: Date | null;
   connectionType: string | null | undefined;
+  ranges: NetworkScopeRange[];
 }): "local" | "vpn" | "other" {
   const connection = input.connectionType ?? "";
   const isOnline = input.status === "online" && Boolean(input.agentLastSeenAt);
-  const ip = input.ipAddress ?? "";
-  const localIp = GLPI_LOCAL_IP_PATTERN.test(ip);
-  const isLocal = localIp || (!ip && connection.includes("REDE_LOCAL"));
+  const ip = (input.ipAddress ?? "").trim();
+  const scope = ip ? matchIpRangeScope(ip, input.ranges) : null;
+  const isLocal =
+    scope === "local" || (!ip && connection.includes("REDE_LOCAL"));
   const isVpn =
-    !localIp &&
-    (connection.includes("VPN") || (!connection && isOnline && Boolean(ip)));
+    !isLocal &&
+    (scope === "remoto" ||
+      connection.includes("VPN") ||
+      (!connection && isOnline && Boolean(ip)));
   if (isLocal) return "local";
   if (isVpn) return "vpn";
   return "other";
@@ -433,6 +512,7 @@ export async function countGlpiConnectivity(): Promise<GlpiConnectivitySummary> 
   const connectionByDevice = new Map<number, string>();
   for (const row of connectionRows)
     connectionByDevice.set(row.deviceId, row.valueText ?? "");
+  const activeRanges = await listActiveNetworkScopes();
   let localNetwork = 0;
   let vpn = 0;
   for (const device of computers) {
@@ -441,6 +521,7 @@ export async function countGlpiConnectivity(): Promise<GlpiConnectivitySummary> 
       status: device.status,
       agentLastSeenAt: device.agentLastSeenAt,
       connectionType: connectionByDevice.get(device.id) ?? "",
+      ranges: activeRanges,
     });
     if (classification === "local") localNetwork += 1;
     else if (classification === "vpn") vpn += 1;
@@ -497,8 +578,10 @@ export async function getWindowsComputerOverview() {
     current.push(metric);
     byDevice.set(metric.deviceId, current);
   }
+  const activeRanges = await listActiveNetworkScopes();
   let localNetwork = 0;
   let vpn = 0;
+  const connectivityByDevice = new Map<number, "local" | "vpn" | "other">();
   for (const device of computers) {
     const values = byDevice.get(device.id) ?? [];
     const connection =
@@ -509,7 +592,9 @@ export async function getWindowsComputerOverview() {
       status: device.status,
       agentLastSeenAt: device.agentLastSeenAt,
       connectionType: connection,
+      ranges: activeRanges,
     });
+    connectivityByDevice.set(device.id, classification);
     if (classification === "local") localNetwork += 1;
     else if (classification === "vpn") vpn += 1;
   }
@@ -538,6 +623,7 @@ export async function getWindowsComputerOverview() {
         disk: diskMetric?.valueNumeric ?? null,
       },
       networkConnectionType,
+      connectivity: connectivityByDevice.get(device.id) ?? "other",
     };
   });
   return {
@@ -579,7 +665,9 @@ export async function createNetworkRange(input: InsertNetworkRange) {
 
 export async function updateNetworkRange(
   id: number,
-  input: Pick<InsertNetworkRange, "cidr" | "name" | "description">
+  input: Pick<InsertNetworkRange, "cidr" | "name" | "description"> & {
+    scope?: NetworkRangeScope;
+  }
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

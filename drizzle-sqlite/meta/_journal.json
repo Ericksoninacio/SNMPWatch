@@ -211,6 +211,13 @@
       "when": 1798260000000,
       "tag": "0029_user_vacations",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798320000000,
+      "tag": "0030_network_range_scope",
+      "breakpoints": true
     }
   ]
 }

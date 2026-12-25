@@ -1,0 +1,1 @@
+ALTER TABLE `networkRanges` ADD COLUMN `scope` text DEFAULT 'local' NOT NULL;
