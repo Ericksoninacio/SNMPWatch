@@ -289,8 +289,8 @@ export function ShiftTodayCard() {
                     !isCurrentShift &&
                     activity !== "coming" &&
                     activity !== "going-home";
-                  // O selo "Home Office" da coluna de status já indica o modo
-                  // de trabalho; um pill de casa no nome seria redundante (e
+                  // O selo "Home Office" à direita já indica o modo de
+                  // trabalho; um pill de casa no nome seria redundante (e
                   // duplicaria a casa de "fora do horário").
                   const activityInfo =
                     activity === "coming" || activity === "going-home"
@@ -298,16 +298,12 @@ export function ShiftTodayCard() {
                       : null;
                   const ActivityIcon = activityInfo?.icon;
                   return (
-                    // Colunas alinhadas entre as linhas: pessoa | turno |
-                    // status. No celular o turno desce para baixo do nome e a
-                    // grade tem apenas duas colunas.
                     <div
                       key={entry.userId}
-                      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-[var(--card-padding)] py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem_7.5rem] sm:gap-x-4 ${
+                      className={`flex items-center justify-between gap-3 px-[var(--card-padding)] py-2.5 ${
                         outsideHours ? "opacity-60" : ""
                       }`}
                     >
-                      {/* Coluna 1 — pessoa */}
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-xs font-semibold text-primary">
                           {initials(entry.name)}
@@ -338,7 +334,7 @@ export function ShiftTodayCard() {
                               </span>
                             )}
                           </p>
-                          <p className="truncate font-mono text-[10px] text-muted-foreground sm:hidden">
+                          <p className="truncate font-mono text-[10px] text-muted-foreground">
                             {entry.shiftName} · {entry.shiftHours}
                           </p>
                           {coverageNote && (
@@ -348,14 +344,9 @@ export function ShiftTodayCard() {
                           )}
                         </div>
                       </div>
-                      {/* Coluna 2 — turno (desktop) */}
-                      <p className="hidden truncate font-mono text-[11px] text-muted-foreground sm:block">
-                        {entry.shiftName} · {entry.shiftHours}
-                      </p>
-                      {/* Coluna 3 — status */}
                       <Badge
                         variant="outline"
-                        className={`justify-self-end gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
+                        className={`shrink-0 gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
                       >
                         <StatusIcon className="h-3 w-3" />
                         {meta.label}
