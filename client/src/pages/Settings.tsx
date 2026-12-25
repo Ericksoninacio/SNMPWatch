@@ -38,6 +38,7 @@ import {
   Database,
   Download,
   Droplets,
+  Globe,
   LocateFixed,
   Mail,
   MapPin,
@@ -535,6 +536,111 @@ function EnvironmentAlertSettingsCard() {
   );
 }
 
+function ServerNetworkInfoCard() {
+  const [refreshPublicIp, setRefreshPublicIp] = useState(false);
+  const networkQuery = trpc.system.networkInfo.useQuery(
+    { refresh: refreshPublicIp },
+    {
+      refetchOnWindowFocus: false,
+      placeholderData: previousData => previousData,
+    }
+  );
+  const info = networkQuery.data;
+  const localAddresses = info?.localAddresses ?? [];
+  return (
+    <Card className="rounded-2xl border-border bg-card">
+      <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
+        <div>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Globe className="h-5 w-5 text-primary" /> Endereços de rede do
+            servidor
+          </CardTitle>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+            O IP público é o endereço que a internet vê para este servidor
+            (consultado em serviço externo e reconsultado no máximo a cada 5
+            minutos); os IPs privados são as interfaces de rede locais. Útil
+            para liberar acessos, configurar firewall ou acesso remoto.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0 rounded-xl"
+          disabled={networkQuery.isFetching}
+          onClick={() => {
+            // Primeira mudança de input já força a consulta; cliques
+            // seguintes refazem a requisição (o servidor ignora o cache).
+            if (refreshPublicIp) void networkQuery.refetch();
+            else setRefreshPublicIp(true);
+          }}
+        >
+          <RefreshCw
+            className={`mr-2 h-4 w-4 ${networkQuery.isFetching ? "animate-spin" : ""}`}
+          />
+          Atualizar
+        </Button>
+      </CardHeader>
+      <CardContent className="grid gap-4 p-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-muted/20 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            IP público
+          </p>
+          {networkQuery.isLoading ? (
+            <p className="mt-2 text-sm text-muted-foreground">Consultando…</p>
+          ) : info?.publicIp ? (
+            <>
+              <p className="mt-1 font-mono text-xl font-semibold text-foreground">
+                {info.publicIp}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Fonte: {info.publicIpSource} · consultado às{" "}
+                {new Date(info.checkedAt).toLocaleTimeString("pt-BR", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+              Indisponível: {info?.publicIpError ?? "sem resposta"} — verifique
+              a saída à Internet do servidor.
+            </p>
+          )}
+        </div>
+        <div className="rounded-xl border border-border bg-muted/20 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            IPs privados (rede local)
+          </p>
+          {networkQuery.isLoading ? (
+            <p className="mt-2 text-sm text-muted-foreground">Carregando…</p>
+          ) : localAddresses.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Nenhuma interface IPv4 local encontrada.
+            </p>
+          ) : (
+            <ul className="mt-1 divide-y divide-border">
+              {localAddresses.map(address => (
+                <li
+                  key={`${address.interface}-${address.address}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-1.5"
+                >
+                  <span className="font-mono text-sm font-medium text-foreground">
+                    {address.address}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {address.interface} · máscara {address.netmask}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const requestedTab = new URLSearchParams(window.location.search).get("tab");
   const defaultTab =
@@ -870,6 +976,7 @@ export default function Settings() {
         </TabsList>
         <TabsContent value="general">
           <div className="space-y-6">
+            <ServerNetworkInfoCard />
             <LiquidGlassSettingsCard />
             <EnvironmentAlertSettingsCard />
             <Card className="rounded-2xl border-border bg-card">
