@@ -1,0 +1,531 @@
+import { and, asc, eq } from "drizzle-orm";
+import {
+  shiftCoverages,
+  userShiftDays,
+  users,
+  workShifts,
+  type ShiftCoverage,
+  type User,
+  type UserShiftDay,
+  type WorkShift,
+} from "../drizzle/schema";
+import { getDb } from "./db";
+
+/** Status de um dia da semana na escala do funcionário. */
+export type ShiftDayStatus = "work" | "home" | "off";
+
+export const WEEKDAY_LABELS_PT = [
+  "Domingo",
+  "Segunda-feira",
+  "Terça-feira",
+  "Quarta-feira",
+  "Quinta-feira",
+  "Sexta-feira",
+  "Sábado",
+] as const;
+
+export const WEEKDAY_SHORT_PT = [
+  "Dom",
+  "Seg",
+  "Ter",
+  "Qua",
+  "Qui",
+  "Sex",
+  "Sáb",
+] as const;
+
+const SHIFT_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function isValidShiftTime(value: string | null | undefined) {
+  return value === null || value === undefined || value === ""
+    ? true
+    : SHIFT_TIME_PATTERN.test(value);
+}
+
+/** Padrão 5x2: dias úteis presenciais, fins de semana de folga. */
+export function defaultShiftDayStatus(weekday: number): ShiftDayStatus {
+  return weekday >= 1 && weekday <= 5 ? "work" : "off";
+}
+
+export function effectiveShiftDayStatus(
+  override: ShiftDayStatus | null | undefined,
+  weekday: number
+): ShiftDayStatus {
+  return override ?? defaultShiftDayStatus(weekday);
+}
+
+export function shiftEmployeeName(
+  employee: Pick<User, "id" | "name" | "username">
+) {
+  return (
+    employee.name?.trim() ||
+    employee.username?.trim() ||
+    `Usuário ${employee.id}`
+  );
+}
+
+export function shiftHoursLabel(shift: {
+  startTime: string | null;
+  endTime: string | null;
+}) {
+  if (!shift.startTime || !shift.endTime) return "Variável";
+  return `${shift.startTime} - ${shift.endTime}`;
+}
+
+/**
+ * Indica se o turno está ativo no instante informado. Turnos que terminam
+ * antes de começar atravessam a meia-noite (ex.: 23:30 - 07:30). Turnos sem
+ * horário fixo ("Variável") nunca são marcados como ativos.
+ */
+export function isShiftActiveAt(
+  shift: { startTime: string | null; endTime: string | null },
+  now: Date
+) {
+  if (!shift.startTime || !shift.endTime) return false;
+  const [startHour, startMinute] = shift.startTime.split(":").map(Number);
+  const [endHour, endMinute] = shift.endTime.split(":").map(Number);
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const startMinutes = startHour * 60 + startMinute;
+  const endMinutes = endHour * 60 + endMinute;
+  if (startMinutes === endMinutes) return true;
+  if (endMinutes > startMinutes)
+    return nowMinutes >= startMinutes && nowMinutes < endMinutes;
+  return nowMinutes >= startMinutes || nowMinutes < endMinutes;
+}
+
+export type ShiftOverviewShift = {
+  id: number;
+  name: string;
+  startTime: string | null;
+  endTime: string | null;
+  hoursLabel: string;
+  isActive: boolean;
+};
+
+export type ShiftCoverageRule = {
+  id: number;
+  weekday: number;
+  coverUserId: number;
+  coveredUserId: number;
+  coverName: string;
+  coveredName: string;
+};
+
+export type ShiftOverviewEmployee = {
+  id: number;
+  name: string | null;
+  username: string | null;
+  isActive: boolean;
+  shiftId: number | null;
+  shiftName: string | null;
+  shiftHours: string | null;
+  /** Status efetivo de cada dia da semana (0 = domingo … 6 = sábado). */
+  days: ShiftDayStatus[];
+  /** Indica os dias com ajuste manual salvo (folga ou home office). */
+  overriddenDays: boolean[];
+  /** Regras em que este funcionário cobre outra pessoa. */
+  covering: ShiftCoverageRule[];
+  /** Regras em que outra pessoa cobre este funcionário. */
+  coveredBy: ShiftCoverageRule[];
+};
+
+export type ShiftTodayEntry = {
+  userId: number;
+  name: string;
+  username: string | null;
+  shiftId: number | null;
+  shiftName: string;
+  shiftHours: string;
+  status: ShiftDayStatus;
+  /** Nomes das pessoas cobertas neste dia da semana. */
+  covering: string[];
+  /** Nomes de quem cobre este funcionário neste dia da semana. */
+  coveredBy: string[];
+};
+
+export type ShiftOverview = {
+  shifts: ShiftOverviewShift[];
+  employees: ShiftOverviewEmployee[];
+  coverages: ShiftCoverageRule[];
+  today: {
+    weekday: number;
+    dateLabel: string;
+    currentShiftIds: number[];
+    entries: ShiftTodayEntry[];
+  };
+};
+
+export type ShiftOverviewInput = {
+  shifts: Array<
+    Pick<WorkShift, "id" | "name" | "startTime" | "endTime" | "isActive">
+  >;
+  employees: Array<
+    Pick<User, "id" | "name" | "username" | "isActive" | "shiftId">
+  >;
+  dayRows: Array<Pick<UserShiftDay, "userId" | "weekday" | "status">>;
+  coverages: Array<
+    Pick<ShiftCoverage, "id" | "coverUserId" | "coveredUserId" | "weekday">
+  >;
+  now: Date;
+};
+
+/**
+ * Monta a visão completa da escala: turnos, funcionários com a grade semanal
+ * efetiva, regras de cobertura e o retrato do dia (quem trabalha, quem está
+ * home office e quem cobre quem). Cobertura torna o cobridor presencial no
+ * dia da semana configurado, sem alterar o status de folga do coberto.
+ */
+export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
+  const { shifts, employees, dayRows, coverages, now } = input;
+  const shiftById = new Map(shifts.map(shift => [shift.id, shift]));
+  const employeeById = new Map(
+    employees.map(employee => [employee.id, employee])
+  );
+
+  const dayOverride = new Map<string, ShiftDayStatus>();
+  for (const row of dayRows)
+    dayOverride.set(`${row.userId}:${row.weekday}`, row.status);
+
+  const rules: ShiftCoverageRule[] = coverages
+    .map(coverage => {
+      const cover = employeeById.get(coverage.coverUserId);
+      const covered = employeeById.get(coverage.coveredUserId);
+      if (!cover || !covered) return null;
+      return {
+        id: coverage.id,
+        weekday: coverage.weekday,
+        coverUserId: coverage.coverUserId,
+        coveredUserId: coverage.coveredUserId,
+        coverName: shiftEmployeeName(cover),
+        coveredName: shiftEmployeeName(covered),
+      } satisfies ShiftCoverageRule;
+    })
+    .filter((rule): rule is ShiftCoverageRule => rule !== null)
+    .sort(
+      (left, right) =>
+        left.weekday - right.weekday ||
+        left.coverName.localeCompare(right.coverName, "pt-BR")
+    );
+
+  const employeeOverviews: ShiftOverviewEmployee[] = employees
+    .map(employee => {
+      const shift =
+        employee.shiftId !== null ? shiftById.get(employee.shiftId) : undefined;
+      const days: ShiftDayStatus[] = [];
+      const overriddenDays: boolean[] = [];
+      for (let weekday = 0; weekday <= 6; weekday += 1) {
+        const override = dayOverride.get(`${employee.id}:${weekday}`) ?? null;
+        days.push(effectiveShiftDayStatus(override, weekday));
+        overriddenDays.push(override !== null);
+      }
+      return {
+        id: employee.id,
+        name: employee.name,
+        username: employee.username,
+        isActive: employee.isActive === 1,
+        shiftId: shift ? employee.shiftId : null,
+        shiftName: shift?.name ?? null,
+        shiftHours: shift ? shiftHoursLabel(shift) : null,
+        days,
+        overriddenDays,
+        covering: rules.filter(rule => rule.coverUserId === employee.id),
+        coveredBy: rules.filter(rule => rule.coveredUserId === employee.id),
+      } satisfies ShiftOverviewEmployee;
+    })
+    .sort((left, right) => left.id - right.id);
+
+  const weekday = now.getDay();
+  const entries: ShiftTodayEntry[] = employeeOverviews
+    .filter(employee => employee.isActive && employee.shiftId !== null)
+    .map(employee => {
+      const covering = rules.filter(
+        rule => rule.weekday === weekday && rule.coverUserId === employee.id
+      );
+      const coveredBy = rules.filter(
+        rule => rule.weekday === weekday && rule.coveredUserId === employee.id
+      );
+      // Cobertura coloca o cobridor presencial no posto, mesmo que o dia
+      // dele estivesse livre na grade pessoal.
+      const status: ShiftDayStatus =
+        covering.length > 0 ? "work" : employee.days[weekday];
+      return {
+        userId: employee.id,
+        name: shiftEmployeeName(employee),
+        username: employee.username,
+        shiftId: employee.shiftId,
+        shiftName: employee.shiftName ?? "Sem turno",
+        shiftHours: employee.shiftHours ?? "—",
+        status,
+        covering: covering.map(rule => rule.coveredName),
+        coveredBy: coveredBy.map(rule => rule.coverName),
+      } satisfies ShiftTodayEntry;
+    })
+    .sort((left, right) => {
+      const shiftOrder = (value: number | null) =>
+        value === null ? Number.MAX_SAFE_INTEGER : value;
+      if (shiftOrder(left.shiftId) !== shiftOrder(right.shiftId))
+        return shiftOrder(left.shiftId) - shiftOrder(right.shiftId);
+      return left.name.localeCompare(right.name, "pt-BR");
+    });
+
+  return {
+    shifts: shifts.map(shift => ({
+      id: shift.id,
+      name: shift.name,
+      startTime: shift.startTime,
+      endTime: shift.endTime,
+      hoursLabel: shiftHoursLabel(shift),
+      isActive: shift.isActive === 1,
+    })),
+    employees: employeeOverviews,
+    coverages: rules,
+    today: {
+      weekday,
+      dateLabel: now.toLocaleDateString("pt-BR", {
+        weekday: "long",
+        day: "2-digit",
+        month: "long",
+      }),
+      currentShiftIds: shifts
+        .filter(shift => shift.isActive === 1 && isShiftActiveAt(shift, now))
+        .map(shift => shift.id),
+      entries,
+    },
+  };
+}
+
+function isUniqueConstraintError(error: unknown) {
+  return (
+    error instanceof Error && /UNIQUE constraint failed/i.test(error.message)
+  );
+}
+
+function assertShiftTimes(startTime: string | null, endTime: string | null) {
+  if (!isValidShiftTime(startTime) || !isValidShiftTime(endTime))
+    throw new Error("Horário inválido. Use o formato HH:MM (24 horas)");
+  if (
+    (startTime === null || startTime === "") !==
+    (endTime === null || endTime === "")
+  )
+    throw new Error(
+      "Informe início e fim do turno ou deixe ambos vazios para horário variável"
+    );
+}
+
+async function ensureUserExists(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (rows.length === 0) throw new Error("Usuário não encontrado");
+}
+
+export async function listWorkShifts(): Promise<WorkShift[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(workShifts).orderBy(asc(workShifts.id));
+}
+
+export async function createWorkShift(input: {
+  name: string;
+  startTime: string | null;
+  endTime: string | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const name = input.name.trim();
+  if (!name) throw new Error("Informe o nome do turno");
+  assertShiftTimes(input.startTime, input.endTime);
+  try {
+    await db
+      .insert(workShifts)
+      .values({
+        name,
+        startTime: input.startTime || null,
+        endTime: input.endTime || null,
+      })
+      .run();
+  } catch (error) {
+    if (isUniqueConstraintError(error))
+      throw new Error("Já existe um turno com esse nome");
+    throw error;
+  }
+  const rows = await db
+    .select()
+    .from(workShifts)
+    .where(eq(workShifts.name, name))
+    .limit(1);
+  return rows[0];
+}
+
+export async function updateWorkShift(
+  id: number,
+  input: { name: string; startTime: string | null; endTime: string | null }
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const name = input.name.trim();
+  if (!name) throw new Error("Informe o nome do turno");
+  assertShiftTimes(input.startTime, input.endTime);
+  const existing = await db
+    .select()
+    .from(workShifts)
+    .where(eq(workShifts.id, id))
+    .limit(1);
+  if (existing.length === 0) throw new Error("Turno não encontrado");
+  try {
+    await db
+      .update(workShifts)
+      .set({
+        name,
+        startTime: input.startTime || null,
+        endTime: input.endTime || null,
+      })
+      .where(eq(workShifts.id, id));
+  } catch (error) {
+    if (isUniqueConstraintError(error))
+      throw new Error("Já existe um turno com esse nome");
+    throw error;
+  }
+  const rows = await db
+    .select()
+    .from(workShifts)
+    .where(eq(workShifts.id, id))
+    .limit(1);
+  return rows[0];
+}
+
+export async function deleteWorkShift(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  db.transaction(tx => {
+    tx.update(users).set({ shiftId: null }).where(eq(users.shiftId, id));
+    tx.delete(workShifts).where(eq(workShifts.id, id));
+  });
+  return { success: true as const };
+}
+
+export async function setEmployeeShift(userId: number, shiftId: number | null) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await ensureUserExists(userId);
+  if (shiftId !== null) {
+    const shift = await db
+      .select({ id: workShifts.id })
+      .from(workShifts)
+      .where(eq(workShifts.id, shiftId))
+      .limit(1);
+    if (shift.length === 0) throw new Error("Turno não encontrado");
+  }
+  await db.update(users).set({ shiftId }).where(eq(users.id, userId));
+  return { success: true as const };
+}
+
+export async function setShiftDayStatus(
+  userId: number,
+  weekday: number,
+  status: ShiftDayStatus
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6)
+    throw new Error("Dia da semana inválido");
+  if (!["work", "home", "off"].includes(status))
+    throw new Error("Status de dia inválido");
+  await ensureUserExists(userId);
+  const match = await db
+    .select()
+    .from(userShiftDays)
+    .where(
+      and(eq(userShiftDays.userId, userId), eq(userShiftDays.weekday, weekday))
+    )
+    .limit(1);
+  if (match.length > 0) {
+    await db
+      .update(userShiftDays)
+      .set({ status })
+      .where(eq(userShiftDays.id, match[0].id));
+  } else {
+    await db.insert(userShiftDays).values({ userId, weekday, status }).run();
+  }
+  return { success: true as const };
+}
+
+export async function listShiftCoverages(): Promise<ShiftCoverage[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(shiftCoverages).orderBy(asc(shiftCoverages.id));
+}
+
+export async function addShiftCoverage(input: {
+  coverUserId: number;
+  coveredUserId: number;
+  weekday: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const { coverUserId, coveredUserId, weekday } = input;
+  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6)
+    throw new Error("Dia da semana inválido");
+  if (coverUserId === coveredUserId)
+    throw new Error("Um funcionário não pode cobrir a si mesmo");
+  await ensureUserExists(coverUserId);
+  await ensureUserExists(coveredUserId);
+  const duplicates = await db
+    .select()
+    .from(shiftCoverages)
+    .where(
+      and(
+        eq(shiftCoverages.coverUserId, coverUserId),
+        eq(shiftCoverages.coveredUserId, coveredUserId),
+        eq(shiftCoverages.weekday, weekday)
+      )
+    )
+    .limit(1);
+  if (duplicates.length > 0)
+    throw new Error("Essa cobertura já está cadastrada");
+  await db
+    .insert(shiftCoverages)
+    .values({ coverUserId, coveredUserId, weekday })
+    .run();
+  return { success: true as const };
+}
+
+export async function removeShiftCoverage(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(shiftCoverages).where(eq(shiftCoverages.id, id));
+  return { success: true as const };
+}
+
+export async function getShiftOverview(
+  now: Date = new Date()
+): Promise<ShiftOverview> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [shiftRows, userRows, dayRows, coverageRows] = await Promise.all([
+    db.select().from(workShifts).orderBy(asc(workShifts.id)),
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        username: users.username,
+        isActive: users.isActive,
+        shiftId: users.shiftId,
+      })
+      .from(users)
+      .orderBy(asc(users.id)),
+    db.select().from(userShiftDays),
+    db.select().from(shiftCoverages),
+  ]);
+  return buildShiftOverview({
+    shifts: shiftRows,
+    employees: userRows,
+    dayRows,
+    coverages: coverageRows,
+    now,
+  });
+}

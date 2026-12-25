@@ -1,5 +1,6 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { ShiftTodayCard } from "@/components/ShiftTodayCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -517,15 +518,22 @@ export default function Home() {
         />
       </section>
 
-      {weatherConfigQuery.data?.enabled !== false && (
-        <WeatherCard
-          data={weatherQuery.data}
-          isLoading={weatherQuery.isLoading || weatherConfigQuery.isLoading}
-          isFetching={weatherQuery.isFetching}
-          isError={weatherQuery.isError}
-          onRetry={() => weatherQuery.refetch()}
-        />
-      )}
+      <section
+        className={`grid gap-[var(--card-gap)] ${
+          weatherConfigQuery.data?.enabled !== false ? "xl:grid-cols-2" : ""
+        }`}
+      >
+        {weatherConfigQuery.data?.enabled !== false && (
+          <WeatherCard
+            data={weatherQuery.data}
+            isLoading={weatherQuery.isLoading || weatherConfigQuery.isLoading}
+            isFetching={weatherQuery.isFetching}
+            isError={weatherQuery.isError}
+            onRetry={() => weatherQuery.refetch()}
+          />
+        )}
+        <ShiftTodayCard />
+      </section>
 
       <section className="grid gap-[var(--card-gap)] xl:grid-cols-[1.15fr_1fr_1fr]">
         <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-sm dark:border-[#453a22] dark:bg-[#24211a]">
@@ -1087,7 +1095,7 @@ function WeatherCard({
           <Skeleton className="h-7 w-24 rounded-lg" />
         </CardHeader>
         <CardContent className="space-y-5 p-[var(--card-padding)]">
-          <div className="grid gap-4 xl:grid-cols-[minmax(280px,1.2fr)_1fr]">
+          <div className="grid gap-4 2xl:grid-cols-[minmax(280px,1.2fr)_1fr]">
             <div className="flex items-center gap-4">
               <Skeleton className="h-16 w-16 rounded-2xl" />
               <div className="space-y-2">
@@ -1101,7 +1109,7 @@ function WeatherCard({
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-7">
             {Array.from({ length: 7 }).map((_, index) => (
               <Skeleton key={index} className="h-24 rounded-xl" />
             ))}
@@ -1199,7 +1207,7 @@ function WeatherCard({
       </CardHeader>
 
       <CardContent className="space-y-4 p-[var(--card-padding)]">
-        <div className="grid items-center gap-4 xl:grid-cols-[minmax(280px,1.05fr)_1.45fr]">
+        <div className="grid items-center gap-4 2xl:grid-cols-[minmax(280px,1.05fr)_1.45fr]">
           {/* Bloco principal: ícone moderno + temperatura atual */}
           <div className="flex items-center gap-4">
             <div
@@ -1297,7 +1305,7 @@ function WeatherCard({
               {formatWeatherNumber(weekMax)}°C
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-7">
             {data.daily.map((day, index) => {
               const DayIcon = weatherIcon(day.weatherCode);
               const leftPct = ((day.minTemperature - weekMin) / weekSpan) * 100;

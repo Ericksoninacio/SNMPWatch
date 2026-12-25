@@ -1,5 +1,6 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { ShiftsPanel } from "@/components/ShiftsPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +23,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import {
   ArrowLeft,
+  CalendarDays,
   Check,
   Clock3,
   Copy,
@@ -188,7 +190,8 @@ const inputClass =
   "h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/80 focus:border-primary focus:ring-2 focus:ring-primary/20 autofill:bg-background autofill:text-foreground";
 const selectClass =
   "h-10 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
-const labelClass = "block space-y-1.5 text-xs font-medium text-muted-foreground";
+const labelClass =
+  "block space-y-1.5 text-xs font-medium text-muted-foreground";
 const sectionBoxClass =
   "space-y-4 rounded-xl border border-border/70 bg-muted/25 p-4";
 
@@ -202,7 +205,9 @@ function UserAvatar({
   const isActive = user.isActive === 1;
   const isAdmin = user.role === "admin";
   const boxClass =
-    size === "lg" ? "h-12 w-12 rounded-2xl text-sm" : "h-10 w-10 rounded-xl text-xs";
+    size === "lg"
+      ? "h-12 w-12 rounded-2xl text-sm"
+      : "h-10 w-10 rounded-xl text-xs";
   const toneClass = !isActive
     ? "bg-muted text-muted-foreground ring-1 ring-border"
     : isAdmin
@@ -359,6 +364,16 @@ export default function Users() {
   const [phone, setPhone] = useState("");
   const [whatsappAlerts, setWhatsappAlerts] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"usuarios" | "escalas">(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("tab") ===
+        "escalas"
+        ? "escalas"
+        : "usuarios";
+    } catch {
+      return "usuarios";
+    }
+  });
 
   const [editing, setEditing] = useState<UserRecord | null>(null);
   const [editPassword, setEditPassword] = useState("");
@@ -369,7 +384,8 @@ export default function Users() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
-  const [twoFactorFilter, setTwoFactorFilter] = useState<TwoFactorFilter>("all");
+  const [twoFactorFilter, setTwoFactorFilter] =
+    useState<TwoFactorFilter>("all");
   const [whatsappOnly, setWhatsappOnly] = useState(false);
 
   const [twoFactorSetup, setTwoFactorSetup] = useState<{
@@ -378,7 +394,9 @@ export default function Users() {
     otpauthUrl: string;
   } | null>(null);
   const [twoFactorCode, setTwoFactorCode] = useState("");
-  const [twoFactorRecoveryCodes, setTwoFactorRecoveryCodes] = useState<string[]>([]);
+  const [twoFactorRecoveryCodes, setTwoFactorRecoveryCodes] = useState<
+    string[]
+  >([]);
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [copiedRecovery, setCopiedRecovery] = useState(false);
 
@@ -540,7 +558,14 @@ export default function Users() {
         );
       })
       .sort((left, right) => left.id - right.id);
-  }, [allUsers, roleFilter, search, statusFilter, twoFactorFilter, whatsappOnly]);
+  }, [
+    allUsers,
+    roleFilter,
+    search,
+    statusFilter,
+    twoFactorFilter,
+    whatsappOnly,
+  ]);
 
   const openEdit = (user: UserRecord) => {
     setEditing({
@@ -641,7 +666,9 @@ export default function Users() {
       originalEditingUser.whatsappAlerts === 1 &&
       isValidStoredPhone(originalEditingUser.phone)
   );
-  const isEditingSelf = Boolean(editing && me.data && editing.id === me.data.id);
+  const isEditingSelf = Boolean(
+    editing && me.data && editing.id === me.data.id
+  );
 
   const editView: "form" | "2fa-setup" | "2fa-codes" =
     twoFactorRecoveryCodes.length > 0
@@ -682,1195 +709,1074 @@ export default function Users() {
         }
       />
 
-        {!me.data ? (
-          <Card className="rounded-2xl border-border bg-card shadow-sm">
-            <CardContent className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-                <Lock className="h-5 w-5" />
-              </div>
-              <p className="text-base font-semibold text-foreground">
-                Autenticação necessária
-              </p>
-              <p className="max-w-md text-sm text-muted-foreground">
-                Faça login para administrar usuários, permissões e autenticação
-                em dois fatores.
-              </p>
-            </CardContent>
-          </Card>
-        ) : me.data.role !== "admin" ? (
-          <Card className="rounded-2xl border-border bg-card shadow-sm">
-            <CardContent className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
-                <ShieldAlert className="h-5 w-5" />
-              </div>
-              <p className="text-base font-semibold text-foreground">
-                Acesso restrito a administradores
-              </p>
-              <p className="max-w-md text-sm text-muted-foreground">
-                Seu usuário não possui permissão de administrador para acessar a
-                gestão de contas.
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="flex flex-col gap-[var(--section-gap)]">
-            <section
-              aria-label="Resumo de usuários"
-              className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-4"
+      {!me.data ? (
+        <Card className="rounded-2xl border-border bg-card shadow-sm">
+          <CardContent className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+              <Lock className="h-5 w-5" />
+            </div>
+            <p className="text-base font-semibold text-foreground">
+              Autenticação necessária
+            </p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Faça login para administrar usuários, permissões e autenticação em
+              dois fatores.
+            </p>
+          </CardContent>
+        </Card>
+      ) : me.data.role !== "admin" ? (
+        <Card className="rounded-2xl border-border bg-card shadow-sm">
+          <CardContent className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+              <ShieldAlert className="h-5 w-5" />
+            </div>
+            <p className="text-base font-semibold text-foreground">
+              Acesso restrito a administradores
+            </p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Seu usuário não possui permissão de administrador para acessar a
+              gestão de contas.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-[var(--section-gap)]">
+          <div
+            className="flex w-fit items-center gap-1 rounded-xl border border-border bg-card p-1 shadow-sm"
+            role="tablist"
+            aria-label="Seções da tela de usuários"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "usuarios"}
+              onClick={() => setActiveTab("usuarios")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                activeTab === "usuarios"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <SummaryCard
-                label="Contas cadastradas"
-                value={users.isLoading ? "…" : stats.total}
-                hint={`${stats.active} ${stats.active === 1 ? "ativa" : "ativas"} · ${stats.inactive} ${stats.inactive === 1 ? "inativa" : "inativas"}`}
-                icon={UsersIcon}
-                tone="teal"
-                active={!hasActiveFilters}
-                onClick={clearFilters}
-              />
-              <SummaryCard
-                label="Administradores"
-                value={users.isLoading ? "…" : stats.admins}
-                hint={
-                  stats.total > 0
-                    ? `${Math.round((stats.admins / stats.total) * 100)}% com acesso total`
-                    : "Nenhum administrador"
-                }
-                icon={Shield}
-                tone="slate"
-                active={roleFilter === "admin"}
-                onClick={() =>
-                  setRoleFilter(prev => (prev === "admin" ? "all" : "admin"))
-                }
-              />
-              <SummaryCard
-                label="Cobertura de 2FA"
-                value={
-                  users.isLoading
-                    ? "…"
-                    : `${stats.twoFactorEnabled}/${stats.total}`
-                }
-                hint={
-                  stats.twoFactorMissing > 0
-                    ? `${stats.twoFactorMissing} sem 2FA · ${stats.twoFactorPct}% protegido`
-                    : `${stats.twoFactorPct}% das contas protegidas`
-                }
-                icon={ShieldCheck}
-                tone={
-                  stats.total > 0 && stats.twoFactorEnabled === stats.total
-                    ? "emerald"
-                    : "amber"
-                }
-                progress={stats.twoFactorPct}
-                active={twoFactorFilter === "disabled"}
-                onClick={() =>
-                  setTwoFactorFilter(prev =>
-                    prev === "disabled" ? "all" : "disabled"
-                  )
-                }
-              />
-              <SummaryCard
-                label="Alertas por WhatsApp"
-                value={users.isLoading ? "…" : stats.whatsappReady}
-                hint={
-                  stats.whatsappReady === 1
-                    ? "1 conta pronta para receber alertas"
-                    : `${stats.whatsappReady} contas prontas para receber alertas`
-                }
-                icon={MessageCircle}
-                tone="emerald"
-                active={whatsappOnly}
-                onClick={() => setWhatsappOnly(prev => !prev)}
-              />
-            </section>
-
-            {/* Modal de criação */}
-            <Dialog
-              open={createOpen}
-              onOpenChange={open => {
-                setCreateOpen(open);
-                if (!open) resetCreateForm();
-              }}
+              <UsersIcon className="h-4 w-4" />
+              Usuários
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "escalas"}
+              onClick={() => setActiveTab("escalas")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                activeTab === "escalas"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-border bg-card p-6 sm:max-w-[580px]">
-                <DialogHeader className="space-y-2 pb-1">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/25">
-                      <UserPlus className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <DialogTitle className="text-lg font-semibold text-foreground">
-                        Cadastrar usuário
-                      </DialogTitle>
-                      <DialogDescription className="text-xs sm:text-sm">
-                        Crie um novo acesso ao SNMPWatch com permissões e
-                        notificações configuradas.
-                      </DialogDescription>
-                    </div>
-                  </div>
-                </DialogHeader>
+              <CalendarDays className="h-4 w-4" />
+              Escalas
+            </button>
+          </div>
 
-                <form
-                  className="space-y-4 pt-2"
-                  onSubmit={submitCreate}
-                  autoComplete="off"
-                >
-                  <div className={sectionBoxClass}>
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                      Identidade e acesso
-                    </p>
-                    <div className="grid gap-3.5 sm:grid-cols-2">
-                      <label className={labelClass}>
-                        Nome completo
-                        <input
-                          className={inputClass}
-                          placeholder="Ex.: Maria Silva"
-                          value={name}
-                          onChange={event => setName(event.target.value)}
-                          autoComplete="off"
-                        />
-                      </label>
-                      <label className={labelClass}>
-                        Usuário *
-                        <input
-                          className={inputClass}
-                          placeholder="ex.: operador.ti"
-                          value={username}
-                          onChange={event => setUsername(event.target.value)}
-                          required
-                          autoComplete="off"
-                        />
-                      </label>
-                    </div>
-                    <label className={labelClass}>
-                      Senha *
-                      <div className="relative">
-                        <input
-                          className={`${inputClass} pr-10`}
-                          placeholder="Defina uma senha forte"
-                          type={showPassword ? "text" : "password"}
-                          value={password}
-                          onChange={event => setPassword(event.target.value)}
-                          required
-                          autoComplete="new-password"
-                        />
-                        <button
-                          type="button"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                          onClick={() => setShowPassword(value => !value)}
-                          aria-label={
-                            showPassword ? "Ocultar senha" : "Mostrar senha"
-                          }
-                        >
-                          {showPassword ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </button>
+          {activeTab === "escalas" ? (
+            <ShiftsPanel />
+          ) : (
+            <>
+              <section
+                aria-label="Resumo de usuários"
+                className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-4"
+              >
+                <SummaryCard
+                  label="Contas cadastradas"
+                  value={users.isLoading ? "…" : stats.total}
+                  hint={`${stats.active} ${stats.active === 1 ? "ativa" : "ativas"} · ${stats.inactive} ${stats.inactive === 1 ? "inativa" : "inativas"}`}
+                  icon={UsersIcon}
+                  tone="teal"
+                  active={!hasActiveFilters}
+                  onClick={clearFilters}
+                />
+                <SummaryCard
+                  label="Administradores"
+                  value={users.isLoading ? "…" : stats.admins}
+                  hint={
+                    stats.total > 0
+                      ? `${Math.round((stats.admins / stats.total) * 100)}% com acesso total`
+                      : "Nenhum administrador"
+                  }
+                  icon={Shield}
+                  tone="slate"
+                  active={roleFilter === "admin"}
+                  onClick={() =>
+                    setRoleFilter(prev => (prev === "admin" ? "all" : "admin"))
+                  }
+                />
+                <SummaryCard
+                  label="Cobertura de 2FA"
+                  value={
+                    users.isLoading
+                      ? "…"
+                      : `${stats.twoFactorEnabled}/${stats.total}`
+                  }
+                  hint={
+                    stats.twoFactorMissing > 0
+                      ? `${stats.twoFactorMissing} sem 2FA · ${stats.twoFactorPct}% protegido`
+                      : `${stats.twoFactorPct}% das contas protegidas`
+                  }
+                  icon={ShieldCheck}
+                  tone={
+                    stats.total > 0 && stats.twoFactorEnabled === stats.total
+                      ? "emerald"
+                      : "amber"
+                  }
+                  progress={stats.twoFactorPct}
+                  active={twoFactorFilter === "disabled"}
+                  onClick={() =>
+                    setTwoFactorFilter(prev =>
+                      prev === "disabled" ? "all" : "disabled"
+                    )
+                  }
+                />
+                <SummaryCard
+                  label="Alertas por WhatsApp"
+                  value={users.isLoading ? "…" : stats.whatsappReady}
+                  hint={
+                    stats.whatsappReady === 1
+                      ? "1 conta pronta para receber alertas"
+                      : `${stats.whatsappReady} contas prontas para receber alertas`
+                  }
+                  icon={MessageCircle}
+                  tone="emerald"
+                  active={whatsappOnly}
+                  onClick={() => setWhatsappOnly(prev => !prev)}
+                />
+              </section>
+
+              {/* Modal de criação */}
+              <Dialog
+                open={createOpen}
+                onOpenChange={open => {
+                  setCreateOpen(open);
+                  if (!open) resetCreateForm();
+                }}
+              >
+                <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-border bg-card p-6 sm:max-w-[580px]">
+                  <DialogHeader className="space-y-2 pb-1">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/25">
+                        <UserPlus className="h-5 w-5" />
                       </div>
-                      <span className="text-[11px] text-muted-foreground">
-                        Recomendado: 8 ou mais caracteres com letras e números.
-                      </span>
-                    </label>
-                  </div>
+                      <div>
+                        <DialogTitle className="text-lg font-semibold text-foreground">
+                          Cadastrar usuário
+                        </DialogTitle>
+                        <DialogDescription className="text-xs sm:text-sm">
+                          Crie um novo acesso ao SNMPWatch com permissões e
+                          notificações configuradas.
+                        </DialogDescription>
+                      </div>
+                    </div>
+                  </DialogHeader>
 
-                  <div className={sectionBoxClass}>
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                      Contato e notificações
-                    </p>
-                    <div className="grid gap-3.5 sm:grid-cols-2">
+                  <form
+                    className="space-y-4 pt-2"
+                    onSubmit={submitCreate}
+                    autoComplete="off"
+                  >
+                    <div className={sectionBoxClass}>
+                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Identidade e acesso
+                      </p>
+                      <div className="grid gap-3.5 sm:grid-cols-2">
+                        <label className={labelClass}>
+                          Nome completo
+                          <input
+                            className={inputClass}
+                            placeholder="Ex.: Maria Silva"
+                            value={name}
+                            onChange={event => setName(event.target.value)}
+                            autoComplete="off"
+                          />
+                        </label>
+                        <label className={labelClass}>
+                          Usuário *
+                          <input
+                            className={inputClass}
+                            placeholder="ex.: operador.ti"
+                            value={username}
+                            onChange={event => setUsername(event.target.value)}
+                            required
+                            autoComplete="off"
+                          />
+                        </label>
+                      </div>
                       <label className={labelClass}>
-                        Telefone com DDD
-                        <input
-                          className={`${inputClass} tabular-nums`}
-                          placeholder="(65) 99999-9999"
-                          value={phone}
-                          onChange={event => {
-                            const next = formatPhone(event.target.value);
-                            setPhone(next);
-                            if (!isValidPhone(next)) setWhatsappAlerts(false);
-                          }}
-                          inputMode="tel"
-                          autoComplete="off"
-                        />
+                        Senha *
+                        <div className="relative">
+                          <input
+                            className={`${inputClass} pr-10`}
+                            placeholder="Defina uma senha forte"
+                            type={showPassword ? "text" : "password"}
+                            value={password}
+                            onChange={event => setPassword(event.target.value)}
+                            required
+                            autoComplete="new-password"
+                          />
+                          <button
+                            type="button"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                            onClick={() => setShowPassword(value => !value)}
+                            aria-label={
+                              showPassword ? "Ocultar senha" : "Mostrar senha"
+                            }
+                          >
+                            {showPassword ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
                         <span className="text-[11px] text-muted-foreground">
-                          Celular ou fixo brasileiro.
+                          Recomendado: 8 ou mais caracteres com letras e
+                          números.
                         </span>
                       </label>
+                    </div>
+
+                    <div className={sectionBoxClass}>
+                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Contato e notificações
+                      </p>
+                      <div className="grid gap-3.5 sm:grid-cols-2">
+                        <label className={labelClass}>
+                          Telefone com DDD
+                          <input
+                            className={`${inputClass} tabular-nums`}
+                            placeholder="(65) 99999-9999"
+                            value={phone}
+                            onChange={event => {
+                              const next = formatPhone(event.target.value);
+                              setPhone(next);
+                              if (!isValidPhone(next)) setWhatsappAlerts(false);
+                            }}
+                            inputMode="tel"
+                            autoComplete="off"
+                          />
+                          <span className="text-[11px] text-muted-foreground">
+                            Celular ou fixo brasileiro.
+                          </span>
+                        </label>
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-foreground">
+                              Alertas WhatsApp
+                            </p>
+                            <p className="text-[11px] leading-4 text-muted-foreground">
+                              {isValidPhone(phone)
+                                ? "Receberá avisos neste número."
+                                : "Informe um telefone válido."}
+                            </p>
+                          </div>
+                          <Switch
+                            checked={whatsappAlerts}
+                            disabled={!isValidPhone(phone)}
+                            onCheckedChange={setWhatsappAlerts}
+                            aria-label="Receber alertas por WhatsApp"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className={sectionBoxClass}>
+                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Permissões
+                      </p>
                       <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
-                        <div className="min-w-0">
+                        <div>
                           <p className="text-sm font-medium text-foreground">
-                            Alertas WhatsApp
+                            Perfil administrador
                           </p>
-                          <p className="text-[11px] leading-4 text-muted-foreground">
-                            {isValidPhone(phone)
-                              ? "Receberá avisos neste número."
-                              : "Informe um telefone válido."}
+                          <p className="text-[11px] text-muted-foreground">
+                            Acesso completo a usuários, segurança e auditoria.
                           </p>
                         </div>
                         <Switch
-                          checked={whatsappAlerts}
-                          disabled={!isValidPhone(phone)}
-                          onCheckedChange={setWhatsappAlerts}
-                          aria-label="Receber alertas por WhatsApp"
+                          checked={isAdmin}
+                          onCheckedChange={setIsAdmin}
+                          aria-label="Definir como administrador"
                         />
                       </div>
                     </div>
-                  </div>
 
-                  <div className={sectionBoxClass}>
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                      Permissões
-                    </p>
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
-                      <div>
-                        <p className="text-sm font-medium text-foreground">
-                          Perfil administrador
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          Acesso completo a usuários, segurança e auditoria.
-                        </p>
-                      </div>
-                      <Switch
-                        checked={isAdmin}
-                        onCheckedChange={setIsAdmin}
-                        aria-label="Definir como administrador"
-                      />
-                    </div>
-                  </div>
-
-                  <DialogFooter className="gap-2 pt-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="rounded-xl"
-                      onClick={() => setCreateOpen(false)}
-                    >
-                      Cancelar
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="rounded-xl"
-                      onClick={resetCreateForm}
-                      disabled={create.isPending}
-                    >
-                      Limpar
-                    </Button>
-                    <Button
-                      type="submit"
-                      className="rounded-xl"
-                      disabled={create.isPending}
-                    >
-                      {create.isPending ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Cadastrando…
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus className="mr-2 h-4 w-4" />
-                          Cadastrar
-                        </>
-                      )}
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </DialogContent>
-            </Dialog>
-
-            {/* Modal de edição + 2FA integrado */}
-            <Dialog
-              open={Boolean(editing)}
-              onOpenChange={open => {
-                if (!open) closeEditDialog();
-              }}
-            >
-              <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-border bg-card p-6 sm:max-w-[600px]">
-                {editing && (
-                  <>
-                    <DialogHeader className="space-y-3 pb-1">
-                      <div className="flex items-start gap-3.5 pr-6">
-                        <UserAvatar user={editing} size="lg" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <DialogTitle className="truncate text-lg font-semibold text-foreground">
-                              {editView === "2fa-setup"
-                                ? "Configurar autenticação 2FA"
-                                : editView === "2fa-codes"
-                                  ? "Códigos de recuperação"
-                                  : editing.name || "Editar usuário"}
-                            </DialogTitle>
-                            {isEditingSelf && editView === "form" && (
-                              <Badge
-                                variant="outline"
-                                className="border-primary/30 bg-primary/10 px-2 py-0 text-[10px] font-semibold text-primary"
-                              >
-                                Você
-                              </Badge>
-                            )}
-                          </div>
-                          <DialogDescription className="mt-0.5 truncate text-xs sm:text-sm">
-                            @{editing.username || editing.email || editing.openId}
-                          </DialogDescription>
-                          {editView === "form" && (
-                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                              <Badge
-                                variant="outline"
-                                className={
-                                  editing.role === "admin"
-                                    ? "border-primary/30 bg-primary/10 text-[11px] text-primary"
-                                    : "border-border bg-muted/60 text-[11px] text-muted-foreground"
-                                }
-                              >
-                                {editing.role === "admin"
-                                  ? "Administrador"
-                                  : "Operador"}
-                              </Badge>
-                              <Badge
-                                variant="outline"
-                                className={`text-[11px] ${
-                                  editing.isActive
-                                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                    : "border-border bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                {editing.isActive ? "Ativo" : "Inativo"}
-                              </Badge>
-                              <Badge
-                                variant="outline"
-                                className={`text-[11px] ${twoFactorMeta(editing.twoFactorStatus).className}`}
-                              >
-                                {twoFactorMeta(editing.twoFactorStatus).label}
-                              </Badge>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </DialogHeader>
-
-                    {editView === "form" && (
-                      <form
-                        className="space-y-4 pt-2"
-                        onSubmit={submitUpdate}
-                        autoComplete="off"
-                      >
-                        <div className={sectionBoxClass}>
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                            Identidade e acesso
-                          </p>
-                          <div className="grid gap-3.5 sm:grid-cols-2">
-                            <label className={labelClass}>
-                              Nome completo
-                              <input
-                                className={inputClass}
-                                value={editing.name ?? ""}
-                                onChange={event =>
-                                  setEditing({
-                                    ...editing,
-                                    name: event.target.value,
-                                  })
-                                }
-                                autoComplete="off"
-                              />
-                            </label>
-                            <label className={labelClass}>
-                              Usuário *
-                              <input
-                                className={inputClass}
-                                value={editing.username ?? ""}
-                                onChange={event =>
-                                  setEditing({
-                                    ...editing,
-                                    username: event.target.value,
-                                  })
-                                }
-                                required
-                                autoComplete="off"
-                              />
-                            </label>
-                          </div>
-                          <label className={labelClass}>
-                            Nova senha
-                            <div className="relative">
-                              <input
-                                className={`${inputClass} pr-10`}
-                                placeholder="Deixe vazio para manter a atual"
-                                type={showEditPassword ? "text" : "password"}
-                                value={editPassword}
-                                onChange={event =>
-                                  setEditPassword(event.target.value)
-                                }
-                                autoComplete="new-password"
-                              />
-                              <button
-                                type="button"
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                                onClick={() =>
-                                  setShowEditPassword(value => !value)
-                                }
-                                aria-label={
-                                  showEditPassword
-                                    ? "Ocultar senha"
-                                    : "Mostrar senha"
-                                }
-                              >
-                                {showEditPassword ? (
-                                  <EyeOff className="h-4 w-4" />
-                                ) : (
-                                  <Eye className="h-4 w-4" />
-                                )}
-                              </button>
-                            </div>
-                          </label>
-                        </div>
-
-                        <div className={sectionBoxClass}>
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                              Contato e notificações
-                            </p>
-                            {canTestEditingWhatsApp && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 rounded-lg px-2.5 text-xs text-primary hover:bg-primary/10 hover:text-primary"
-                                disabled={
-                                  testWhatsApp.isPending &&
-                                  testingUserId === editing.id
-                                }
-                                onClick={() => handleTestWhatsApp(editing.id)}
-                              >
-                                {testWhatsApp.isPending &&
-                                testingUserId === editing.id ? (
-                                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Send className="mr-1.5 h-3.5 w-3.5" />
-                                )}
-                                Testar WhatsApp
-                              </Button>
-                            )}
-                          </div>
-                          <div className="grid gap-3.5 sm:grid-cols-2">
-                            <label className={labelClass}>
-                              Telefone com DDD
-                              <input
-                                className={`${inputClass} tabular-nums`}
-                                placeholder="(65) 99999-9999"
-                                value={editing.phone ?? ""}
-                                onChange={event => {
-                                  const next = formatPhone(event.target.value);
-                                  setEditing({
-                                    ...editing,
-                                    phone: next,
-                                    whatsappAlerts: isValidPhone(next)
-                                      ? editing.whatsappAlerts
-                                      : 0,
-                                  });
-                                }}
-                                inputMode="tel"
-                                autoComplete="off"
-                              />
-                            </label>
-                            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
-                              <div className="min-w-0">
-                                <p className="text-sm font-medium text-foreground">
-                                  Alertas WhatsApp
-                                </p>
-                                <p className="text-[11px] leading-4 text-muted-foreground">
-                                  {isValidPhone(editing.phone ?? "")
-                                    ? "Envia avisos para este telefone."
-                                    : "Informe um telefone válido."}
-                                </p>
-                              </div>
-                              <Switch
-                                checked={Boolean(editing.whatsappAlerts)}
-                                disabled={!isValidPhone(editing.phone ?? "")}
-                                onCheckedChange={checked =>
-                                  setEditing({
-                                    ...editing,
-                                    whatsappAlerts: checked ? 1 : 0,
-                                  })
-                                }
-                                aria-label="Receber alertas por WhatsApp"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className={sectionBoxClass}>
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                            Permissões e segurança
-                          </p>
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
-                              <div>
-                                <p className="text-sm font-medium text-foreground">
-                                  Administrador
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">
-                                  {isEditingSelf
-                                    ? "Não pode ser alterado por você."
-                                    : "Acesso total ao sistema."}
-                                </p>
-                              </div>
-                              <Switch
-                                checked={editing.role === "admin"}
-                                disabled={isEditingSelf}
-                                onCheckedChange={checked =>
-                                  setEditing({
-                                    ...editing,
-                                    role: checked ? "admin" : "user",
-                                  })
-                                }
-                                aria-label="Definir como administrador"
-                              />
-                            </div>
-                            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
-                              <div>
-                                <p className="text-sm font-medium text-foreground">
-                                  Usuário ativo
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">
-                                  {isEditingSelf
-                                    ? "Você não pode se desativar."
-                                    : "Bloqueia login sem excluir."}
-                                </p>
-                              </div>
-                              <Switch
-                                checked={Boolean(editing.isActive)}
-                                disabled={isEditingSelf}
-                                onCheckedChange={checked =>
-                                  setEditing({
-                                    ...editing,
-                                    isActive: checked ? 1 : 0,
-                                  })
-                                }
-                                aria-label="Usuário ativo"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
-                            <div className="flex items-center gap-3">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                                <ShieldCheck className="h-4 w-4" />
-                              </div>
-                              <div>
-                                <p className="text-sm font-medium text-foreground">
-                                  Autenticação em dois fatores
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">
-                                  Status atual:{" "}
-                                  {twoFactorMeta(
-                                    editing.twoFactorStatus
-                                  ).label.toLowerCase()}
-                                </p>
-                              </div>
-                            </div>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="rounded-xl"
-                              disabled={setupTwoFactor.isPending}
-                              onClick={() =>
-                                setupTwoFactor.mutate({ userId: editing.id })
-                              }
-                            >
-                              {setupTwoFactor.isPending ? (
-                                <>
-                                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                  Gerando…
-                                </>
-                              ) : editing.twoFactorStatus === "enabled" ? (
-                                "Renovar 2FA"
-                              ) : (
-                                "Configurar 2FA"
-                              )}
-                            </Button>
-                          </div>
-                        </div>
-
-                        <DialogFooter className="gap-2 pt-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="rounded-xl"
-                            onClick={closeEditDialog}
-                          >
-                            Cancelar
-                          </Button>
-                          <Button
-                            type="submit"
-                            className="rounded-xl"
-                            disabled={update.isPending}
-                          >
-                            {update.isPending ? (
-                              <>
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                Salvando…
-                              </>
-                            ) : (
-                              <>
-                                <Check className="mr-2 h-4 w-4" />
-                                Salvar alterações
-                              </>
-                            )}
-                          </Button>
-                        </DialogFooter>
-                      </form>
-                    )}
-
-                    {editView === "2fa-setup" && twoFactorSetup && (
-                      <div className="space-y-5 pt-2">
-                        <div className="flex flex-col items-center gap-5 rounded-xl border border-border/70 bg-muted/25 p-5 sm:flex-row sm:items-start">
-                          <div className="shrink-0 rounded-2xl border border-border bg-white p-3 shadow-sm">
-                            <QRCodeSVG
-                              value={twoFactorSetup.otpauthUrl}
-                              size={160}
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-3">
-                            <p className="text-sm leading-6 text-foreground">
-                              Escaneie o QR Code no aplicativo autenticador
-                              (Google Authenticator, Authy, 1Password…) e digite
-                              o código de 6 dígitos gerado.
-                            </p>
-                            <div className="space-y-1.5">
-                              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                                Chave manual
-                              </span>
-                              <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2">
-                                <code className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">
-                                  {twoFactorSetup.secret}
-                                </code>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 shrink-0 rounded-lg"
-                                  onClick={() =>
-                                    void copyText(
-                                      twoFactorSetup.secret,
-                                      setCopiedSecret,
-                                      "Chave secreta copiada"
-                                    )
-                                  }
-                                  aria-label="Copiar chave secreta"
-                                >
-                                  {copiedSecret ? (
-                                    <Check className="h-3.5 w-3.5 text-emerald-500" />
-                                  ) : (
-                                    <Copy className="h-3.5 w-3.5" />
-                                  )}
-                                </Button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          <label
-                            htmlFor="user-2fa-confirm-code"
-                            className="text-xs font-medium text-muted-foreground"
-                          >
-                            Código de verificação (6 dígitos)
-                          </label>
-                          <div className="flex flex-wrap items-center gap-3">
-                            <Input
-                              id="user-2fa-confirm-code"
-                              value={twoFactorCode}
-                              onChange={event =>
-                                setTwoFactorCode(
-                                  event.target.value
-                                    .replace(/\D/g, "")
-                                    .slice(0, 6)
-                                )
-                              }
-                              inputMode="numeric"
-                              autoComplete="one-time-code"
-                              autoFocus
-                              placeholder="000000"
-                              className="h-11 max-w-[200px] rounded-xl text-center font-mono text-lg tracking-[0.35em]"
-                            />
-                            <Button
-                              type="button"
-                              className="h-11 rounded-xl px-5"
-                              disabled={
-                                twoFactorCode.length !== 6 ||
-                                confirmTwoFactor.isPending
-                              }
-                              onClick={() =>
-                                confirmTwoFactor.mutate({
-                                  userId: editing.id,
-                                  code: twoFactorCode,
-                                })
-                              }
-                            >
-                              {confirmTwoFactor.isPending ? (
-                                <>
-                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                  Validando…
-                                </>
-                              ) : (
-                                "Confirmar e ativar"
-                              )}
-                            </Button>
-                          </div>
-                          {confirmTwoFactor.error?.message && (
-                            <p className="text-xs text-destructive" role="alert">
-                              {confirmTwoFactor.error.message}
-                            </p>
-                          )}
-                        </div>
-
-                        <DialogFooter className="justify-between sm:justify-between">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="rounded-xl"
-                            onClick={() => {
-                              setTwoFactorSetup(null);
-                              setTwoFactorCode("");
-                            }}
-                          >
-                            <ArrowLeft className="mr-2 h-4 w-4" />
-                            Voltar para edição
-                          </Button>
-                        </DialogFooter>
-                      </div>
-                    )}
-
-                    {editView === "2fa-codes" && (
-                      <div className="space-y-4 pt-2">
-                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-amber-800 dark:text-amber-200">
-                          Entregue estes códigos ao usuário por um canal seguro.
-                          Cada código funciona uma única vez e{" "}
-                          <strong>não será exibido novamente</strong>.
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/30 p-3.5">
-                          {twoFactorRecoveryCodes.map(code => (
-                            <code
-                              key={code}
-                              className="rounded-lg border border-border/70 bg-background px-3 py-2 text-center font-mono text-xs font-medium tracking-wider text-foreground"
-                            >
-                              {code}
-                            </code>
-                          ))}
-                        </div>
-                        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="rounded-xl"
-                              onClick={() =>
-                                void copyText(
-                                  twoFactorRecoveryCodes.join("\n"),
-                                  setCopiedRecovery,
-                                  "Códigos copiados"
-                                )
-                              }
-                            >
-                              {copiedRecovery ? (
-                                <Check className="mr-2 h-3.5 w-3.5 text-emerald-500" />
-                              ) : (
-                                <Copy className="mr-2 h-3.5 w-3.5" />
-                              )}
-                              {copiedRecovery ? "Copiado" : "Copiar todos"}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="rounded-xl"
-                              onClick={downloadRecoveryCodes}
-                            >
-                              <Download className="mr-2 h-3.5 w-3.5" />
-                              Baixar .txt
-                            </Button>
-                          </div>
-                          <Button
-                            type="button"
-                            className="rounded-xl"
-                            onClick={() => setTwoFactorRecoveryCodes([])}
-                          >
-                            Concluir
-                          </Button>
-                        </DialogFooter>
-                      </div>
-                    )}
-                  </>
-                )}
-              </DialogContent>
-            </Dialog>
-
-            {/* Tabela / Lista principal */}
-            <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-              <CardHeader className="gap-4 border-b border-border/70 px-5 pb-4 pt-5 xl:px-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <CardTitle className="flex items-center gap-2 text-base font-semibold">
-                    <ShieldCheck className="h-4 w-4 text-primary" />
-                    Usuários cadastrados
-                  </CardTitle>
-                  <div className="flex items-center gap-2">
-                    {hasActiveFilters && (
+                    <DialogFooter className="gap-2 pt-2">
                       <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
-                        className="h-7 rounded-lg px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                        onClick={clearFilters}
+                        className="rounded-xl"
+                        onClick={() => setCreateOpen(false)}
                       >
-                        <X className="mr-1 h-3.5 w-3.5" />
-                        Limpar filtros
+                        Cancelar
                       </Button>
-                    )}
-                    <Badge
-                      variant="secondary"
-                      className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums"
-                    >
-                      {filteredUsers.length} de {allUsers.length}
-                    </Badge>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-                  <label className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <input
-                      className={`${inputClass} pl-9 pr-9`}
-                      placeholder="Buscar por nome, @usuário, e-mail ou telefone"
-                      value={search}
-                      onChange={event => setSearch(event.target.value)}
-                    />
-                    {search && (
-                      <button
+                      <Button
                         type="button"
-                        onClick={() => setSearch("")}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                        aria-label="Limpar busca"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </label>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div
-                      className="flex shrink-0 rounded-xl border border-input bg-background p-1"
-                      role="group"
-                      aria-label="Filtrar usuários por status"
-                    >
-                      {(
-                        [
-                          ["all", "Todos", stats.total],
-                          ["active", "Ativos", stats.active],
-                          ["inactive", "Inativos", stats.inactive],
-                        ] as const
-                      ).map(([value, label, count]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                            statusFilter === value
-                              ? "bg-primary text-primary-foreground shadow-xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                          onClick={() => setStatusFilter(value)}
-                        >
-                          {label}
-                          <span
-                            className={`text-[10px] tabular-nums ${
-                              statusFilter === value
-                                ? "text-primary-foreground/80"
-                                : "text-muted-foreground/75"
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <select
-                      className={selectClass}
-                      value={roleFilter}
-                      onChange={event =>
-                        setRoleFilter(event.target.value as RoleFilter)
-                      }
-                      aria-label="Filtrar por perfil"
-                    >
-                      <option value="all">Todos os perfis</option>
-                      <option value="admin">Administradores</option>
-                      <option value="user">Operadores</option>
-                    </select>
-
-                    <select
-                      className={selectClass}
-                      value={twoFactorFilter}
-                      onChange={event =>
-                        setTwoFactorFilter(
-                          event.target.value as TwoFactorFilter
-                        )
-                      }
-                      aria-label="Filtrar por status de 2FA"
-                    >
-                      <option value="all">Todo status 2FA</option>
-                      <option value="enabled">2FA ativo</option>
-                      <option value="pending">2FA pendente</option>
-                      <option value="disabled">Sem 2FA</option>
-                    </select>
-                  </div>
-                </div>
-              </CardHeader>
-
-              <CardContent className="p-0">
-                {/* Cabeçalho da tabela desktop */}
-                <div className="hidden grid-cols-[minmax(230px,1.5fr)_140px_100px_136px_minmax(190px,1fr)_145px_124px] gap-4 border-b border-border/70 bg-muted/30 px-6 py-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground xl:grid">
-                  <span>Usuário</span>
-                  <span>Perfil</span>
-                  <span>Status</span>
-                  <span>Segurança 2FA</span>
-                  <span>Contato / WhatsApp</span>
-                  <span>Último acesso</span>
-                  <span className="text-right">Ações</span>
-                </div>
-
-                {users.isLoading ? (
-                  <UsersSkeletonRows />
-                ) : filteredUsers.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-                      <UsersIcon className="h-5 w-5" />
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold text-foreground">
-                        {hasActiveFilters
-                          ? "Nenhum usuário encontrado"
-                          : "Nenhum usuário cadastrado"}
-                      </p>
-                      <p className="max-w-sm text-xs text-muted-foreground">
-                        {hasActiveFilters
-                          ? "Ajuste a busca ou limpe os filtros para visualizar todas as contas."
-                          : "Cadastre o primeiro usuário para liberar o acesso ao console."}
-                      </p>
-                    </div>
-                    {hasActiveFilters ? (
-                      <Button
                         variant="outline"
-                        size="sm"
-                        className="mt-1 rounded-xl"
-                        onClick={clearFilters}
+                        className="rounded-xl"
+                        onClick={resetCreateForm}
+                        disabled={create.isPending}
                       >
-                        Limpar filtros
+                        Limpar
                       </Button>
-                    ) : (
                       <Button
-                        size="sm"
-                        className="mt-1 rounded-xl"
-                        onClick={() => setCreateOpen(true)}
+                        type="submit"
+                        className="rounded-xl"
+                        disabled={create.isPending}
                       >
-                        <UserPlus className="mr-2 h-4 w-4" />
-                        Novo usuário
+                        {create.isPending ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Cadastrando…
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="mr-2 h-4 w-4" />
+                            Cadastrar
+                          </>
+                        )}
                       </Button>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    {/* Visualização em tabela (xl+) */}
-                    <div className="hidden divide-y divide-border/70 xl:block">
-                      {filteredUsers.map(user => {
-                        const tfa = twoFactorMeta(user.twoFactorStatus);
-                        const TfaIcon = tfa.icon;
-                        const displayPhone = formatStoredPhone(user.phone);
-                        const hasValidPhone = isValidStoredPhone(user.phone);
-                        const whatsappOn =
-                          user.whatsappAlerts === 1 && hasValidPhone;
-                        const access = formatLastAccess(user.lastSignedIn);
-                        const isSelf = user.id === me.data?.id;
-                        const isTestingThis =
-                          testWhatsApp.isPending && testingUserId === user.id;
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
 
-                        return (
-                          <div
-                            key={user.id}
-                            className={`grid grid-cols-[minmax(230px,1.5fr)_140px_100px_136px_minmax(190px,1fr)_145px_124px] items-center gap-4 px-6 py-4 transition-colors hover:bg-muted/35 ${
-                              user.isActive === 1 ? "" : "opacity-75"
-                            }`}
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <UserAvatar user={user} />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <p className="truncate text-sm font-semibold text-foreground">
-                                    {user.name || "Usuário sem nome"}
-                                  </p>
-                                  {isSelf && (
-                                    <Badge
-                                      variant="outline"
-                                      className="shrink-0 border-primary/30 bg-primary/10 px-1.5 py-0 text-[10px] font-semibold text-primary"
-                                    >
-                                      Você
-                                    </Badge>
+              {/* Modal de edição + 2FA integrado */}
+              <Dialog
+                open={Boolean(editing)}
+                onOpenChange={open => {
+                  if (!open) closeEditDialog();
+                }}
+              >
+                <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-border bg-card p-6 sm:max-w-[600px]">
+                  {editing && (
+                    <>
+                      <DialogHeader className="space-y-3 pb-1">
+                        <div className="flex items-start gap-3.5 pr-6">
+                          <UserAvatar user={editing} size="lg" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <DialogTitle className="truncate text-lg font-semibold text-foreground">
+                                {editView === "2fa-setup"
+                                  ? "Configurar autenticação 2FA"
+                                  : editView === "2fa-codes"
+                                    ? "Códigos de recuperação"
+                                    : editing.name || "Editar usuário"}
+                              </DialogTitle>
+                              {isEditingSelf && editView === "form" && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-primary/30 bg-primary/10 px-2 py-0 text-[10px] font-semibold text-primary"
+                                >
+                                  Você
+                                </Badge>
+                              )}
+                            </div>
+                            <DialogDescription className="mt-0.5 truncate text-xs sm:text-sm">
+                              @
+                              {editing.username ||
+                                editing.email ||
+                                editing.openId}
+                            </DialogDescription>
+                            {editView === "form" && (
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    editing.role === "admin"
+                                      ? "border-primary/30 bg-primary/10 text-[11px] text-primary"
+                                      : "border-border bg-muted/60 text-[11px] text-muted-foreground"
+                                  }
+                                >
+                                  {editing.role === "admin"
+                                    ? "Administrador"
+                                    : "Operador"}
+                                </Badge>
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[11px] ${
+                                    editing.isActive
+                                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                      : "border-border bg-muted text-muted-foreground"
+                                  }`}
+                                >
+                                  {editing.isActive ? "Ativo" : "Inativo"}
+                                </Badge>
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[11px] ${twoFactorMeta(editing.twoFactorStatus).className}`}
+                                >
+                                  {twoFactorMeta(editing.twoFactorStatus).label}
+                                </Badge>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </DialogHeader>
+
+                      {editView === "form" && (
+                        <form
+                          className="space-y-4 pt-2"
+                          onSubmit={submitUpdate}
+                          autoComplete="off"
+                        >
+                          <div className={sectionBoxClass}>
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                              Identidade e acesso
+                            </p>
+                            <div className="grid gap-3.5 sm:grid-cols-2">
+                              <label className={labelClass}>
+                                Nome completo
+                                <input
+                                  className={inputClass}
+                                  value={editing.name ?? ""}
+                                  onChange={event =>
+                                    setEditing({
+                                      ...editing,
+                                      name: event.target.value,
+                                    })
+                                  }
+                                  autoComplete="off"
+                                />
+                              </label>
+                              <label className={labelClass}>
+                                Usuário *
+                                <input
+                                  className={inputClass}
+                                  value={editing.username ?? ""}
+                                  onChange={event =>
+                                    setEditing({
+                                      ...editing,
+                                      username: event.target.value,
+                                    })
+                                  }
+                                  required
+                                  autoComplete="off"
+                                />
+                              </label>
+                            </div>
+                            <label className={labelClass}>
+                              Nova senha
+                              <div className="relative">
+                                <input
+                                  className={`${inputClass} pr-10`}
+                                  placeholder="Deixe vazio para manter a atual"
+                                  type={showEditPassword ? "text" : "password"}
+                                  value={editPassword}
+                                  onChange={event =>
+                                    setEditPassword(event.target.value)
+                                  }
+                                  autoComplete="new-password"
+                                />
+                                <button
+                                  type="button"
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                                  onClick={() =>
+                                    setShowEditPassword(value => !value)
+                                  }
+                                  aria-label={
+                                    showEditPassword
+                                      ? "Ocultar senha"
+                                      : "Mostrar senha"
+                                  }
+                                >
+                                  {showEditPassword ? (
+                                    <EyeOff className="h-4 w-4" />
+                                  ) : (
+                                    <Eye className="h-4 w-4" />
                                   )}
+                                </button>
+                              </div>
+                            </label>
+                          </div>
+
+                          <div className={sectionBoxClass}>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                Contato e notificações
+                              </p>
+                              {canTestEditingWhatsApp && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 rounded-lg px-2.5 text-xs text-primary hover:bg-primary/10 hover:text-primary"
+                                  disabled={
+                                    testWhatsApp.isPending &&
+                                    testingUserId === editing.id
+                                  }
+                                  onClick={() => handleTestWhatsApp(editing.id)}
+                                >
+                                  {testWhatsApp.isPending &&
+                                  testingUserId === editing.id ? (
+                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Send className="mr-1.5 h-3.5 w-3.5" />
+                                  )}
+                                  Testar WhatsApp
+                                </Button>
+                              )}
+                            </div>
+                            <div className="grid gap-3.5 sm:grid-cols-2">
+                              <label className={labelClass}>
+                                Telefone com DDD
+                                <input
+                                  className={`${inputClass} tabular-nums`}
+                                  placeholder="(65) 99999-9999"
+                                  value={editing.phone ?? ""}
+                                  onChange={event => {
+                                    const next = formatPhone(
+                                      event.target.value
+                                    );
+                                    setEditing({
+                                      ...editing,
+                                      phone: next,
+                                      whatsappAlerts: isValidPhone(next)
+                                        ? editing.whatsappAlerts
+                                        : 0,
+                                    });
+                                  }}
+                                  inputMode="tel"
+                                  autoComplete="off"
+                                />
+                              </label>
+                              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium text-foreground">
+                                    Alertas WhatsApp
+                                  </p>
+                                  <p className="text-[11px] leading-4 text-muted-foreground">
+                                    {isValidPhone(editing.phone ?? "")
+                                      ? "Envia avisos para este telefone."
+                                      : "Informe um telefone válido."}
+                                  </p>
                                 </div>
-                                <p className="truncate text-xs text-muted-foreground">
-                                  @{user.username || user.email || user.openId}
-                                </p>
+                                <Switch
+                                  checked={Boolean(editing.whatsappAlerts)}
+                                  disabled={!isValidPhone(editing.phone ?? "")}
+                                  onCheckedChange={checked =>
+                                    setEditing({
+                                      ...editing,
+                                      whatsappAlerts: checked ? 1 : 0,
+                                    })
+                                  }
+                                  aria-label="Receber alertas por WhatsApp"
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className={sectionBoxClass}>
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                              Permissões e segurança
+                            </p>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
+                                <div>
+                                  <p className="text-sm font-medium text-foreground">
+                                    Administrador
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    {isEditingSelf
+                                      ? "Não pode ser alterado por você."
+                                      : "Acesso total ao sistema."}
+                                  </p>
+                                </div>
+                                <Switch
+                                  checked={editing.role === "admin"}
+                                  disabled={isEditingSelf}
+                                  onCheckedChange={checked =>
+                                    setEditing({
+                                      ...editing,
+                                      role: checked ? "admin" : "user",
+                                    })
+                                  }
+                                  aria-label="Definir como administrador"
+                                />
+                              </div>
+                              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
+                                <div>
+                                  <p className="text-sm font-medium text-foreground">
+                                    Usuário ativo
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    {isEditingSelf
+                                      ? "Você não pode se desativar."
+                                      : "Bloqueia login sem excluir."}
+                                  </p>
+                                </div>
+                                <Switch
+                                  checked={Boolean(editing.isActive)}
+                                  disabled={isEditingSelf}
+                                  onCheckedChange={checked =>
+                                    setEditing({
+                                      ...editing,
+                                      isActive: checked ? 1 : 0,
+                                    })
+                                  }
+                                  aria-label="Usuário ativo"
+                                />
                               </div>
                             </div>
 
-                            <div>
-                              <Badge
-                                variant="outline"
-                                className={`gap-1 rounded-full font-medium ${
-                                  user.role === "admin"
-                                    ? "border-primary/30 bg-primary/10 text-primary"
-                                    : "border-border bg-muted/60 text-muted-foreground"
-                                }`}
-                              >
-                                {user.role === "admin" ? (
-                                  <Shield className="h-3 w-3" />
-                                ) : (
-                                  <UserRound className="h-3 w-3" />
-                                )}
-                                {user.role === "admin"
-                                  ? "Administrador"
-                                  : "Operador"}
-                              </Badge>
-                            </div>
-
-                            <div>
-                              <Badge
-                                variant="outline"
-                                className={`gap-1.5 rounded-full font-medium ${
-                                  user.isActive === 1
-                                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                    : "border-border bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                <span
-                                  className={`h-1.5 w-1.5 rounded-full ${
-                                    user.isActive === 1
-                                      ? "bg-emerald-500"
-                                      : "bg-muted-foreground/60"
-                                  }`}
-                                />
-                                {user.isActive === 1 ? "Ativo" : "Inativo"}
-                              </Badge>
-                            </div>
-
-                            <div>
-                              <Badge
-                                variant="outline"
-                                className={`gap-1 rounded-full font-medium ${tfa.className}`}
-                              >
-                                <TfaIcon className="h-3 w-3" />
-                                {tfa.label}
-                              </Badge>
-                            </div>
-
-                            <div className="min-w-0 text-xs">
-                              <p className="flex items-center gap-1.5 truncate text-foreground tabular-nums">
-                                <Smartphone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                {displayPhone || (
-                                  <span className="text-muted-foreground">
-                                    Não informado
-                                  </span>
-                                )}
-                              </p>
-                              <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                <span
-                                  className={`h-1.5 w-1.5 rounded-full ${
-                                    whatsappOn
-                                      ? "bg-emerald-500"
-                                      : "bg-muted-foreground/40"
-                                  }`}
-                                />
-                                {whatsappOn
-                                  ? "WhatsApp ativo"
-                                  : "Alertas desativados"}
-                              </p>
-                            </div>
-
-                            <div className="text-xs tabular-nums">
-                              <p className="font-medium text-foreground">
-                                {access.primary}
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                {access.secondary}
-                              </p>
-                            </div>
-
-                            <div className="flex items-center justify-end gap-1.5">
-                              {user.whatsappAlerts === 1 && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-8 w-8 rounded-lg text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400"
-                                      disabled={
-                                        !hasValidPhone || isTestingThis
-                                      }
-                                      onClick={() => handleTestWhatsApp(user.id)}
-                                      aria-label={`Enviar teste de WhatsApp para ${user.name || user.username}`}
-                                    >
-                                      {isTestingThis ? (
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                      ) : (
-                                        <Send className="h-3.5 w-3.5" />
-                                      )}
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    {hasValidPhone
-                                      ? "Enviar mensagem de teste"
-                                      : "Configure um telefone válido"}
-                                  </TooltipContent>
-                                </Tooltip>
-                              )}
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                  <ShieldCheck className="h-4 w-4" />
+                                </div>
+                                <div>
+                                  <p className="text-sm font-medium text-foreground">
+                                    Autenticação em dois fatores
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    Status atual:{" "}
+                                    {twoFactorMeta(
+                                      editing.twoFactorStatus
+                                    ).label.toLowerCase()}
+                                  </p>
+                                </div>
+                              </div>
                               <Button
+                                type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8 rounded-lg px-3"
-                                onClick={() => openEdit(user)}
+                                className="rounded-xl"
+                                disabled={setupTwoFactor.isPending}
+                                onClick={() =>
+                                  setupTwoFactor.mutate({ userId: editing.id })
+                                }
                               >
-                                <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                                Editar
+                                {setupTwoFactor.isPending ? (
+                                  <>
+                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                    Gerando…
+                                  </>
+                                ) : editing.twoFactorStatus === "enabled" ? (
+                                  "Renovar 2FA"
+                                ) : (
+                                  "Configurar 2FA"
+                                )}
                               </Button>
                             </div>
                           </div>
-                        );
-                      })}
+
+                          <DialogFooter className="gap-2 pt-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="rounded-xl"
+                              onClick={closeEditDialog}
+                            >
+                              Cancelar
+                            </Button>
+                            <Button
+                              type="submit"
+                              className="rounded-xl"
+                              disabled={update.isPending}
+                            >
+                              {update.isPending ? (
+                                <>
+                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                  Salvando…
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="mr-2 h-4 w-4" />
+                                  Salvar alterações
+                                </>
+                              )}
+                            </Button>
+                          </DialogFooter>
+                        </form>
+                      )}
+
+                      {editView === "2fa-setup" && twoFactorSetup && (
+                        <div className="space-y-5 pt-2">
+                          <div className="flex flex-col items-center gap-5 rounded-xl border border-border/70 bg-muted/25 p-5 sm:flex-row sm:items-start">
+                            <div className="shrink-0 rounded-2xl border border-border bg-white p-3 shadow-sm">
+                              <QRCodeSVG
+                                value={twoFactorSetup.otpauthUrl}
+                                size={160}
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-3">
+                              <p className="text-sm leading-6 text-foreground">
+                                Escaneie o QR Code no aplicativo autenticador
+                                (Google Authenticator, Authy, 1Password…) e
+                                digite o código de 6 dígitos gerado.
+                              </p>
+                              <div className="space-y-1.5">
+                                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                                  Chave manual
+                                </span>
+                                <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2">
+                                  <code className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">
+                                    {twoFactorSetup.secret}
+                                  </code>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 shrink-0 rounded-lg"
+                                    onClick={() =>
+                                      void copyText(
+                                        twoFactorSetup.secret,
+                                        setCopiedSecret,
+                                        "Chave secreta copiada"
+                                      )
+                                    }
+                                    aria-label="Copiar chave secreta"
+                                  >
+                                    {copiedSecret ? (
+                                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5" />
+                                    )}
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <label
+                              htmlFor="user-2fa-confirm-code"
+                              className="text-xs font-medium text-muted-foreground"
+                            >
+                              Código de verificação (6 dígitos)
+                            </label>
+                            <div className="flex flex-wrap items-center gap-3">
+                              <Input
+                                id="user-2fa-confirm-code"
+                                value={twoFactorCode}
+                                onChange={event =>
+                                  setTwoFactorCode(
+                                    event.target.value
+                                      .replace(/\D/g, "")
+                                      .slice(0, 6)
+                                  )
+                                }
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                autoFocus
+                                placeholder="000000"
+                                className="h-11 max-w-[200px] rounded-xl text-center font-mono text-lg tracking-[0.35em]"
+                              />
+                              <Button
+                                type="button"
+                                className="h-11 rounded-xl px-5"
+                                disabled={
+                                  twoFactorCode.length !== 6 ||
+                                  confirmTwoFactor.isPending
+                                }
+                                onClick={() =>
+                                  confirmTwoFactor.mutate({
+                                    userId: editing.id,
+                                    code: twoFactorCode,
+                                  })
+                                }
+                              >
+                                {confirmTwoFactor.isPending ? (
+                                  <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Validando…
+                                  </>
+                                ) : (
+                                  "Confirmar e ativar"
+                                )}
+                              </Button>
+                            </div>
+                            {confirmTwoFactor.error?.message && (
+                              <p
+                                className="text-xs text-destructive"
+                                role="alert"
+                              >
+                                {confirmTwoFactor.error.message}
+                              </p>
+                            )}
+                          </div>
+
+                          <DialogFooter className="justify-between sm:justify-between">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="rounded-xl"
+                              onClick={() => {
+                                setTwoFactorSetup(null);
+                                setTwoFactorCode("");
+                              }}
+                            >
+                              <ArrowLeft className="mr-2 h-4 w-4" />
+                              Voltar para edição
+                            </Button>
+                          </DialogFooter>
+                        </div>
+                      )}
+
+                      {editView === "2fa-codes" && (
+                        <div className="space-y-4 pt-2">
+                          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-amber-800 dark:text-amber-200">
+                            Entregue estes códigos ao usuário por um canal
+                            seguro. Cada código funciona uma única vez e{" "}
+                            <strong>não será exibido novamente</strong>.
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/30 p-3.5">
+                            {twoFactorRecoveryCodes.map(code => (
+                              <code
+                                key={code}
+                                className="rounded-lg border border-border/70 bg-background px-3 py-2 text-center font-mono text-xs font-medium tracking-wider text-foreground"
+                              >
+                                {code}
+                              </code>
+                            ))}
+                          </div>
+                          <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="rounded-xl"
+                                onClick={() =>
+                                  void copyText(
+                                    twoFactorRecoveryCodes.join("\n"),
+                                    setCopiedRecovery,
+                                    "Códigos copiados"
+                                  )
+                                }
+                              >
+                                {copiedRecovery ? (
+                                  <Check className="mr-2 h-3.5 w-3.5 text-emerald-500" />
+                                ) : (
+                                  <Copy className="mr-2 h-3.5 w-3.5" />
+                                )}
+                                {copiedRecovery ? "Copiado" : "Copiar todos"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="rounded-xl"
+                                onClick={downloadRecoveryCodes}
+                              >
+                                <Download className="mr-2 h-3.5 w-3.5" />
+                                Baixar .txt
+                              </Button>
+                            </div>
+                            <Button
+                              type="button"
+                              className="rounded-xl"
+                              onClick={() => setTwoFactorRecoveryCodes([])}
+                            >
+                              Concluir
+                            </Button>
+                          </DialogFooter>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </DialogContent>
+              </Dialog>
+
+              {/* Tabela / Lista principal */}
+              <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
+                <CardHeader className="gap-4 border-b border-border/70 px-5 pb-4 pt-5 xl:px-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                      <ShieldCheck className="h-4 w-4 text-primary" />
+                      Usuários cadastrados
+                    </CardTitle>
+                    <div className="flex items-center gap-2">
+                      {hasActiveFilters && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 rounded-lg px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                          onClick={clearFilters}
+                        >
+                          <X className="mr-1 h-3.5 w-3.5" />
+                          Limpar filtros
+                        </Button>
+                      )}
+                      <Badge
+                        variant="secondary"
+                        className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums"
+                      >
+                        {filteredUsers.length} de {allUsers.length}
+                      </Badge>
                     </div>
+                  </div>
 
-                    {/* Visualização em cards responsivos (< xl) */}
-                    <div className="grid gap-3 p-4 md:grid-cols-2 xl:hidden">
-                      {filteredUsers.map(user => {
-                        const tfa = twoFactorMeta(user.twoFactorStatus);
-                        const TfaIcon = tfa.icon;
-                        const displayPhone = formatStoredPhone(user.phone);
-                        const hasValidPhone = isValidStoredPhone(user.phone);
-                        const whatsappOn =
-                          user.whatsappAlerts === 1 && hasValidPhone;
-                        const access = formatLastAccess(user.lastSignedIn);
-                        const isSelf = user.id === me.data?.id;
-                        const isTestingThis =
-                          testWhatsApp.isPending && testingUserId === user.id;
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                    <label className="relative min-w-0 flex-1">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                      <input
+                        className={`${inputClass} pl-9 pr-9`}
+                        placeholder="Buscar por nome, @usuário, e-mail ou telefone"
+                        value={search}
+                        onChange={event => setSearch(event.target.value)}
+                      />
+                      {search && (
+                        <button
+                          type="button"
+                          onClick={() => setSearch("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                          aria-label="Limpar busca"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </label>
 
-                        return (
-                          <div
-                            key={user.id}
-                            className={`flex flex-col justify-between gap-4 rounded-xl border border-border bg-background/60 p-4 transition hover:border-primary/35 hover:shadow-sm ${
-                              user.isActive === 1 ? "" : "opacity-80"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div
+                        className="flex shrink-0 rounded-xl border border-input bg-background p-1"
+                        role="group"
+                        aria-label="Filtrar usuários por status"
+                      >
+                        {(
+                          [
+                            ["all", "Todos", stats.total],
+                            ["active", "Ativos", stats.active],
+                            ["inactive", "Inativos", stats.inactive],
+                          ] as const
+                        ).map(([value, label, count]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                              statusFilter === value
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground"
                             }`}
+                            onClick={() => setStatusFilter(value)}
                           >
-                            <div className="flex items-start justify-between gap-3">
+                            {label}
+                            <span
+                              className={`text-[10px] tabular-nums ${
+                                statusFilter === value
+                                  ? "text-primary-foreground/80"
+                                  : "text-muted-foreground/75"
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+
+                      <select
+                        className={selectClass}
+                        value={roleFilter}
+                        onChange={event =>
+                          setRoleFilter(event.target.value as RoleFilter)
+                        }
+                        aria-label="Filtrar por perfil"
+                      >
+                        <option value="all">Todos os perfis</option>
+                        <option value="admin">Administradores</option>
+                        <option value="user">Operadores</option>
+                      </select>
+
+                      <select
+                        className={selectClass}
+                        value={twoFactorFilter}
+                        onChange={event =>
+                          setTwoFactorFilter(
+                            event.target.value as TwoFactorFilter
+                          )
+                        }
+                        aria-label="Filtrar por status de 2FA"
+                      >
+                        <option value="all">Todo status 2FA</option>
+                        <option value="enabled">2FA ativo</option>
+                        <option value="pending">2FA pendente</option>
+                        <option value="disabled">Sem 2FA</option>
+                      </select>
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="p-0">
+                  {/* Cabeçalho da tabela desktop */}
+                  <div className="hidden grid-cols-[minmax(230px,1.5fr)_140px_100px_136px_minmax(190px,1fr)_145px_124px] gap-4 border-b border-border/70 bg-muted/30 px-6 py-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground xl:grid">
+                    <span>Usuário</span>
+                    <span>Perfil</span>
+                    <span>Status</span>
+                    <span>Segurança 2FA</span>
+                    <span>Contato / WhatsApp</span>
+                    <span>Último acesso</span>
+                    <span className="text-right">Ações</span>
+                  </div>
+
+                  {users.isLoading ? (
+                    <UsersSkeletonRows />
+                  ) : filteredUsers.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+                        <UsersIcon className="h-5 w-5" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-foreground">
+                          {hasActiveFilters
+                            ? "Nenhum usuário encontrado"
+                            : "Nenhum usuário cadastrado"}
+                        </p>
+                        <p className="max-w-sm text-xs text-muted-foreground">
+                          {hasActiveFilters
+                            ? "Ajuste a busca ou limpe os filtros para visualizar todas as contas."
+                            : "Cadastre o primeiro usuário para liberar o acesso ao console."}
+                        </p>
+                      </div>
+                      {hasActiveFilters ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-1 rounded-xl"
+                          onClick={clearFilters}
+                        >
+                          Limpar filtros
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="mt-1 rounded-xl"
+                          onClick={() => setCreateOpen(true)}
+                        >
+                          <UserPlus className="mr-2 h-4 w-4" />
+                          Novo usuário
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      {/* Visualização em tabela (xl+) */}
+                      <div className="hidden divide-y divide-border/70 xl:block">
+                        {filteredUsers.map(user => {
+                          const tfa = twoFactorMeta(user.twoFactorStatus);
+                          const TfaIcon = tfa.icon;
+                          const displayPhone = formatStoredPhone(user.phone);
+                          const hasValidPhone = isValidStoredPhone(user.phone);
+                          const whatsappOn =
+                            user.whatsappAlerts === 1 && hasValidPhone;
+                          const access = formatLastAccess(user.lastSignedIn);
+                          const isSelf = user.id === me.data?.id;
+                          const isTestingThis =
+                            testWhatsApp.isPending && testingUserId === user.id;
+
+                          return (
+                            <div
+                              key={user.id}
+                              className={`grid grid-cols-[minmax(230px,1.5fr)_140px_100px_136px_minmax(190px,1fr)_145px_124px] items-center gap-4 px-6 py-4 transition-colors hover:bg-muted/35 ${
+                                user.isActive === 1 ? "" : "opacity-75"
+                              }`}
+                            >
                               <div className="flex min-w-0 items-center gap-3">
                                 <UserAvatar user={user} />
                                 <div className="min-w-0">
@@ -1888,102 +1794,279 @@ export default function Users() {
                                     )}
                                   </div>
                                   <p className="truncate text-xs text-muted-foreground">
-                                    @{user.username || user.email || user.openId}
+                                    @
+                                    {user.username || user.email || user.openId}
                                   </p>
                                 </div>
                               </div>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-8 shrink-0 rounded-lg px-2.5"
-                                onClick={() => openEdit(user)}
-                              >
-                                <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                                Editar
-                              </Button>
-                            </div>
 
-                            <div className="flex flex-wrap gap-1.5">
-                              <Badge
-                                variant="outline"
-                                className={`gap-1 rounded-full text-[11px] font-medium ${
-                                  user.role === "admin"
-                                    ? "border-primary/30 bg-primary/10 text-primary"
-                                    : "border-border bg-muted/60 text-muted-foreground"
-                                }`}
-                              >
-                                {user.role === "admin" ? (
-                                  <Shield className="h-3 w-3" />
-                                ) : (
-                                  <UserRound className="h-3 w-3" />
-                                )}
-                                {user.role === "admin"
-                                  ? "Administrador"
-                                  : "Operador"}
-                              </Badge>
-                              <Badge
-                                variant="outline"
-                                className={`gap-1.5 rounded-full text-[11px] font-medium ${
-                                  user.isActive === 1
-                                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                    : "border-border bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                <span
-                                  className={`h-1.5 w-1.5 rounded-full ${
-                                    user.isActive === 1
-                                      ? "bg-emerald-500"
-                                      : "bg-muted-foreground/60"
+                              <div>
+                                <Badge
+                                  variant="outline"
+                                  className={`gap-1 rounded-full font-medium ${
+                                    user.role === "admin"
+                                      ? "border-primary/30 bg-primary/10 text-primary"
+                                      : "border-border bg-muted/60 text-muted-foreground"
                                   }`}
-                                />
-                                {user.isActive === 1 ? "Ativo" : "Inativo"}
-                              </Badge>
-                              <Badge
-                                variant="outline"
-                                className={`gap-1 rounded-full text-[11px] font-medium ${tfa.className}`}
-                              >
-                                <TfaIcon className="h-3 w-3" />
-                                {tfa.label}
-                              </Badge>
-                            </div>
+                                >
+                                  {user.role === "admin" ? (
+                                    <Shield className="h-3 w-3" />
+                                  ) : (
+                                    <UserRound className="h-3 w-3" />
+                                  )}
+                                  {user.role === "admin"
+                                    ? "Administrador"
+                                    : "Operador"}
+                                </Badge>
+                              </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
-                              <div className="space-y-0.5 tabular-nums">
-                                <p className="flex items-center gap-1.5 text-foreground">
-                                  <Smartphone className="h-3.5 w-3.5 text-muted-foreground" />
-                                  {displayPhone || "Sem telefone"}
+                              <div>
+                                <Badge
+                                  variant="outline"
+                                  className={`gap-1.5 rounded-full font-medium ${
+                                    user.isActive === 1
+                                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                      : "border-border bg-muted text-muted-foreground"
+                                  }`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      user.isActive === 1
+                                        ? "bg-emerald-500"
+                                        : "bg-muted-foreground/60"
+                                    }`}
+                                  />
+                                  {user.isActive === 1 ? "Ativo" : "Inativo"}
+                                </Badge>
+                              </div>
+
+                              <div>
+                                <Badge
+                                  variant="outline"
+                                  className={`gap-1 rounded-full font-medium ${tfa.className}`}
+                                >
+                                  <TfaIcon className="h-3 w-3" />
+                                  {tfa.label}
+                                </Badge>
+                              </div>
+
+                              <div className="min-w-0 text-xs">
+                                <p className="flex items-center gap-1.5 truncate text-foreground tabular-nums">
+                                  <Smartphone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                  {displayPhone || (
+                                    <span className="text-muted-foreground">
+                                      Não informado
+                                    </span>
+                                  )}
                                 </p>
-                                <p className="text-[11px]">
-                                  Último acesso: {access.primary}
+                                <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      whatsappOn
+                                        ? "bg-emerald-500"
+                                        : "bg-muted-foreground/40"
+                                    }`}
+                                  />
+                                  {whatsappOn
+                                    ? "WhatsApp ativo"
+                                    : "Alertas desativados"}
                                 </p>
                               </div>
-                              {user.whatsappAlerts === 1 && (
+
+                              <div className="text-xs tabular-nums">
+                                <p className="font-medium text-foreground">
+                                  {access.primary}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                  {access.secondary}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-1.5">
+                                {user.whatsappAlerts === 1 && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8 rounded-lg text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400"
+                                        disabled={
+                                          !hasValidPhone || isTestingThis
+                                        }
+                                        onClick={() =>
+                                          handleTestWhatsApp(user.id)
+                                        }
+                                        aria-label={`Enviar teste de WhatsApp para ${user.name || user.username}`}
+                                      >
+                                        {isTestingThis ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <Send className="h-3.5 w-3.5" />
+                                        )}
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      {hasValidPhone
+                                        ? "Enviar mensagem de teste"
+                                        : "Configure um telefone válido"}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  className="h-8 rounded-lg border-emerald-500/30 text-xs text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
-                                  disabled={!hasValidPhone || isTestingThis}
-                                  onClick={() => handleTestWhatsApp(user.id)}
+                                  className="h-8 rounded-lg px-3"
+                                  onClick={() => openEdit(user)}
                                 >
-                                  {isTestingThis ? (
-                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                  ) : (
-                                    <Send className="mr-1.5 h-3.5 w-3.5" />
-                                  )}
-                                  {whatsappOn ? "Testar" : "WhatsApp off"}
+                                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                                  Editar
                                 </Button>
-                              )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        )}
+                          );
+                        })}
+                      </div>
+
+                      {/* Visualização em cards responsivos (< xl) */}
+                      <div className="grid gap-3 p-4 md:grid-cols-2 xl:hidden">
+                        {filteredUsers.map(user => {
+                          const tfa = twoFactorMeta(user.twoFactorStatus);
+                          const TfaIcon = tfa.icon;
+                          const displayPhone = formatStoredPhone(user.phone);
+                          const hasValidPhone = isValidStoredPhone(user.phone);
+                          const whatsappOn =
+                            user.whatsappAlerts === 1 && hasValidPhone;
+                          const access = formatLastAccess(user.lastSignedIn);
+                          const isSelf = user.id === me.data?.id;
+                          const isTestingThis =
+                            testWhatsApp.isPending && testingUserId === user.id;
+
+                          return (
+                            <div
+                              key={user.id}
+                              className={`flex flex-col justify-between gap-4 rounded-xl border border-border bg-background/60 p-4 transition hover:border-primary/35 hover:shadow-sm ${
+                                user.isActive === 1 ? "" : "opacity-80"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <UserAvatar user={user} />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <p className="truncate text-sm font-semibold text-foreground">
+                                        {user.name || "Usuário sem nome"}
+                                      </p>
+                                      {isSelf && (
+                                        <Badge
+                                          variant="outline"
+                                          className="shrink-0 border-primary/30 bg-primary/10 px-1.5 py-0 text-[10px] font-semibold text-primary"
+                                        >
+                                          Você
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <p className="truncate text-xs text-muted-foreground">
+                                      @
+                                      {user.username ||
+                                        user.email ||
+                                        user.openId}
+                                    </p>
+                                  </div>
+                                </div>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 shrink-0 rounded-lg px-2.5"
+                                  onClick={() => openEdit(user)}
+                                >
+                                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                                  Editar
+                                </Button>
+                              </div>
+
+                              <div className="flex flex-wrap gap-1.5">
+                                <Badge
+                                  variant="outline"
+                                  className={`gap-1 rounded-full text-[11px] font-medium ${
+                                    user.role === "admin"
+                                      ? "border-primary/30 bg-primary/10 text-primary"
+                                      : "border-border bg-muted/60 text-muted-foreground"
+                                  }`}
+                                >
+                                  {user.role === "admin" ? (
+                                    <Shield className="h-3 w-3" />
+                                  ) : (
+                                    <UserRound className="h-3 w-3" />
+                                  )}
+                                  {user.role === "admin"
+                                    ? "Administrador"
+                                    : "Operador"}
+                                </Badge>
+                                <Badge
+                                  variant="outline"
+                                  className={`gap-1.5 rounded-full text-[11px] font-medium ${
+                                    user.isActive === 1
+                                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                      : "border-border bg-muted text-muted-foreground"
+                                  }`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      user.isActive === 1
+                                        ? "bg-emerald-500"
+                                        : "bg-muted-foreground/60"
+                                    }`}
+                                  />
+                                  {user.isActive === 1 ? "Ativo" : "Inativo"}
+                                </Badge>
+                                <Badge
+                                  variant="outline"
+                                  className={`gap-1 rounded-full text-[11px] font-medium ${tfa.className}`}
+                                >
+                                  <TfaIcon className="h-3 w-3" />
+                                  {tfa.label}
+                                </Badge>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+                                <div className="space-y-0.5 tabular-nums">
+                                  <p className="flex items-center gap-1.5 text-foreground">
+                                    <Smartphone className="h-3.5 w-3.5 text-muted-foreground" />
+                                    {displayPhone || "Sem telefone"}
+                                  </p>
+                                  <p className="text-[11px]">
+                                    Último acesso: {access.primary}
+                                  </p>
+                                </div>
+                                {user.whatsappAlerts === 1 && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 rounded-lg border-emerald-500/30 text-xs text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                                    disabled={!hasValidPhone || isTestingThis}
+                                    onClick={() => handleTestWhatsApp(user.id)}
+                                  >
+                                    {isTestingThis ? (
+                                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Send className="mr-1.5 h-3.5 w-3.5" />
+                                    )}
+                                    {whatsappOn ? "Testar" : "WhatsApp off"}
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </div>
+      )}
     </DashboardLayout>
   );
 }

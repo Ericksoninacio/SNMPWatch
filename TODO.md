@@ -115,6 +115,14 @@ Este arquivo reflete o estado observado no código atual. A avaliação consider
 - [x] **Estrutura modular inicial:** servidor, cliente, schema/migrações e integrações estão separados em módulos.
 - [~] **Documentação:** README cobre execução local, SMTP, backup e healthchecks; faltam documentação operacional, segurança, SNMPv3, backup, troubleshooting e critérios de produção.
 
+## 11. Escalas da equipe
+
+- [x] **Turnos administráveis:** CRUD de turnos com horário ou "Variável"; seed inicial com Administrativo, Turno A, Turno B, Turno C e Folguista (migração 0028).
+- [x] **Escala 5x2 editável:** folgas e home office por dia da semana para cada funcionário na aba Escalas de Usuários; padrão segunda a sexta presencial sem ajuste manual.
+- [x] **Coberturas recorrentes:** regra por dia da semana em que um funcionário cobre outro; o cobridor aparece presencial no posto e o coberto mantém a folga.
+- [x] **Card "Quem trabalha hoje" no dashboard:** retrato do dia ao lado do clima, com turno ativo destacado, notas de cobertura e link para gestão.
+- [ ] **Presença real no terminal:** cruzar a escala com o usuário logado coletado pelo agente Windows para confirmar quem está de fato no posto.
+
 ## Prioridade sugerida para as próximas etapas
 
 1. Corrigir exposição e armazenamento da community SNMP; separar dados secretos das respostas da API.

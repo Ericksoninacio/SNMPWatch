@@ -11,6 +11,26 @@ import {
 const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });
 const now = sql`(unixepoch() * 1000)`;
 
+/**
+ * Turno de trabalho da equipe (ex.: Turno A 07:00-16:00). Horários nulos
+ * indicam turno de horário variável (ex.: Folguista). Definido antes de
+ * `users` para permitir a referência `users.shiftId`.
+ */
+export const workShifts = sqliteTable("workShifts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  /** Formato "HH:MM" (24h); nulo quando o turno é de horário variável. */
+  startTime: text("startTime"),
+  /** Formato "HH:MM" (24h); pode ser menor que o início (turno noturno). */
+  endTime: text("endTime"),
+  isActive: integer("isActive").default(1).notNull(),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   openId: text("openId").notNull().unique(),
@@ -32,6 +52,10 @@ export const users = sqliteTable("users", {
   isActive: integer("isActive").default(1).notNull(),
   phone: text("phone"),
   whatsappAlerts: integer("whatsappAlerts").default(0).notNull(),
+  /** Turno atribuído ao funcionário; nulo quando não está na escala. */
+  shiftId: integer("shiftId").references(() => workShifts.id, {
+    onDelete: "set null",
+  }),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)
@@ -117,6 +141,60 @@ export const devices = sqliteTable("devices", {
     .notNull()
     .$onUpdate(() => new Date()),
 });
+
+/**
+ * Exceção semanal de escala por funcionário: status de um dia da semana
+ * (0 = domingo … 6 = sábado, mesmo convenção de `Date.getDay()`). Ausência de
+ * linha usa o padrão 5x2: dias úteis presenciais, fins de semana de folga.
+ */
+export const userShiftDays = sqliteTable(
+  "userShiftDays",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    weekday: integer("weekday").notNull(),
+    status: text("status", { enum: ["work", "home", "off"] }).notNull(),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt")
+      .default(now)
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  table => ({
+    userShiftDayUnique: uniqueIndex("userShiftDays_user_weekday").on(
+      table.userId,
+      table.weekday
+    ),
+  })
+);
+
+/**
+ * Cobertura recorrente por dia da semana: `coverUserId` cobre o posto de
+ * `coveredUserId`. Exemplo: Diego cobre Erickson às quartas.
+ */
+export const shiftCoverages = sqliteTable(
+  "shiftCoverages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    coverUserId: integer("coverUserId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    coveredUserId: integer("coveredUserId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    weekday: integer("weekday").notNull(),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+  },
+  table => ({
+    shiftCoverageUnique: uniqueIndex("shiftCoverages_cover_covered_weekday").on(
+      table.coverUserId,
+      table.coveredUserId,
+      table.weekday
+    ),
+  })
+);
 
 export const snmpProfiles = sqliteTable("snmpProfiles", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -580,6 +658,10 @@ export const whatsappContactSyncState = sqliteTable(
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+export type WorkShift = typeof workShifts.$inferSelect;
+export type InsertWorkShift = typeof workShifts.$inferInsert;
+export type UserShiftDay = typeof userShiftDays.$inferSelect;
+export type ShiftCoverage = typeof shiftCoverages.$inferSelect;
 export type Device = typeof devices.$inferSelect;
 export type InsertDevice = typeof devices.$inferInsert;
 export type SnmpProfile = typeof snmpProfiles.$inferSelect;

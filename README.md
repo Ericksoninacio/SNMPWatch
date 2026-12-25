@@ -72,6 +72,12 @@ Gerar uma chave aleatória: `openssl rand -base64 48`.
 
 Na tela **Usuários**, administradores cadastram contas e marcam **Administrador**. O último administrador não pode ser removido. As senhas são guardadas com hash scrypt e a sessão é um cookie assinado.
 
+## Escalas da equipe
+
+Na aba **Escalas** da tela **Usuários**, administradores cadastram turnos (nome e horário de início/fim, ou "Variável" para turnos sem horário fixo), atribuem turnos aos usuários e marcam as folgas e os dias de home office de cada funcionário por dia da semana. Sem ajuste manual, vale o padrão 5x2 (segunda a sexta presencial, fim de semana folgado). Turnos noturnos são suportados (ex.: 23:30 - 07:30).
+
+Regras de cobertura recorrente (ex.: "Quarta: Diego cobre Erickson") fazem o cobridor aparecer **Presencial** no posto no dia da semana configurado, sem alterar a folga de quem é coberto. O card **Escala da equipe — Quem trabalha hoje** no dashboard mostra, ao lado do clima, quem está presencial, quem está home office, quem cobre quem e destaca o turno ativo no momento. O link **Gerenciar** do card abre a aba Escalas.
+
 ## Atendimento WhatsApp no Windows
 
 O módulo usa `@whiskeysockets/baileys` 7.2.3 por WebSocket. Não inicia navegador, Puppeteer, Chromium, Docker ou container. O servidor conecta uma única conta do WhatsApp; todos os usuários autenticados compartilham a sessão e o histórico. Cada envio recebe no servidor a assinatura `Olá! Aqui é [nome cadastrado]: [mensagem]`.

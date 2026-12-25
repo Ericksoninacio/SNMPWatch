@@ -95,6 +95,16 @@ import {
 import { runDiagnostic } from "./diagnostics";
 import { collectNetworkLocator } from "./snmpLocator";
 import {
+  addShiftCoverage,
+  createWorkShift,
+  deleteWorkShift,
+  getShiftOverview,
+  removeShiftCoverage,
+  setEmployeeShift,
+  setShiftDayStatus,
+  updateWorkShift,
+} from "./shifts";
+import {
   decryptGlpiSecret,
   encryptGlpiSecret,
   testGlpiConnection,
@@ -148,6 +158,16 @@ const deviceTypeSchema = z.enum([
 ]);
 const snmpVersionSchema = z.enum(["v1", "v2c", "v3"]);
 const snmpProfileModeSchema = z.enum(["automatic", "manual"]);
+/** Horário de turno no formato HH:MM; string vazia vira null (horário variável). */
+const shiftTimeSchema = z
+  .string()
+  .trim()
+  .max(5)
+  .refine(
+    value => value === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(value),
+    "Use o formato HH:MM (24 horas)"
+  )
+  .transform(value => (value === "" ? null : value));
 const ipv4CidrSchema = z
   .string()
   .trim()
@@ -634,6 +654,139 @@ export const appRouter = router({
             : undefined,
         });
         return { success: true as const };
+      }),
+  }),
+
+  shifts: router({
+    overview: localProcedure.query(() => getShiftOverview()),
+    createShift: localAdminProcedure
+      .input(
+        z.object({
+          name: z.string().trim().min(1).max(80),
+          startTime: shiftTimeSchema,
+          endTime: shiftTimeSchema,
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await createWorkShift(input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error ? error.message : "Erro ao criar turno",
+          });
+        }
+      }),
+    updateShift: localAdminProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          name: z.string().trim().min(1).max(80),
+          startTime: shiftTimeSchema,
+          endTime: shiftTimeSchema,
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await updateWorkShift(input.id, input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error ? error.message : "Erro ao salvar turno",
+          });
+        }
+      }),
+    deleteShift: localAdminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        try {
+          return await deleteWorkShift(input.id);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error ? error.message : "Erro ao excluir turno",
+          });
+        }
+      }),
+    setEmployeeShift: localAdminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          shiftId: z.number().int().positive().nullable(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await setEmployeeShift(input.userId, input.shiftId);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error ? error.message : "Erro ao salvar turno",
+          });
+        }
+      }),
+    setDayStatus: localAdminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          weekday: z.number().int().min(0).max(6),
+          status: z.enum(["work", "home", "off"]),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await setShiftDayStatus(
+            input.userId,
+            input.weekday,
+            input.status
+          );
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error ? error.message : "Erro ao salvar escala",
+          });
+        }
+      }),
+    addCoverage: localAdminProcedure
+      .input(
+        z.object({
+          coverUserId: z.number().int().positive(),
+          coveredUserId: z.number().int().positive(),
+          weekday: z.number().int().min(0).max(6),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await addShiftCoverage(input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erro ao salvar cobertura",
+          });
+        }
+      }),
+    removeCoverage: localAdminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        try {
+          return await removeShiftCoverage(input.id);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erro ao remover cobertura",
+          });
+        }
       }),
   }),
 
