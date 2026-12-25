@@ -104,6 +104,7 @@ import {
   setShiftDayStatus,
   updateWorkShift,
 } from "./shifts";
+import { buildTvSummary } from "./tv";
 import {
   decryptGlpiSecret,
   encryptGlpiSecret,
@@ -788,6 +789,45 @@ export const appRouter = router({
           });
         }
       }),
+  }),
+
+  // Painel público para TV (wallboard). Não exige autenticação; os dados são
+  // sanitizados em server/tv.ts (sem IP, credenciais ou nomes de usuário).
+  tv: router({
+    summary: publicProcedure.query(async () => {
+      const [overview, allAlerts, shiftOverview] = await Promise.all([
+        getOverview(),
+        listAlerts(),
+        getShiftOverview(),
+      ]);
+      return buildTvSummary({
+        now: new Date(),
+        overview,
+        alerts: allAlerts,
+        shift: {
+          dateLabel: shiftOverview.today.dateLabel,
+          weekday: shiftOverview.today.weekday,
+          currentShiftIds: shiftOverview.today.currentShiftIds,
+          shifts: shiftOverview.shifts.map(shift => ({
+            id: shift.id,
+            name: shift.name,
+            startTime: shift.startTime,
+            endTime: shift.endTime,
+            hoursLabel: shift.hoursLabel,
+          })),
+          entries: shiftOverview.today.entries.map(entry => ({
+            userId: entry.userId,
+            name: entry.name,
+            shiftId: entry.shiftId,
+            shiftName: entry.shiftName,
+            shiftHours: entry.shiftHours,
+            status: entry.status,
+            covering: entry.covering,
+            coveredBy: entry.coveredBy,
+          })),
+        },
+      });
+    }),
   }),
 
   overview: router({

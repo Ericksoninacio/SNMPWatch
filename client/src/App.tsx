@@ -14,6 +14,7 @@ import Alertas from "@/pages/Alertas";
 import WindowsComputers from "@/pages/WindowsComputers";
 import WindowsComputerDetail from "@/pages/WindowsComputerDetail";
 import WhatsApp from "@/pages/WhatsApp";
+import TvScreen from "@/pages/TvScreen";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import DashboardLayout from "./components/DashboardLayout";
@@ -51,6 +52,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/login" component={LoginRoute} />
+      <Route path="/tv" component={TvScreen} />
       <Route path="/" component={Home} />
       <Route path="/dispositivos">
         <Devices />

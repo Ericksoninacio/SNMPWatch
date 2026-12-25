@@ -1,0 +1,698 @@
+import { useNowTick } from "@/hooks/useNowTick";
+import {
+  getShiftActivityState,
+  type ShiftActivityState,
+} from "@/lib/shiftActivity";
+import { trpc } from "@/lib/trpc";
+import {
+  Activity,
+  AlertTriangle,
+  Bus,
+  CheckCircle2,
+  CircleDashed,
+  Home as HomeIcon,
+  MapPin,
+  Maximize2,
+  Minimize2,
+  MoonStar,
+  RefreshCw,
+  ServerCog,
+  ShieldAlert,
+  Volume2,
+  VolumeX,
+  WifiOff,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+type TvSeverity = "critical" | "warning" | "info";
+type ShiftStatus = "work" | "home" | "off";
+
+type TvAlert = {
+  id: number;
+  deviceName: string | null;
+  deviceType: string | null;
+  severity: TvSeverity;
+  description: string;
+  status: string;
+  occurrenceCount: number;
+  lastSeenAt: Date | string | null;
+  location: string | null;
+  department: string | null;
+};
+
+type TvMetrics = {
+  total: number;
+  online: number;
+  offline: number;
+  unknown: number;
+  availability: number | null;
+  openAlerts: number;
+  computersOnline: number;
+  computersTotal: number;
+};
+
+const ALERT_SOUND = "/sounds/mgs-alert-sound.mp3";
+const MUTE_STORAGE_KEY = "snmpwatch-tv-muted";
+
+function severityMeta(severity: TvSeverity) {
+  if (severity === "critical")
+    return {
+      label: "Crítico",
+      bar: "bg-red-500",
+      text: "text-red-300",
+      chip: "border-red-500/40 bg-red-500/15 text-red-200",
+      icon: ShieldAlert,
+    };
+  if (severity === "warning")
+    return {
+      label: "Aviso",
+      bar: "bg-amber-500",
+      text: "text-amber-300",
+      chip: "border-amber-500/40 bg-amber-500/15 text-amber-200",
+      icon: AlertTriangle,
+    };
+  return {
+    label: "Info",
+    bar: "bg-sky-500",
+    text: "text-sky-300",
+    chip: "border-sky-500/40 bg-sky-500/15 text-sky-200",
+    icon: CircleDashed,
+  };
+}
+
+function shiftStatusMeta(status: ShiftStatus) {
+  if (status === "home")
+    return {
+      label: "Home Office",
+      className: "border-violet-500/40 bg-violet-500/15 text-violet-200",
+      icon: HomeIcon,
+    };
+  if (status === "off")
+    return {
+      label: "Folga",
+      className: "border-slate-600 bg-slate-700/40 text-slate-300",
+      icon: MoonStar,
+    };
+  return {
+    label: "Presencial",
+    className: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200",
+    icon: MapPin,
+  };
+}
+
+function activityPill(state: ShiftActivityState) {
+  if (state === "coming")
+    return {
+      label: "Van vindo",
+      title: "A caminho do trabalho",
+      className: "border-sky-500/40 bg-sky-500/15 text-sky-200",
+      icon: Bus,
+    };
+  if (state === "going-home")
+    return {
+      label: "Indo pra casa",
+      title: "Deslocamento de saída",
+      className: "border-amber-500/40 bg-amber-500/15 text-amber-200",
+      icon: Bus,
+    };
+  if (state === "home")
+    return {
+      label: "",
+      title: "Home office",
+      className: "border-violet-500/40 bg-violet-500/15 text-violet-200",
+      icon: HomeIcon,
+    };
+  return null;
+}
+
+function formatAlertTime(value: Date | string | null) {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function MetricTile({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: string | number;
+  hint: string;
+  icon: typeof Activity;
+  tone: "emerald" | "red" | "amber" | "cyan" | "violet" | "slate";
+}) {
+  const tones = {
+    emerald: "from-emerald-500/15 text-emerald-300 border-emerald-500/25",
+    red: "from-red-500/15 text-red-300 border-red-500/25",
+    amber: "from-amber-500/15 text-amber-300 border-amber-500/25",
+    cyan: "from-cyan-500/15 text-cyan-300 border-cyan-500/25",
+    violet: "from-violet-500/15 text-violet-300 border-violet-500/25",
+    slate: "from-slate-500/15 text-slate-300 border-slate-500/25",
+  }[tone];
+  return (
+    <div
+      className={`flex items-center gap-4 rounded-2xl border bg-gradient-to-br to-transparent p-4 ${tones}`}
+    >
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/5">
+        <Icon className="h-6 w-6" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          {label}
+        </p>
+        <p className="text-4xl font-bold leading-tight tracking-tight text-white tabular-nums">
+          {value}
+        </p>
+        <p className="truncate text-xs text-slate-400">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Painel público para TV (wallboard). Não exige login, oculta a navegação
+ * lateral e reproduz os alertas (som + feed). Atualiza sozinho a cada 15 s.
+ */
+export default function TvScreen() {
+  const query = trpc.tv.summary.useQuery(undefined, {
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+  const now = useNowTick(1000);
+  const [muted, setMuted] = useState(() => {
+    try {
+      return localStorage.getItem(MUTE_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const seenAlertIds = useRef<Set<number>>(new Set());
+  const initialized = useRef(false);
+
+  const data = query.data;
+  const summary = data?.summary ?? null;
+  const alerts = data?.alerts ?? [];
+  const shift = data?.shift;
+
+  const nowDate = new Date(now);
+  const timeLabel = nowDate.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const dateLabel = nowDate
+    .toLocaleDateString("pt-BR", {
+      weekday: "long",
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    })
+    .replace(/ de /g, " ")
+    .replace(".", "");
+
+  const playSound = (volume = 0.85) => {
+    if (muted) return;
+    try {
+      const audio = new Audio(ALERT_SOUND);
+      audio.volume = volume;
+      void audio.play().catch(() => setAudioBlocked(true));
+    } catch {
+      setAudioBlocked(true);
+    }
+  };
+
+  // Toca o som quando surge um novo alerta crítico.
+  useEffect(() => {
+    if (!data) return;
+    const current = data.alerts;
+    if (!initialized.current) {
+      current.forEach(alert => seenAlertIds.current.add(alert.id));
+      initialized.current = true;
+      return;
+    }
+    const hasNewCritical = current.some(
+      alert =>
+        alert.severity === "critical" && !seenAlertIds.current.has(alert.id)
+    );
+    if (hasNewCritical) playSound();
+    current.forEach(alert => seenAlertIds.current.add(alert.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  const enableAudio = () => {
+    setMuted(false);
+    setAudioBlocked(false);
+    try {
+      localStorage.setItem(MUTE_STORAGE_KEY, "false");
+    } catch {
+      /* sem localStorage */
+    }
+    // Dispara o som dentro do gesto do usuário para liberar a reprodução.
+    const audio = new Audio(ALERT_SOUND);
+    audio.volume = 0.85;
+    audio
+      .play()
+      .then(() => setAudioBlocked(false))
+      .catch(() => setAudioBlocked(true));
+  };
+
+  const toggleMute = () => {
+    setMuted(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem(MUTE_STORAGE_KEY, String(next));
+      } catch {
+        /* sem localStorage */
+      }
+      if (!next) {
+        const audio = new Audio(ALERT_SOUND);
+        audio.volume = 0.85;
+        void audio.play().catch(() => setAudioBlocked(true));
+      }
+      return next;
+    });
+  };
+
+  const toggleFullscreen = () => {
+    try {
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.();
+      } else {
+        void document.exitFullscreen?.();
+      }
+    } catch {
+      /* fullscreen indisponível */
+    }
+  };
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const shiftTimes = new Map(
+    (shift?.shifts ?? []).map(item => [item.id, item])
+  );
+  const workingEntries = (shift?.entries ?? []).filter(
+    entry => entry.status !== "off"
+  );
+  const offEntries = (shift?.entries ?? []).filter(
+    entry => entry.status === "off"
+  );
+  const criticalCount = alerts.filter(a => a.severity === "critical").length;
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,_#0b1a2b_0%,_#020617_55%)] text-slate-100">
+      {/* Cabeçalho */}
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-8 py-4">
+        <div className="flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30">
+            <Activity className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="font-mono text-xs font-bold uppercase tracking-[0.3em] text-emerald-300">
+              SNMPWatch
+            </p>
+            <p className="text-sm text-slate-400">
+              Monitoramento de infraestrutura · ao vivo
+            </p>
+          </div>
+          <span
+            className={`ml-2 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
+              query.isError
+                ? "border-red-500/40 bg-red-500/10 text-red-300"
+                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                query.isError ? "bg-red-400" : "pulse-dot bg-emerald-400"
+              }`}
+            />
+            {query.isError ? "Sem conexão" : "Conectado"}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="text-right">
+            <p className="font-mono text-4xl font-bold leading-none tracking-tight text-white tabular-nums">
+              {timeLabel}
+            </p>
+            <p className="mt-1 text-sm capitalize text-slate-400">
+              {dateLabel}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleMute}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+              aria-label={
+                muted ? "Ativar som dos alertas" : "Silenciar alertas"
+              }
+              title={muted ? "Ativar som" : "Silenciar"}
+            >
+              {muted ? (
+                <VolumeX className="h-5 w-5" />
+              ) : (
+                <Volume2 className="h-5 w-5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+              aria-label={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+              title={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-5 w-5" />
+              ) : (
+                <Maximize2 className="h-5 w-5" />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Aviso de som bloqueado */}
+      {audioBlocked && !muted && (
+        <button
+          type="button"
+          onClick={enableAudio}
+          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-8 py-2 text-sm font-semibold text-amber-200 transition hover:bg-amber-500/25"
+        >
+          <VolumeX className="h-4 w-4" />
+          Som bloqueado pelo navegador — clique aqui para ativar os alertas
+          sonoros
+        </button>
+      )}
+
+      {/* Corpo */}
+      {query.isLoading ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4">
+          <RefreshCw className="h-10 w-10 animate-spin text-emerald-300" />
+          <p className="text-lg text-slate-400">Carregando painel…</p>
+        </div>
+      ) : query.isError || !data ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
+          <WifiOff className="h-12 w-12 text-red-300" />
+          <p className="text-xl font-semibold text-white">
+            Não foi possível conectar ao servidor
+          </p>
+          <p className="max-w-md text-slate-400">
+            O painel tentará reconectar automaticamente. Verifique a conexão de
+            rede.
+          </p>
+          <button
+            type="button"
+            onClick={() => query.refetch()}
+            className="mt-2 rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-5 p-6">
+          {/* Métricas */}
+          {summary ? (
+            <section className="grid shrink-0 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+              <MetricTile
+                label="Equipamentos online"
+                value={summary.online}
+                hint={`${summary.online}/${summary.total} monitorados`}
+                icon={CheckCircle2}
+                tone="emerald"
+              />
+              <MetricTile
+                label="Offline"
+                value={summary.offline}
+                hint={
+                  summary.offline ? "requer atenção" : "sem indisponibilidades"
+                }
+                icon={WifiOff}
+                tone={summary.offline ? "red" : "slate"}
+              />
+              <MetricTile
+                label="Sem coleta"
+                value={summary.unknown}
+                hint="status ainda não confirmado"
+                icon={CircleDashed}
+                tone={summary.unknown ? "amber" : "slate"}
+              />
+              <MetricTile
+                label="Disponibilidade"
+                value={
+                  summary.availability === null
+                    ? "—"
+                    : `${summary.availability}%`
+                }
+                hint="hosts online / total"
+                icon={Activity}
+                tone="cyan"
+              />
+              <MetricTile
+                label="Alertas abertos"
+                value={summary.openAlerts}
+                hint={`${criticalCount} crítico${criticalCount === 1 ? "" : "s"}`}
+                icon={AlertTriangle}
+                tone={summary.openAlerts ? "red" : "emerald"}
+              />
+            </section>
+          ) : (
+            <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-4 text-amber-200">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              <p className="text-sm">
+                Banco de dados indisponível — os indicadores não foram
+                carregados.
+              </p>
+            </div>
+          )}
+
+          {/* Alertas + Escala */}
+          <section className="grid min-h-0 flex-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
+            {/* Feed de alertas */}
+            <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+                <div className="flex items-center gap-3">
+                  <ShieldAlert
+                    className={`h-5 w-5 ${criticalCount ? "text-red-300" : "text-slate-400"}`}
+                  />
+                  <h2 className="text-lg font-semibold text-white">
+                    Alertas ativos
+                  </h2>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${
+                      alerts.length
+                        ? "bg-red-500/20 text-red-200"
+                        : "bg-emerald-500/20 text-emerald-200"
+                    }`}
+                  >
+                    {alerts.length}
+                  </span>
+                </div>
+                {criticalCount > 0 && (
+                  <span className="rounded-full bg-red-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-200">
+                    {criticalCount} crítico{criticalCount === 1 ? "" : "s"}
+                  </span>
+                )}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                {alerts.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                    <CheckCircle2 className="h-12 w-12 text-emerald-300" />
+                    <p className="text-lg font-semibold text-emerald-200">
+                      Nenhum alerta ativo
+                    </p>
+                    <p className="text-sm text-slate-400">
+                      Todos os equipamentos dentro da normalidade.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="space-y-3">
+                    {alerts.map(alert => {
+                      const meta = severityMeta(alert.severity);
+                      const Icon = meta.icon;
+                      return (
+                        <li
+                          key={alert.id}
+                          className="flex items-stretch gap-3 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]"
+                        >
+                          <span className={`w-1.5 shrink-0 ${meta.bar}`} />
+                          <div className="flex min-w-0 flex-1 items-center gap-4 py-3 pr-4">
+                            <div
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${meta.chip}`}
+                            >
+                              <Icon className="h-5 w-5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-base font-semibold text-white">
+                                  {alert.deviceName ||
+                                    `Equipamento #${alert.id}`}
+                                </span>
+                                <span
+                                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${meta.chip}`}
+                                >
+                                  {meta.label}
+                                </span>
+                                {alert.occurrenceCount > 1 && (
+                                  <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-300">
+                                    ×{alert.occurrenceCount}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 truncate text-sm text-slate-300">
+                                {alert.description}
+                              </p>
+                              <p className="mt-0.5 truncate text-xs text-slate-500">
+                                {[alert.location, alert.department]
+                                  .filter(Boolean)
+                                  .join(" · ") || "Local não informado"}
+                              </p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className="font-mono text-sm text-slate-400 tabular-nums">
+                                {formatAlertTime(alert.lastSeenAt)}
+                              </p>
+                              <p className="text-[10px] uppercase tracking-wide text-slate-600">
+                                {alert.status === "acknowledged"
+                                  ? "reconhecido"
+                                  : "aberto"}
+                              </p>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            {/* Escala do dia */}
+            <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+                <h2 className="text-lg font-semibold text-white">
+                  Escala de hoje
+                </h2>
+                <span className="text-xs capitalize text-slate-400">
+                  {shift?.dateLabel ?? ""}
+                </span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                {workingEntries.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                    <MoonStar className="h-10 w-10 text-slate-500" />
+                    <p className="text-base font-semibold text-slate-300">
+                      Ninguém escalado hoje
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {workingEntries.map(entry => {
+                      const meta = shiftStatusMeta(entry.status);
+                      const StatusIcon = meta.icon;
+                      const times =
+                        entry.shiftId !== null
+                          ? shiftTimes.get(entry.shiftId)
+                          : undefined;
+                      const activity = activityPill(
+                        getShiftActivityState({
+                          status: entry.status,
+                          startTime: times?.startTime ?? null,
+                          endTime: times?.endTime ?? null,
+                          now: nowDate,
+                        })
+                      );
+                      const ActivityIcon = activity?.icon;
+                      const isCurrent =
+                        entry.shiftId !== null &&
+                        (shift?.currentShiftIds ?? []).includes(entry.shiftId);
+                      const note =
+                        entry.covering.length > 0
+                          ? `Cobrindo ${entry.covering.join(" e ")}`
+                          : entry.coveredBy.length > 0
+                            ? `Coberto por ${entry.coveredBy.join(" e ")}`
+                            : null;
+                      return (
+                        <li
+                          key={entry.userId}
+                          className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="flex items-center gap-2 truncate text-base font-semibold text-white">
+                              {entry.name}
+                              {isCurrent && (
+                                <span className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-200">
+                                  Agora
+                                </span>
+                              )}
+                              {activity && ActivityIcon && (
+                                <span
+                                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${activity.className}`}
+                                  title={activity.title}
+                                >
+                                  <ActivityIcon className="h-3 w-3" />
+                                  {activity.label}
+                                </span>
+                              )}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-xs text-slate-400">
+                              {entry.shiftName} · {entry.shiftHours}
+                            </p>
+                            {note && (
+                              <p className="mt-0.5 truncate text-xs text-violet-300">
+                                {note}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${meta.className}`}
+                          >
+                            <StatusIcon className="h-3.5 w-3.5" />
+                            {meta.label}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {offEntries.length > 0 && (
+                  <p className="mt-3 border-t border-white/10 pt-3 text-xs text-slate-500">
+                    <span className="font-semibold text-slate-400">
+                      Folga hoje:
+                    </span>{" "}
+                    {offEntries.map(entry => entry.name).join(" · ")}
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Rodapé */}
+      <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-white/10 px-8 py-2.5 text-xs text-slate-500">
+        <span className="inline-flex items-center gap-2">
+          <ServerCog className="h-3.5 w-3.5" />
+          SNMPWatch · painel público para TV
+        </span>
+        <span className="font-mono tabular-nums">
+          {data ? `Atualizado ${formatAlertTime(data.serverTime)}` : "—"}
+        </span>
+      </footer>
+    </div>
+  );
+}
