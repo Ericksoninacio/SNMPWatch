@@ -1,6 +1,40 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rmSync } from "node:fs";
+import { resolve } from "node:path";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { appRouter } from "./routers";
+import { closeDb, getDb } from "./db";
+import { users } from "../drizzle/schema";
 import type { TrpcContext } from "./_core/context";
+
+// Mutações auditadas (ex.: whatsapp.resetEverything) gravam eventos na central
+// de auditoria; os testes rodam contra um banco isolado para não escrever no
+// banco real.
+const testDatabasePath = `/tmp/snmpwatch-whatsapp-permissions-${process.pid}.sqlite`;
+const previousDatabasePath = process.env.SQLITE_DATABASE_PATH;
+
+beforeAll(async () => {
+  process.env.SQLITE_DATABASE_PATH = testDatabasePath;
+  const db = await getDb();
+  if (!db) throw new Error("Test database did not initialize");
+  migrate(db, { migrationsFolder: resolve(process.cwd(), "drizzle-sqlite") });
+  // Usuário referenciado pelos testes, para os eventos de auditoria
+  // (FK userId) gravarem corretamente no banco isolado.
+  await db.insert(users).values({
+    id: 1,
+    openId: "whatsapp-permissions-user",
+    role: "admin",
+  });
+});
+
+afterAll(() => {
+  closeDb();
+  if (previousDatabasePath === undefined)
+    delete process.env.SQLITE_DATABASE_PATH;
+  else process.env.SQLITE_DATABASE_PATH = previousDatabasePath;
+  for (const suffix of ["", "-shm", "-wal"])
+    rmSync(`${testDatabasePath}${suffix}`, { force: true });
+});
 
 function createContext(role: "user" | "admin"): TrpcContext {
   const user: NonNullable<TrpcContext["user"]> = {

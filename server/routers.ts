@@ -8,7 +8,9 @@ import {
   protectedProcedure,
   publicProcedure,
   router,
+  t,
 } from "./_core/trpc";
+import { auditInfo } from "./auditTrail";
 import {
   createDevice,
   deleteDevice,
@@ -197,6 +199,97 @@ function requestIp(req: { ip?: string; headers: Record<string, unknown> }) {
     "unknown"
   );
 }
+
+/**
+ * Converte uma falha em motivo legível para a auditoria. O tRPC embrulha
+ * erros de validação do zod como causa; extraímos as mensagens dos issues
+ * para o registro não ficar com JSON cru.
+ */
+function describeAuditFailure(error: unknown): string {
+  if (!(error instanceof Error)) return "erro desconhecido";
+  const cause = error.cause as
+    | { issues?: Array<{ message?: string }> }
+    | undefined
+    | null;
+  const issues = cause?.issues;
+  if (Array.isArray(issues) && issues.length > 0) {
+    const messages = issues
+      .map(issue => issue?.message)
+      .filter((message): message is string => Boolean(message));
+    if (messages.length > 0) return messages.join("; ").slice(0, 300);
+  }
+  return (error.message || "erro desconhecido").slice(0, 300);
+}
+
+/**
+ * Registra automaticamente na central de auditoria as mutações administrativas
+ * que usam este middleware: quem executou, quando, de qual IP/navegador e o
+ * resultado (sucesso ou falha com o motivo). Consultas não são auditadas.
+ * Falha de gravação na auditoria nunca bloqueia a operação de negócio.
+ */
+const auditMiddleware = t.middleware(async ({ ctx, next, type, path }) => {
+  if (type !== "mutation") return next();
+  const info = auditInfo(path);
+  // A inspeção da requisição é defensiva: auditoria nunca pode quebrar a
+  // operação (contextos de teste podem não expor todos os métodos).
+  let auditBase: {
+    userId: number | null;
+    username: string | null;
+    ipAddress: string | null;
+    userAgent: string | null;
+  };
+  try {
+    auditBase = {
+      userId: ctx.user?.id ?? null,
+      username: ctx.user?.username ?? null,
+      ipAddress: requestIp(ctx.req),
+      userAgent: ctx.req.get?.("user-agent") ?? null,
+    };
+  } catch {
+    auditBase = {
+      userId: ctx.user?.id ?? null,
+      username: ctx.user?.username ?? null,
+      ipAddress: null,
+      userAgent: null,
+    };
+  }
+  const recordFailure = async (reason: string) => {
+    try {
+      await recordAudit({
+        ...auditBase,
+        eventType: info.eventType,
+        result: "FAILURE",
+        description: `${info.description} — falha: ${reason.slice(0, 300)}`,
+      });
+    } catch (auditError) {
+      console.warn("[Audit] Falha ao registrar evento de falha:", auditError);
+    }
+  };
+  try {
+    const result = await next();
+    // No tRPC v11, falhas a jusante chegam como resultado { ok: false }
+    // (o callRecursive converte exceções dos middlewares em resultado a
+    // cada nível), e não como exceção atravessando o next().
+    if (result.ok) {
+      try {
+        await recordAudit({
+          ...auditBase,
+          eventType: info.eventType,
+          result: "SUCCESS",
+          description: info.description,
+        });
+      } catch (error) {
+        console.warn("[Audit] Falha ao registrar evento de sucesso:", error);
+      }
+    } else {
+      await recordFailure(describeAuditFailure(result.error));
+    }
+    return result;
+  } catch (error) {
+    await recordFailure(describeAuditFailure(error));
+    throw error;
+  }
+});
 
 export const appRouter = router({
   system: systemRouter,
@@ -560,6 +653,7 @@ export const appRouter = router({
         return { codes };
       }),
     create: adminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           username: z
@@ -608,6 +702,7 @@ export const appRouter = router({
         });
       }),
     setRole: adminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           userId: z.number().int().positive(),
@@ -624,6 +719,7 @@ export const appRouter = router({
         return updateUserRole(input.userId, input.role);
       }),
     update: adminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           userId: z.number().int().positive(),
@@ -683,6 +779,7 @@ export const appRouter = router({
         return getShiftOverview();
       }),
     createShift: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           name: z.string().trim().min(1).max(80),
@@ -702,6 +799,7 @@ export const appRouter = router({
         }
       }),
     updateShift: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           id: z.number().int().positive(),
@@ -722,6 +820,7 @@ export const appRouter = router({
         }
       }),
     deleteShift: localAdminProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(async ({ input }) => {
         try {
@@ -735,6 +834,7 @@ export const appRouter = router({
         }
       }),
     setEmployeeShift: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           userId: z.number().int().positive(),
@@ -753,6 +853,7 @@ export const appRouter = router({
         }
       }),
     setDayStatus: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           userId: z.number().int().positive(),
@@ -776,6 +877,7 @@ export const appRouter = router({
         }
       }),
     addCoverage: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           coverUserId: z.number().int().positive(),
@@ -797,6 +899,7 @@ export const appRouter = router({
         }
       }),
     removeCoverage: localAdminProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(async ({ input }) => {
         try {
@@ -812,6 +915,7 @@ export const appRouter = router({
         }
       }),
     addVacation: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           userId: z.number().int().positive(),
@@ -839,6 +943,7 @@ export const appRouter = router({
         }
       }),
     removeVacation: localAdminProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(async ({ input }) => {
         try {
@@ -912,9 +1017,11 @@ export const appRouter = router({
       .input(z.object({ alertId: z.number().int().positive() }))
       .query(({ input }) => listAlertOccurrences(input.alertId)),
     acknowledge: localAdminProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(({ input }) => acknowledgeAlert(input.id)),
     resolve: localAdminProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(({ input }) => resolveAlertById(input.id)),
     explain: localProcedure
@@ -951,6 +1058,7 @@ export const appRouter = router({
   ai: router({
     config: localAdminProcedure.query(() => getGroqAiConfigForClient()),
     save: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           enabled: z.boolean(),
@@ -1040,6 +1148,7 @@ export const appRouter = router({
       };
     }),
     save: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           enabled: z.boolean(),
@@ -1129,6 +1238,7 @@ export const appRouter = router({
           };
     }),
     save: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           baseUrl: z.string().trim().url().max(300),
@@ -1176,6 +1286,7 @@ export const appRouter = router({
 
   facial: router({
     openDoor: localProcedure
+      .use(auditMiddleware)
       .input(z.object({ deviceId: z.number().int().positive() }))
       .mutation(async ({ input }) => {
         const device = await getDeviceById(input.deviceId);
@@ -1731,6 +1842,7 @@ export const appRouter = router({
         };
       }),
     create: localProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           name: z.string().trim().min(2).max(160),
@@ -1784,6 +1896,7 @@ export const appRouter = router({
         };
       }),
     update: localProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           id: z.number().int().positive(),
@@ -1827,6 +1940,7 @@ export const appRouter = router({
         return { id };
       }),
     delete: localProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(async ({ input }) => deleteDevice(input.id)),
     test: localProcedure
@@ -1850,6 +1964,7 @@ export const appRouter = router({
   networkRanges: router({
     list: localProcedure.query(async () => (await listNetworkRanges()) ?? []),
     create: localProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           cidr: ipv4CidrSchema,
@@ -1867,6 +1982,7 @@ export const appRouter = router({
         })
       ),
     update: localProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           id: z.number().int().positive(),
@@ -1886,6 +2002,7 @@ export const appRouter = router({
         });
       }),
     delete: localProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(({ input }) => deleteNetworkRange(input.id)),
   }),
@@ -1893,6 +2010,7 @@ export const appRouter = router({
   deviceIdentitySync: router({
     config: localAdminProcedure.query(() => getDeviceIdentitySettings()),
     save: localAdminProcedure
+      .use(auditMiddleware)
       .input(z.object({ autoUpdate: z.boolean() }))
       .mutation(({ input }) => saveDeviceIdentitySettings(input)),
   }),
@@ -1915,6 +2033,7 @@ export const appRouter = router({
       };
     }),
     save: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           smtpHost: z.literal("smtp.gmail.com"),
@@ -1936,6 +2055,7 @@ export const appRouter = router({
         return { success: true } as const;
       }),
     addRecipient: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           email: z.string().trim().email("Informe um e-mail válido"),
@@ -1951,6 +2071,7 @@ export const appRouter = router({
         }
       }),
     removeRecipient: localAdminProcedure
+      .use(auditMiddleware)
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(({ input }) => removeEmailNotificationRecipient(input.id)),
     test: localAdminProcedure
@@ -1992,6 +2113,7 @@ export const appRouter = router({
       }
     }),
     save: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           enabled: z.boolean(),
@@ -2223,6 +2345,7 @@ export const appRouter = router({
       }
     }),
     resetEverything: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           confirm: z.literal("APAGAR TUDO"),
@@ -2272,6 +2395,7 @@ export const appRouter = router({
   backup: router({
     export: localAdminProcedure.query(() => exportApplicationBackup()),
     restore: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           version: z.union([
@@ -2314,6 +2438,7 @@ export const appRouter = router({
 
   discovery: router({
     scan: localProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           networkRangeId: z.number().int().positive(),
@@ -2374,6 +2499,7 @@ export const appRouter = router({
         };
       }),
     register: localProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
           devices: z
