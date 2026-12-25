@@ -5,6 +5,9 @@
  * usuário. As interfaces afetadas (rótulo + quantidade) são mantidas porque
  * são informação operacional não sensível e ajudam a identificar o problema.
  */
+import { asc, eq, inArray } from "drizzle-orm";
+import { deviceMetrics, devices } from "../drizzle/schema";
+import { getDb } from "./db";
 import {
   parseAlertInterfaces,
   type AlertInterfaceDetail,
@@ -118,11 +121,137 @@ export type TvShift = {
   entries: TvShiftEntry[];
 };
 
+/** Estado sanitizado de um nobreak (UPS) para o painel da TV. */
+export type TvUps = {
+  deviceId: number;
+  name: string;
+  /** Status SNMP do equipamento: online | offline | unknown. */
+  deviceStatus: string;
+  reachable: boolean;
+  /** true quando o nobreak está operando em bateria (queda de energia). */
+  onBattery: boolean;
+  source: string | null;
+  batteryStatus: string | null;
+  loadPercent: number | null;
+  chargePercent: number | null;
+  /** Autonomia estimada em minutos (tempo restante de bateria). */
+  runtimeMinutes: number | null;
+  secondsOnBattery: number | null;
+};
+
+type UpsMetricRow = {
+  deviceId: number;
+  metricKey: string;
+  valueNumeric: number | null;
+  valueText: string | null;
+};
+
+const UNREADABLE_SOURCES = [
+  "",
+  "não informado",
+  "nao informado",
+  "sem leitura",
+  "desconhecido",
+];
+
+/**
+ * Determina se o nobreak está em bateria. A fonte de saída é a indicação mais
+ * confiável; alguns equipamentos a mantêm como "Não informado" mesmo em
+ * bateria, então recorremos ao estado da bateria nesse caso.
+ */
+export function isUpsOnBattery(
+  source: string | null | undefined,
+  batteryStatus: string | null | undefined
+): boolean {
+  const normalizedSource = (source ?? "").trim().toLocaleLowerCase("pt-BR");
+  if (!UNREADABLE_SOURCES.includes(normalizedSource))
+    return normalizedSource.includes("bateria");
+  const normalizedBattery = (batteryStatus ?? "")
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+  return (
+    normalizedBattery === "em bateria" || normalizedBattery === "bateria baixa"
+  );
+}
+
+/**
+ * Monta o estado de cada nobreak a partir do equipamento e das métricas
+ * coletadas (carga, bateria, autonomia). Função pura e testável.
+ */
+export function buildTvUpsStatus(
+  deviceRows: Array<{ id: number; name: string; status: string }>,
+  metricRows: UpsMetricRow[]
+): TvUps[] {
+  const byDevice = new Map<
+    number,
+    Map<string, { valueNumeric: number | null; valueText: string | null }>
+  >();
+  for (const metric of metricRows) {
+    let map = byDevice.get(metric.deviceId);
+    if (!map) {
+      map = new Map();
+      byDevice.set(metric.deviceId, map);
+    }
+    map.set(metric.metricKey, {
+      valueNumeric: metric.valueNumeric,
+      valueText: metric.valueText,
+    });
+  }
+  return deviceRows.map(device => {
+    const map = byDevice.get(device.id) ?? new Map();
+    const numeric = (key: string) => map.get(key)?.valueNumeric ?? null;
+    const text = (key: string) => map.get(key)?.valueText ?? null;
+    const source = text("ups_output_source");
+    const batteryStatus = text("ups_battery_status");
+    return {
+      deviceId: device.id,
+      name: device.name,
+      deviceStatus: device.status,
+      reachable: device.status === "online",
+      onBattery: isUpsOnBattery(source, batteryStatus),
+      source,
+      batteryStatus,
+      loadPercent: numeric("ups_output_load"),
+      chargePercent: numeric("ups_charge"),
+      runtimeMinutes: numeric("ups_runtime"),
+      secondsOnBattery: numeric("ups_seconds_on_battery"),
+    } satisfies TvUps;
+  });
+}
+
+/** Consulta os nobreaks cadastrados e suas métricas de energia/bateria. */
+export async function getTvUpsStatus(): Promise<TvUps[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const deviceRows = await db
+    .select({ id: devices.id, name: devices.name, status: devices.status })
+    .from(devices)
+    .where(eq(devices.deviceType, "ups"))
+    .orderBy(asc(devices.id));
+  if (deviceRows.length === 0) return [];
+  const metricRows = await db
+    .select({
+      deviceId: deviceMetrics.deviceId,
+      metricKey: deviceMetrics.metricKey,
+      valueNumeric: deviceMetrics.valueNumeric,
+      valueText: deviceMetrics.valueText,
+    })
+    .from(deviceMetrics)
+    .where(
+      inArray(
+        deviceMetrics.deviceId,
+        deviceRows.map(row => row.id)
+      )
+    );
+  return buildTvUpsStatus(deviceRows, metricRows);
+}
+
 export type TvSummaryInput = {
   now: Date;
   overview: { connected: false } | ({ connected: true } & TvMetrics);
   alerts: RawAlert[];
   shift: TvShift;
+  ups: TvUps[];
 };
 
 export type TvSummary = {
@@ -130,6 +259,7 @@ export type TvSummary = {
   summary: TvMetrics | null;
   alerts: TvAlert[];
   shift: TvShift;
+  ups: TvUps[];
 };
 
 /**
@@ -137,7 +267,7 @@ export type TvSummary = {
  * servidor. O resumo fica nulo quando o banco está indisponível.
  */
 export function buildTvSummary(input: TvSummaryInput): TvSummary {
-  const { now, overview, alerts, shift } = input;
+  const { now, overview, alerts, shift, ups } = input;
   return {
     serverTime: now,
     summary:
@@ -155,5 +285,6 @@ export function buildTvSummary(input: TvSummaryInput): TvSummary {
         : null,
     alerts: selectActiveAlertsForTv(alerts),
     shift,
+    ups,
   };
 }

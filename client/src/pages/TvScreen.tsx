@@ -7,6 +7,8 @@ import { trpc } from "@/lib/trpc";
 import {
   Activity,
   AlertTriangle,
+  BatteryCharging,
+  BatteryWarning,
   Bus,
   CheckCircle2,
   CircleDashed,
@@ -21,6 +23,7 @@ import {
   Volume2,
   VolumeX,
   WifiOff,
+  Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -50,6 +53,20 @@ type TvMetrics = {
   openAlerts: number;
   computersOnline: number;
   computersTotal: number;
+};
+
+type TvUps = {
+  deviceId: number;
+  name: string;
+  deviceStatus: string;
+  reachable: boolean;
+  onBattery: boolean;
+  source: string | null;
+  batteryStatus: string | null;
+  loadPercent: number | null;
+  chargePercent: number | null;
+  runtimeMinutes: number | null;
+  secondsOnBattery: number | null;
 };
 
 const ALERT_SOUND = "/sounds/mgs-alert-sound.mp3";
@@ -177,6 +194,155 @@ function MetricTile({
   );
 }
 
+function formatRuntime(minutes: number | null | undefined) {
+  if (minutes === null || minutes === undefined || minutes < 0) return null;
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = Math.floor(minutes / 60);
+  const mins = Math.round(minutes % 60);
+  return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
+}
+
+function UpsCard({ ups }: { ups: TvUps }) {
+  const state = !ups.reachable
+    ? "offline"
+    : ups.onBattery
+      ? "battery"
+      : "normal";
+  const runtime = formatRuntime(ups.runtimeMinutes);
+  const lowCharge = ups.chargePercent !== null && ups.chargePercent <= 20;
+  const config = {
+    offline: {
+      border: "border-slate-600/50 bg-slate-800/40",
+      badge: "border-slate-500/40 bg-slate-600/30 text-slate-300",
+      badgeLabel: "Offline",
+      icon: WifiOff,
+      iconClass: "text-slate-400",
+    },
+    battery: {
+      border: "border-red-500/50 bg-red-500/10 ring-1 ring-red-500/25",
+      badge: "border-red-500/50 bg-red-500/20 text-red-200",
+      badgeLabel: "Em bateria",
+      icon: BatteryWarning,
+      iconClass: "text-red-300",
+    },
+    normal: {
+      border: "border-emerald-500/30 bg-emerald-500/[0.07]",
+      badge: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200",
+      badgeLabel: "Rede elétrica",
+      icon: Zap,
+      iconClass: "text-emerald-300",
+    },
+  }[state];
+  const Icon = config.icon;
+  return (
+    <div className={`rounded-xl border p-3.5 ${config.border}`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Icon
+            className={`h-5 w-5 shrink-0 ${config.iconClass} ${state === "battery" ? "pulse-dot" : ""}`}
+          />
+          <span className="truncate text-sm font-semibold text-white">
+            {ups.name}
+          </span>
+        </div>
+        <span
+          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${config.badge}`}
+        >
+          {config.badgeLabel}
+        </span>
+      </div>
+
+      {state === "battery" && (
+        <div className="mt-2.5">
+          {runtime ? (
+            <>
+              <p className="text-3xl font-bold leading-none text-red-200 tabular-nums">
+                {runtime}
+              </p>
+              <p className="mt-1 text-[11px] text-red-300/80">
+                restantes para esgotar a bateria
+              </p>
+            </>
+          ) : (
+            <p className="text-sm font-medium text-red-200">
+              Queda de energia — autonomia não informada pelo equipamento
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span className="text-slate-300">
+          Carga{" "}
+          <span className="font-mono font-bold text-white">
+            {ups.loadPercent === null ? "—" : `${ups.loadPercent}%`}
+          </span>
+        </span>
+        <span className="text-slate-300">
+          Bateria{" "}
+          <span
+            className={`font-mono font-bold ${lowCharge ? "text-red-300" : "text-white"}`}
+          >
+            {ups.chargePercent === null ? "—" : `${ups.chargePercent}%`}
+          </span>
+        </span>
+        {state === "normal" && runtime && (
+          <span className="text-slate-400">Autonomia ~{runtime}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function UpsStrip({ ups }: { ups: TvUps[] }) {
+  const onBattery = ups.filter(item => item.reachable && item.onBattery);
+  const offline = ups.filter(item => !item.reachable);
+  const critical = onBattery.length > 0;
+  return (
+    <div
+      className={`shrink-0 rounded-2xl border p-4 ${
+        critical
+          ? "border-red-500/40 bg-red-500/[0.08]"
+          : "border-white/10 bg-white/[0.03]"
+      }`}
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <BatteryCharging
+            className={`h-5 w-5 ${critical ? "text-red-300" : "text-emerald-300"}`}
+          />
+          <h2 className="text-lg font-semibold text-white">Nobreaks</h2>
+          <span className="text-xs text-slate-400">
+            {ups.length} equipamento{ups.length === 1 ? "" : "s"}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {onBattery.length > 0 && (
+            <span className="rounded-full bg-red-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-200">
+              {onBattery.length} em bateria
+            </span>
+          )}
+          {offline.length > 0 && (
+            <span className="rounded-full bg-slate-600/30 px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-300">
+              {offline.length} offline
+            </span>
+          )}
+          {!critical && offline.length === 0 && (
+            <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-200">
+              Energia normal
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {ups.map(item => (
+          <UpsCard key={item.deviceId} ups={item} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Painel público para TV (wallboard). Não exige login, oculta a navegação
  * lateral e reproduz os alertas (som + feed). Atualiza sozinho a cada 15 s.
@@ -204,6 +370,7 @@ export default function TvScreen() {
   const summary = data?.summary ?? null;
   const alerts = data?.alerts ?? [];
   const shift = data?.shift;
+  const ups = data?.ups ?? [];
 
   const nowDate = new Date(now);
   const timeLabel = nowDate.toLocaleTimeString("pt-BR", {
@@ -480,6 +647,9 @@ export default function TvScreen() {
               </p>
             </div>
           )}
+
+          {/* Nobreaks */}
+          {ups.length > 0 && <UpsStrip ups={ups} />}
 
           {/* Alertas + Escala */}
           <section className="grid min-h-0 flex-1 gap-5 xl:grid-cols-[1.6fr_1fr]">

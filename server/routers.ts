@@ -104,7 +104,7 @@ import {
   setShiftDayStatus,
   updateWorkShift,
 } from "./shifts";
-import { buildTvSummary } from "./tv";
+import { buildTvSummary, getTvUpsStatus } from "./tv";
 import {
   decryptGlpiSecret,
   encryptGlpiSecret,
@@ -795,15 +795,17 @@ export const appRouter = router({
   // sanitizados em server/tv.ts (sem IP, credenciais ou nomes de usuário).
   tv: router({
     summary: publicProcedure.query(async () => {
-      const [overview, allAlerts, shiftOverview] = await Promise.all([
+      const [overview, allAlerts, shiftOverview, ups] = await Promise.all([
         getOverview(),
         listAlerts(),
         getShiftOverview(),
+        getTvUpsStatus(),
       ]);
       return buildTvSummary({
         now: new Date(),
         overview,
         alerts: allAlerts,
+        ups,
         shift: {
           dateLabel: shiftOverview.today.dateLabel,
           weekday: shiftOverview.today.weekday,

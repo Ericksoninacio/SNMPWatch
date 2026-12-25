@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildTvSummary, selectActiveAlertsForTv, type RawAlert } from "./tv";
+import {
+  buildTvSummary,
+  buildTvUpsStatus,
+  isUpsOnBattery,
+  selectActiveAlertsForTv,
+  type RawAlert,
+} from "./tv";
 
 const alert = (a: Partial<RawAlert> & Pick<RawAlert, "id">): RawAlert => ({
   deviceName: "Switch Core",
@@ -149,6 +155,7 @@ describe("buildTvSummary", () => {
       },
       alerts: [alert({ id: 5, severity: "critical" })],
       shift,
+      ups: [],
     });
     expect(result.summary).toEqual({
       total: 10,
@@ -162,6 +169,7 @@ describe("buildTvSummary", () => {
     });
     expect(result.alerts).toHaveLength(1);
     expect(result.shift.entries[0].name).toBe("Alan");
+    expect(result.ups).toEqual([]);
     expect(result.serverTime.toISOString()).toBe("2026-12-24T10:00:00.000Z");
   });
 
@@ -171,8 +179,117 @@ describe("buildTvSummary", () => {
       overview: { connected: false },
       alerts: [],
       shift,
+      ups: [],
     });
     expect(result.summary).toBeNull();
     expect(result.alerts).toEqual([]);
+  });
+});
+
+describe("isUpsOnBattery", () => {
+  it("detecta bateria pela fonte de saída", () => {
+    expect(isUpsOnBattery("Bateria", "Desconhecido")).toBe(true);
+    expect(isUpsOnBattery("Rede elétrica", "Carregando")).toBe(false);
+  });
+
+  it("recorre ao estado da bateria quando a fonte não é legível", () => {
+    expect(isUpsOnBattery("Não informado", "Em bateria")).toBe(true);
+    expect(isUpsOnBattery("Não informado", "Bateria baixa")).toBe(true);
+    expect(isUpsOnBattery("Não informado", "Carregando")).toBe(false);
+    expect(isUpsOnBattery(null, null)).toBe(false);
+  });
+});
+
+describe("buildTvUpsStatus", () => {
+  it("monta o estado do nobreak com carga, bateria e autonomia", () => {
+    const result = buildTvUpsStatus(
+      [{ id: 7, name: "Nobreak SAP", status: "online" }],
+      [
+        {
+          deviceId: 7,
+          metricKey: "ups_output_source",
+          valueNumeric: null,
+          valueText: "Bateria",
+        },
+        {
+          deviceId: 7,
+          metricKey: "ups_battery_status",
+          valueNumeric: null,
+          valueText: "Em bateria",
+        },
+        {
+          deviceId: 7,
+          metricKey: "ups_output_load",
+          valueNumeric: 45,
+          valueText: null,
+        },
+        {
+          deviceId: 7,
+          metricKey: "ups_charge",
+          valueNumeric: 80,
+          valueText: null,
+        },
+        {
+          deviceId: 7,
+          metricKey: "ups_runtime",
+          valueNumeric: 12,
+          valueText: null,
+        },
+        {
+          deviceId: 7,
+          metricKey: "ups_seconds_on_battery",
+          valueNumeric: 90,
+          valueText: null,
+        },
+      ]
+    );
+    expect(result).toEqual([
+      {
+        deviceId: 7,
+        name: "Nobreak SAP",
+        deviceStatus: "online",
+        reachable: true,
+        onBattery: true,
+        source: "Bateria",
+        batteryStatus: "Em bateria",
+        loadPercent: 45,
+        chargePercent: 80,
+        runtimeMinutes: 12,
+        secondsOnBattery: 90,
+      },
+    ]);
+  });
+
+  it("nobreak na rede elétrica não está em bateria", () => {
+    const result = buildTvUpsStatus(
+      [{ id: 1, name: "UPS", status: "online" }],
+      [
+        {
+          deviceId: 1,
+          metricKey: "ups_output_source",
+          valueNumeric: null,
+          valueText: "Rede elétrica",
+        },
+        {
+          deviceId: 1,
+          metricKey: "ups_output_load",
+          valueNumeric: 30,
+          valueText: null,
+        },
+      ]
+    );
+    expect(result[0].onBattery).toBe(false);
+    expect(result[0].runtimeMinutes).toBeNull();
+    expect(result[0].loadPercent).toBe(30);
+  });
+
+  it("equipamento offline fica marcado como não alcançável", () => {
+    const result = buildTvUpsStatus(
+      [{ id: 2, name: "UPS Offline", status: "offline" }],
+      []
+    );
+    expect(result[0].reachable).toBe(false);
+    expect(result[0].onBattery).toBe(false);
+    expect(result[0].loadPercent).toBeNull();
   });
 });
