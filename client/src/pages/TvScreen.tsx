@@ -18,6 +18,7 @@ import {
   Maximize2,
   Minimize2,
   MoonStar,
+  Palmtree,
   RefreshCw,
   ServerCog,
   ShieldAlert,
@@ -31,6 +32,7 @@ import { useEffect, useRef, useState } from "react";
 
 type TvSeverity = "critical" | "warning" | "info";
 type ShiftStatus = "work" | "home" | "off";
+type ShiftTodayStatus = ShiftStatus | "vacation";
 
 type TvAlert = {
   id: number;
@@ -109,7 +111,13 @@ function severityMeta(severity: TvSeverity) {
   };
 }
 
-function shiftStatusMeta(status: ShiftStatus) {
+function shiftStatusMeta(status: ShiftTodayStatus) {
+  if (status === "vacation")
+    return {
+      label: "Férias",
+      className: "border-cyan-500/40 bg-cyan-500/15 text-cyan-200",
+      icon: Palmtree,
+    };
   if (status === "home")
     return {
       label: "Home Office",
@@ -492,6 +500,7 @@ export default function TvScreen() {
   const shiftTimes = new Map(
     (shift?.shifts ?? []).map(item => [item.id, item])
   );
+  // Quem está de férias continua na lista, com selo próprio (nunca "Agora").
   const workingEntries = (shift?.entries ?? []).filter(
     entry => entry.status !== "off"
   );
@@ -884,24 +893,42 @@ export default function TvScreen() {
                         entry.shiftId !== null
                           ? shiftTimes.get(entry.shiftId)
                           : undefined;
-                      const activity = activityPill(
-                        getShiftActivityState({
-                          status: entry.status,
-                          startTime: times?.startTime ?? null,
-                          endTime: times?.endTime ?? null,
-                          now: nowDate,
-                        })
-                      );
+                      // Em férias não há deslocamento (van/casa) a exibir.
+                      const activity =
+                        entry.status === "vacation"
+                          ? null
+                          : activityPill(
+                              getShiftActivityState({
+                                status: entry.status,
+                                startTime: times?.startTime ?? null,
+                                endTime: times?.endTime ?? null,
+                                now: nowDate,
+                              })
+                            );
                       const ActivityIcon = activity?.icon;
                       const isCurrent =
+                        !entry.onVacation &&
                         entry.shiftId !== null &&
                         (shift?.currentShiftIds ?? []).includes(entry.shiftId);
                       const note =
-                        entry.covering.length > 0
-                          ? `Cobrindo ${entry.covering.join(" e ")}`
-                          : entry.coveredBy.length > 0
-                            ? `Coberto por ${entry.coveredBy.join(" e ")}`
-                            : null;
+                        entry.status === "vacation"
+                          ? [
+                              entry.vacationReturn
+                                ? `Retorno em ${entry.vacationReturn}`
+                                : null,
+                              entry.coveredBy.length > 0
+                                ? `Coberto por ${entry.coveredBy.join(" e ")}`
+                                : entry.coverageNeeded
+                                  ? "Sem cobertura configurada"
+                                  : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || null
+                          : entry.covering.length > 0
+                            ? `Cobrindo ${entry.covering.join(" e ")}`
+                            : entry.coveredBy.length > 0
+                              ? `Coberto por ${entry.coveredBy.join(" e ")}`
+                              : null;
                       return (
                         <li
                           key={entry.userId}
@@ -929,7 +956,13 @@ export default function TvScreen() {
                               {entry.shiftName} · {entry.shiftHours}
                             </p>
                             {note && (
-                              <p className="mt-0.5 truncate text-xs text-violet-300">
+                              <p
+                                className={`mt-0.5 truncate text-xs ${
+                                  entry.status === "vacation"
+                                    ? "text-cyan-300"
+                                    : "text-violet-300"
+                                }`}
+                              >
                                 {note}
                               </p>
                             )}

@@ -196,6 +196,27 @@ export const shiftCoverages = sqliteTable(
   })
 );
 
+/**
+ * Períodos de férias de um funcionário. Datas ISO "YYYY-MM-DD" inclusivas.
+ * As férias são um recorte por data: não alteram a grade semanal (5x2,
+ * folgas e home office) nem os demais dias do ano.
+ */
+export const userVacations = sqliteTable(
+  "userVacations",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    startDate: text("startDate").notNull(),
+    endDate: text("endDate").notNull(),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+  },
+  table => ({
+    userVacationUserIdx: index("userVacations_user_idx").on(table.userId),
+  })
+);
+
 export const snmpProfiles = sqliteTable("snmpProfiles", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   key: text("key").notNull().unique(),
@@ -662,6 +683,7 @@ export type WorkShift = typeof workShifts.$inferSelect;
 export type InsertWorkShift = typeof workShifts.$inferInsert;
 export type UserShiftDay = typeof userShiftDays.$inferSelect;
 export type ShiftCoverage = typeof shiftCoverages.$inferSelect;
+export type UserVacation = typeof userVacations.$inferSelect;
 export type Device = typeof devices.$inferSelect;
 export type InsertDevice = typeof devices.$inferInsert;
 export type SnmpProfile = typeof snmpProfiles.$inferSelect;

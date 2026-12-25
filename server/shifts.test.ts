@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertVacationRange,
   buildShiftOverview,
   defaultShiftDayStatus,
   effectiveShiftDayStatus,
+  findActiveVacation,
+  formatVacationReturnLabel,
   isShiftActiveAt,
   shiftHoursLabel,
   shiftEmployeeName,
+  toISODateLocal,
   type ShiftOverviewInput,
 } from "./shifts";
 
@@ -51,6 +55,7 @@ function input(
     employees: EMPLOYEES,
     dayRows: DAY_ROWS,
     coverages: COVERAGES,
+    vacations: [],
     now: new Date(2026, 11, 23, 10, 0), // quarta-feira
     ...overrides,
   };
@@ -264,5 +269,147 @@ describe("buildShiftOverview", () => {
       coverages: [{ id: 9, coverUserId: 4, coveredUserId: 99, weekday: 3 }],
     });
     expect(overview.coverages).toHaveLength(0);
+  });
+});
+
+describe("férias", () => {
+  // Erickson de férias entre 21 e 26/12/2026 (a data padrão dos testes é 23/12).
+  const VACATIONS = [
+    { id: 1, userId: 3, startDate: "2026-12-21", endDate: "2026-12-26" },
+  ];
+
+  it("valida formato, ordem e sobreposição dos períodos", () => {
+    expect(() =>
+      assertVacationRange({
+        userId: 1,
+        startDate: "2027-01-10",
+        endDate: "2027-01-05",
+        existing: [],
+      })
+    ).toThrow("A data final deve ser igual ou posterior à data inicial");
+    expect(() =>
+      assertVacationRange({
+        userId: 1,
+        startDate: "2027-1-5",
+        endDate: "2027-01-10",
+        existing: [],
+      })
+    ).toThrow("Datas inválidas");
+    expect(() =>
+      assertVacationRange({
+        userId: 1,
+        startDate: "2027-01-20",
+        endDate: "2027-01-25",
+        existing: [
+          { userId: 1, startDate: "2027-01-10", endDate: "2027-01-24" },
+        ],
+      })
+    ).toThrow("sobrepõe");
+    // Sobreposição de OUTRO funcionário não conflita.
+    expect(() =>
+      assertVacationRange({
+        userId: 2,
+        startDate: "2027-01-20",
+        endDate: "2027-01-25",
+        existing: [
+          { userId: 1, startDate: "2027-01-10", endDate: "2027-01-24" },
+        ],
+      })
+    ).not.toThrow();
+    // Período de um dia só (inicial == final) é válido.
+    expect(() =>
+      assertVacationRange({
+        userId: 1,
+        startDate: "2027-01-10",
+        endDate: "2027-01-10",
+        existing: [],
+      })
+    ).not.toThrow();
+  });
+
+  it("findActiveVacation reconhece o período inclusivo nas bordas", () => {
+    const vacations = [{ startDate: "2027-01-10", endDate: "2027-01-24" }];
+    expect(findActiveVacation(vacations, "2027-01-10")).not.toBeNull();
+    expect(findActiveVacation(vacations, "2027-01-24")).not.toBeNull();
+    expect(findActiveVacation(vacations, "2027-01-09")).toBeNull();
+    expect(findActiveVacation(vacations, "2027-01-25")).toBeNull();
+  });
+
+  it("formatVacationReturnLabel devolve o dia seguinte ao fim do período", () => {
+    expect(formatVacationReturnLabel("2027-01-24", new Date(2027, 0, 10))).toBe(
+      "25/01"
+    );
+    // Ano diferente do referenciado entra no rótulo.
+    expect(
+      formatVacationReturnLabel("2026-12-31", new Date(2026, 11, 25))
+    ).toBe("01/01/2027");
+  });
+
+  it("toISODateLocal formata a data local (YYYY-MM-DD)", () => {
+    expect(toISODateLocal(new Date(2026, 11, 25, 23, 30))).toBe("2026-12-25");
+  });
+
+  it("em férias o status vira 'vacation' com rótulo de retorno e a grade semanal fica intacta", () => {
+    const overview = build({ vacations: VACATIONS });
+    const erickson = overview.today.entries.find(entry => entry.userId === 3);
+    expect(erickson?.status).toBe("vacation");
+    expect(erickson?.onVacation).toBe(true);
+    expect(erickson?.vacationReturn).toBe("27/12");
+    // A grade semanal (quarta de folga) não é alterada pelas férias.
+    const employee = overview.employees.find(item => item.id === 3);
+    expect(employee?.days[3]).toBe("off");
+    expect(employee?.vacations).toEqual([
+      { id: 1, startDate: "2026-12-21", endDate: "2026-12-26" },
+    ]);
+  });
+
+  it("mantém a cobertura recorrente quando quem cobre não está de férias", () => {
+    const overview = build({ vacations: VACATIONS });
+    const erickson = overview.today.entries.find(entry => entry.userId === 3);
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    expect(diego?.status).toBe("work");
+    expect(diego?.covering).toContain("Erickson");
+    expect(erickson?.coveredBy).toContain("Diego");
+  });
+
+  it("cobertura não vale se quem cobre também está de férias no dia", () => {
+    const overview = build({
+      vacations: [
+        ...VACATIONS,
+        { id: 2, userId: 4, startDate: "2026-12-23", endDate: "2026-12-23" },
+      ],
+    });
+    const erickson = overview.today.entries.find(entry => entry.userId === 3);
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    expect(diego?.status).toBe("vacation");
+    // Em férias não se cobra cobertura de ninguém.
+    expect(diego?.covering).toEqual([]);
+    expect(erickson?.coveredBy).toEqual([]);
+    // Quarta do Erickson é folga na grade → não há cobertura "necessária".
+    expect(erickson?.coverageNeeded).toBe(false);
+  });
+
+  it("coverageNeeded é verdadeiro em dia de trabalho sem cobertura configurada", () => {
+    // Alan (Turno A) de férias em dia útil, sem regra cobrindo ele.
+    const overview = build({
+      vacations: [
+        { id: 5, userId: 1, startDate: "2026-12-23", endDate: "2026-12-25" },
+      ],
+    });
+    const alan = overview.today.entries.find(entry => entry.userId === 1);
+    expect(alan?.status).toBe("vacation");
+    expect(alan?.coverageNeeded).toBe(true);
+    expect(alan?.vacationReturn).toBe("26/12");
+  });
+
+  it("férias fora da data consultada não afetam o dia", () => {
+    const overview = build({
+      vacations: [
+        { id: 1, userId: 3, startDate: "2027-01-10", endDate: "2027-01-20" },
+      ],
+    });
+    const erickson = overview.today.entries.find(entry => entry.userId === 3);
+    expect(erickson?.onVacation).toBe(false);
+    expect(erickson?.status).toBe("off");
   });
 });

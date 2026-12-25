@@ -106,7 +106,10 @@ export type TvShiftEntry = {
   shiftId: number | null;
   shiftName: string;
   shiftHours: string;
-  status: "work" | "home" | "off";
+  status: "work" | "home" | "off" | "vacation";
+  onVacation: boolean;
+  vacationReturn: string | null;
+  coverageNeeded: boolean;
   covering: string[];
   coveredBy: string[];
 };

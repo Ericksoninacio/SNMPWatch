@@ -23,6 +23,7 @@ import {
 } from "@/lib/shiftActivity";
 import { trpc } from "@/lib/trpc";
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Bus,
   CalendarDays,
@@ -31,16 +32,27 @@ import {
   Loader2,
   MapPin,
   MoonStar,
+  Palmtree,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
   UsersRound,
+  X,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 type ShiftStatus = "work" | "home" | "off";
+/** Status do retrato do dia: a grade semanal soma as férias ("vacation"). */
+type ShiftTodayStatus = ShiftStatus | "vacation";
+
+/** Período de férias (datas ISO "YYYY-MM-DD" inclusivas). */
+type ShiftsVacation = {
+  id: number;
+  startDate: string;
+  endDate: string;
+};
 
 type ShiftsOverviewShift = {
   id: number;
@@ -72,6 +84,7 @@ type ShiftsEmployee = {
   overriddenDays: boolean[];
   covering: ShiftsCoverageRule[];
   coveredBy: ShiftsCoverageRule[];
+  vacations: ShiftsVacation[];
 };
 
 type ShiftsTodayEntry = {
@@ -81,7 +94,10 @@ type ShiftsTodayEntry = {
   shiftId: number | null;
   shiftName: string;
   shiftHours: string;
-  status: ShiftStatus;
+  status: ShiftTodayStatus;
+  onVacation: boolean;
+  vacationReturn: string | null;
+  coverageNeeded: boolean;
   covering: string[];
   coveredBy: string[];
 };
@@ -117,7 +133,20 @@ function employeeDisplayName(employee: {
   );
 }
 
-function statusMeta(status: ShiftStatus) {
+function formatVacationRangeLabel(startDate: string, endDate: string) {
+  const start = new Date(`${startDate}T12:00:00`).toLocaleDateString("pt-BR");
+  const end = new Date(`${endDate}T12:00:00`).toLocaleDateString("pt-BR");
+  return `${start} a ${end}`;
+}
+
+function statusMeta(status: ShiftTodayStatus) {
+  if (status === "vacation")
+    return {
+      label: "Férias",
+      className:
+        "border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
+      icon: Palmtree,
+    };
   if (status === "home")
     return {
       label: "Home Office",
@@ -188,7 +217,13 @@ type ShiftDialogState =
  * cobertura recorrente. Usado na aba "Escalas" da tela de Usuários.
  */
 export function ShiftsPanel() {
-  const overview = trpc.shifts.overview.useQuery();
+  // Vazio = hoje; com data ISO consulta outro dia (planejamento de férias).
+  const [queryDate, setQueryDate] = useState("");
+  const overview = trpc.shifts.overview.useQuery(
+    queryDate ? { date: queryDate } : undefined,
+    { refetchInterval: queryDate ? false : 60_000 }
+  );
+  const isToday = queryDate === "";
   const utils = trpc.useUtils();
   const refresh = async () => {
     await utils.shifts.overview.invalidate();
@@ -271,6 +306,48 @@ export function ShiftsPanel() {
     },
     onError: error => toast.error(error.message),
   });
+
+  const [vacationForm, setVacationForm] = useState<
+    Record<number, { start: string; end: string }>
+  >({});
+
+  const addVacation = trpc.shifts.addVacation.useMutation({
+    onSuccess: async (_result, variables) => {
+      toast.success("Período de férias cadastrado");
+      setVacationForm(previous => {
+        const next = { ...previous };
+        delete next[variables.userId];
+        return next;
+      });
+      await refresh();
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const removeVacation = trpc.shifts.removeVacation.useMutation({
+    onSuccess: async () => {
+      toast.success("Período de férias removido");
+      await refresh();
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const submitVacation = (employeeId: number) => {
+    const form = vacationForm[employeeId];
+    if (!form?.start || !form?.end) {
+      toast.error("Informe a data inicial e a data final das férias");
+      return;
+    }
+    if (form.end < form.start) {
+      toast.error("A data final deve ser igual ou posterior à data inicial");
+      return;
+    }
+    addVacation.mutate({
+      userId: employeeId,
+      startDate: form.start,
+      endDate: form.end,
+    });
+  };
 
   const closeShiftDialog = () => {
     setShiftDialog(null);
@@ -411,31 +488,44 @@ export function ShiftsPanel() {
             </p>
             <CardTitle className="mt-1.5 flex items-center gap-2 text-base font-semibold text-foreground">
               <CalendarDays className="h-4 w-4 text-primary" />
-              Hoje · <span className="capitalize">{data.today.dateLabel}</span>
+              {isToday ? "Hoje" : "Escala"} ·{" "}
+              <span className="capitalize">{data.today.dateLabel}</span>
             </CardTitle>
           </div>
-          <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            Ver escala de
-            <select
-              className={selectClass}
-              value={selectedEmployeeId ?? "all"}
-              onChange={event =>
-                setSelectedEmployeeId(
-                  event.target.value === "all"
-                    ? null
-                    : Number(event.target.value)
-                )
-              }
-              aria-label="Filtrar escala por funcionário"
-            >
-              <option value="all">Toda a equipe</option>
-              {employees.map(employee => (
-                <option key={employee.id} value={employee.id}>
-                  {employeeDisplayName(employee)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              Consultar data
+              <input
+                type="date"
+                className={selectClass}
+                value={queryDate}
+                onChange={event => setQueryDate(event.target.value)}
+                aria-label="Consultar a escala de outra data"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              Ver escala de
+              <select
+                className={selectClass}
+                value={selectedEmployeeId ?? "all"}
+                onChange={event =>
+                  setSelectedEmployeeId(
+                    event.target.value === "all"
+                      ? null
+                      : Number(event.target.value)
+                  )
+                }
+                aria-label="Filtrar escala por funcionário"
+              >
+                <option value="all">Toda a equipe</option>
+                {employees.map(employee => (
+                  <option key={employee.id} value={employee.id}>
+                    {employeeDisplayName(employee)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </CardHeader>
         <CardContent className="p-[var(--card-padding)]">
           {visibleTodayEntries.length === 0 ? (
@@ -454,25 +544,42 @@ export function ShiftsPanel() {
               {visibleTodayEntries.map(entry => {
                 const meta = statusMeta(entry.status);
                 const StatusIcon = meta.icon;
+                // "Turno ativo agora" só faz sentido no dia atual e nunca em férias.
                 const isCurrentShift =
+                  isToday &&
+                  !entry.onVacation &&
                   entry.shiftId !== null &&
                   data.today.currentShiftIds.includes(entry.shiftId);
-                const coverageNote =
-                  entry.covering.length > 0
+                const coverageNote = entry.onVacation
+                  ? entry.coveredBy.length > 0
+                    ? `Coberto por ${entry.coveredBy.join(" e ")}`
+                    : entry.coverageNeeded
+                      ? "Sem cobertura configurada para este dia"
+                      : null
+                  : entry.covering.length > 0
                     ? `Cobrindo ${entry.covering.join(" e ")}`
                     : entry.coveredBy.length > 0
                       ? `Coberto por ${entry.coveredBy.join(" e ")}`
                       : null;
+                const coverageTone = entry.onVacation
+                  ? entry.coveredBy.length > 0
+                    ? "violet"
+                    : "amber"
+                  : "violet";
                 const shift =
                   entry.shiftId !== null
                     ? shiftById.get(entry.shiftId)
                     : undefined;
-                const activity = getShiftActivityState({
-                  status: entry.status,
-                  startTime: shift?.startTime ?? null,
-                  endTime: shift?.endTime ?? null,
-                  now: new Date(now),
-                });
+                // Em férias não há deslocamento (van/casa) a exibir.
+                const activity =
+                  entry.status === "vacation"
+                    ? null
+                    : getShiftActivityState({
+                        status: entry.status,
+                        startTime: shift?.startTime ?? null,
+                        endTime: shift?.endTime ?? null,
+                        now: new Date(now),
+                      });
                 const activityInfo = activityMeta(activity);
                 const ActivityIcon = activityInfo?.icon;
                 return (
@@ -497,6 +604,12 @@ export function ShiftsPanel() {
                         <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
                           {entry.shiftName} · {entry.shiftHours}
                         </p>
+                        {entry.onVacation && entry.vacationReturn && (
+                          <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                            <Palmtree className="h-3 w-3" />
+                            Retorno em {entry.vacationReturn}
+                          </p>
+                        )}
                       </div>
                       <Badge
                         variant="outline"
@@ -513,8 +626,18 @@ export function ShiftsPanel() {
                       </p>
                     )}
                     {coverageNote && (
-                      <p className="mt-2 flex items-center gap-1 text-[11px] text-violet-700 dark:text-violet-300">
-                        <ArrowRightLeft className="h-3 w-3 shrink-0" />
+                      <p
+                        className={`mt-2 flex items-center gap-1 text-[11px] ${
+                          coverageTone === "amber"
+                            ? "text-amber-700 dark:text-amber-300"
+                            : "text-violet-700 dark:text-violet-300"
+                        }`}
+                      >
+                        {coverageTone === "amber" ? (
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                        ) : (
+                          <ArrowRightLeft className="h-3 w-3 shrink-0" />
+                        )}
                         {coverageNote}
                       </p>
                     )}
@@ -862,6 +985,97 @@ export function ShiftsPanel() {
                         </div>
                       </div>
                     ))}
+                  </div>
+
+                  {/* Férias: períodos específicos por data, sem alterar a grade semanal */}
+                  <div className="mt-4 border-t border-border/70 pt-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                        <Palmtree className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                        Férias
+                      </span>
+                      <input
+                        type="date"
+                        className="h-8 rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                        value={vacationForm[employee.id]?.start ?? ""}
+                        onChange={event =>
+                          setVacationForm(previous => ({
+                            ...previous,
+                            [employee.id]: {
+                              start: event.target.value,
+                              end: previous[employee.id]?.end ?? "",
+                            },
+                          }))
+                        }
+                        aria-label={`Data inicial de férias de ${employeeDisplayName(employee)}`}
+                      />
+                      <span className="text-[11px] text-muted-foreground">
+                        a
+                      </span>
+                      <input
+                        type="date"
+                        className="h-8 rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                        value={vacationForm[employee.id]?.end ?? ""}
+                        onChange={event =>
+                          setVacationForm(previous => ({
+                            ...previous,
+                            [employee.id]: {
+                              start: previous[employee.id]?.start ?? "",
+                              end: event.target.value,
+                            },
+                          }))
+                        }
+                        aria-label={`Data final de férias de ${employeeDisplayName(employee)}`}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 rounded-lg px-2.5 text-xs"
+                        disabled={
+                          addVacation.isPending &&
+                          addVacation.variables?.userId === employee.id
+                        }
+                        onClick={() => submitVacation(employee.id)}
+                      >
+                        {addVacation.isPending &&
+                        addVacation.variables?.userId === employee.id ? (
+                          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                        ) : (
+                          <Plus className="mr-1 h-3 w-3" />
+                        )}
+                        Adicionar
+                      </Button>
+                    </div>
+                    {employee.vacations.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {employee.vacations.map(vacation => (
+                          <Badge
+                            key={vacation.id}
+                            variant="outline"
+                            className="gap-1 rounded-full border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-700 dark:text-cyan-300"
+                          >
+                            <Palmtree className="h-3 w-3" />
+                            {formatVacationRangeLabel(
+                              vacation.startDate,
+                              vacation.endDate
+                            )}
+                            <button
+                              type="button"
+                              className="ml-0.5 rounded-full p-0.5 transition hover:bg-cyan-500/20"
+                              disabled={removeVacation.isPending}
+                              onClick={() =>
+                                removeVacation.mutate({ id: vacation.id })
+                              }
+                              aria-label={`Remover férias ${formatVacationRangeLabel(vacation.startDate, vacation.endDate)}`}
+                              title="Remover período"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {(employee.covering.length > 0 ||

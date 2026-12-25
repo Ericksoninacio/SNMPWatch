@@ -97,10 +97,12 @@ import { runDiagnostic } from "./diagnostics";
 import { collectNetworkLocator } from "./snmpLocator";
 import {
   addShiftCoverage,
+  addVacation,
   createWorkShift,
   deleteWorkShift,
   getShiftOverview,
   removeShiftCoverage,
+  removeVacation,
   setEmployeeShift,
   setShiftDayStatus,
   updateWorkShift,
@@ -661,7 +663,24 @@ export const appRouter = router({
   }),
 
   shifts: router({
-    overview: localProcedure.query(() => getShiftOverview()),
+    // Sem `date` usa o dia atual; com `date` (AAAA-MM-DD) consulta outra data
+    // (ex.: planejar cobertura de férias). Férias só afetam o dia consultado.
+    overview: localProcedure
+      .input(
+        z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).optional()
+      )
+      .query(({ input }) => {
+        if (input?.date) {
+          const queried = new Date(`${input.date}T12:00:00`);
+          if (Number.isNaN(queried.getTime()))
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Data inválida",
+            });
+          return getShiftOverview(queried);
+        }
+        return getShiftOverview();
+      }),
     createShift: localAdminProcedure
       .input(
         z.object({
@@ -791,6 +810,46 @@ export const appRouter = router({
           });
         }
       }),
+    addVacation: localAdminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          startDate: z
+            .string()
+            .trim()
+            .regex(/^\d{4}-\d{2}-\d{2}$/),
+          endDate: z
+            .string()
+            .trim()
+            .regex(/^\d{4}-\d{2}-\d{2}$/),
+        })
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await addVacation(input);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erro ao cadastrar férias",
+          });
+        }
+      }),
+    removeVacation: localAdminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        try {
+          return await removeVacation(input.id);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              error instanceof Error ? error.message : "Erro ao remover férias",
+          });
+        }
+      }),
   }),
 
   // Painel público para TV (wallboard). Não exige autenticação; os dados são
@@ -829,6 +888,9 @@ export const appRouter = router({
             shiftName: entry.shiftName,
             shiftHours: entry.shiftHours,
             status: entry.status,
+            onVacation: entry.onVacation,
+            vacationReturn: entry.vacationReturn,
+            coverageNeeded: entry.coverageNeeded,
             covering: entry.covering,
             coveredBy: entry.coveredBy,
           })),

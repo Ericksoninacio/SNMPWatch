@@ -16,12 +16,15 @@ import {
   Home as HomeIcon,
   MapPin,
   MoonStar,
+  Palmtree,
   RefreshCw,
   UsersRound,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
 type ShiftStatus = "work" | "home" | "off";
+
+type ShiftTodayStatus = ShiftStatus | "vacation";
 
 type ShiftTodayEntry = {
   userId: number;
@@ -30,7 +33,10 @@ type ShiftTodayEntry = {
   shiftId: number | null;
   shiftName: string;
   shiftHours: string;
-  status: ShiftStatus;
+  status: ShiftTodayStatus;
+  onVacation: boolean;
+  vacationReturn: string | null;
+  coverageNeeded: boolean;
   covering: string[];
   coveredBy: string[];
 };
@@ -114,8 +120,12 @@ export function ShiftTodayCard() {
   const now = useNowTick(30_000);
   const data = overview.data;
   const entries = data?.today.entries ?? [];
-  const working = entries.filter(entry => entry.status !== "off");
+  const working = entries.filter(
+    (entry): entry is ShiftTodayEntry & { status: "work" | "home" } =>
+      entry.status === "work" || entry.status === "home"
+  );
   const offDuty = entries.filter(entry => entry.status === "off");
+  const onVacationToday = entries.filter(entry => entry.status === "vacation");
   const currentShiftNames =
     data?.shifts
       .filter(shift => data.today.currentShiftIds.includes(shift.id))
@@ -215,7 +225,7 @@ export function ShiftTodayCard() {
       </CardHeader>
 
       <CardContent className="p-0">
-        {working.length === 0 ? (
+        {entries.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2.5 px-[var(--card-padding)] py-10 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
               <UsersRound className="h-5 w-5" />
@@ -241,79 +251,98 @@ export function ShiftTodayCard() {
           </div>
         ) : (
           <>
-            <div className="divide-y divide-border/70">
-              {working.map(entry => {
-                const meta = statusMeta(entry.status);
-                const StatusIcon = meta.icon;
-                const isCurrentShift =
-                  entry.shiftId !== null &&
-                  data.today.currentShiftIds.includes(entry.shiftId);
-                const coverageNote =
-                  entry.covering.length > 0
-                    ? `Cobrindo ${entry.covering.join(" e ")}`
-                    : entry.coveredBy.length > 0
-                      ? `Coberto por ${entry.coveredBy.join(" e ")}`
-                      : null;
-                const shift =
-                  entry.shiftId !== null
-                    ? shiftById.get(entry.shiftId)
-                    : undefined;
-                const activity = getShiftActivityState({
-                  status: entry.status,
-                  startTime: shift?.startTime ?? null,
-                  endTime: shift?.endTime ?? null,
-                  now: new Date(now),
-                });
-                const activityInfo = activityMeta(activity);
-                const ActivityIcon = activityInfo?.icon;
-                return (
-                  <div
-                    key={entry.userId}
-                    className="flex items-center justify-between gap-3 px-[var(--card-padding)] py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-xs font-semibold text-primary">
-                        {initials(entry.name)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
-                          {entry.name}
-                          {isCurrentShift && (
-                            <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                              Agora
-                            </span>
-                          )}
-                          {activityInfo && ActivityIcon && (
-                            <span
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide ${activityInfo.className}`}
-                              title={activityInfo.title}
-                            >
-                              <ActivityIcon className="h-3 w-3" />
-                              {activityInfo.label}
-                            </span>
-                          )}
-                        </p>
-                        <p className="truncate font-mono text-[10px] text-muted-foreground">
-                          {entry.shiftName} · {entry.shiftHours}
-                        </p>
-                        {coverageNote && (
-                          <p className="truncate text-[11px] text-violet-700 dark:text-violet-300">
-                            {coverageNote}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={`shrink-0 gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
+            {working.length > 0 ? (
+              <div className="divide-y divide-border/70">
+                {working.map(entry => {
+                  const meta = statusMeta(entry.status);
+                  const StatusIcon = meta.icon;
+                  const isCurrentShift =
+                    entry.shiftId !== null &&
+                    data.today.currentShiftIds.includes(entry.shiftId);
+                  const coverageNote =
+                    entry.covering.length > 0
+                      ? `Cobrindo ${entry.covering.join(" e ")}`
+                      : entry.coveredBy.length > 0
+                        ? `Coberto por ${entry.coveredBy.join(" e ")}`
+                        : null;
+                  const shift =
+                    entry.shiftId !== null
+                      ? shiftById.get(entry.shiftId)
+                      : undefined;
+                  const activity = getShiftActivityState({
+                    status: entry.status,
+                    startTime: shift?.startTime ?? null,
+                    endTime: shift?.endTime ?? null,
+                    now: new Date(now),
+                  });
+                  const activityInfo = activityMeta(activity);
+                  const ActivityIcon = activityInfo?.icon;
+                  return (
+                    <div
+                      key={entry.userId}
+                      className="flex items-center justify-between gap-3 px-[var(--card-padding)] py-2.5"
                     >
-                      <StatusIcon className="h-3 w-3" />
-                      {meta.label}
-                    </Badge>
-                  </div>
-                );
-              })}
-            </div>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-xs font-semibold text-primary">
+                          {initials(entry.name)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
+                            {entry.name}
+                            {isCurrentShift && (
+                              <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                                Agora
+                              </span>
+                            )}
+                            {activityInfo && ActivityIcon && (
+                              <span
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide ${activityInfo.className}`}
+                                title={activityInfo.title}
+                              >
+                                <ActivityIcon className="h-3 w-3" />
+                                {activityInfo.label}
+                              </span>
+                            )}
+                          </p>
+                          <p className="truncate font-mono text-[10px] text-muted-foreground">
+                            {entry.shiftName} · {entry.shiftHours}
+                          </p>
+                          {coverageNote && (
+                            <p className="truncate text-[11px] text-violet-700 dark:text-violet-300">
+                              {coverageNote}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={`shrink-0 gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
+                      >
+                        <StatusIcon className="h-3 w-3" />
+                        {meta.label}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="px-[var(--card-padding)] py-6 text-center text-sm text-muted-foreground">
+                Nenhum funcionário trabalhando nesta data.
+              </div>
+            )}
+            {onVacationToday.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-[var(--card-padding)] py-2.5 text-[11px] text-cyan-700 dark:text-cyan-300">
+                <Palmtree className="h-3.5 w-3.5 shrink-0" />
+                <span className="font-medium">Férias hoje:</span>
+                <span className="truncate">
+                  {onVacationToday.map(entry =>
+                    entry.vacationReturn
+                      ? `${entry.name} (retorno ${entry.vacationReturn})`
+                      : entry.name
+                  )}
+                </span>
+              </div>
+            )}
             {offDuty.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-[var(--card-padding)] py-2.5 text-[11px] text-muted-foreground">
                 <MoonStar className="h-3.5 w-3.5 shrink-0" />

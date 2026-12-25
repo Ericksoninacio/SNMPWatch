@@ -2,17 +2,29 @@ import { and, asc, eq } from "drizzle-orm";
 import {
   shiftCoverages,
   userShiftDays,
+  userVacations,
   users,
   workShifts,
   type ShiftCoverage,
   type User,
   type UserShiftDay,
+  type UserVacation,
   type WorkShift,
 } from "../drizzle/schema";
 import { getDb } from "./db";
 
 /** Status de um dia da semana na escala do funcionário. */
 export type ShiftDayStatus = "work" | "home" | "off";
+
+/** Status do retrato do dia: soma o "vacation" (férias) por cima da grade. */
+export type ShiftTodayStatus = ShiftDayStatus | "vacation";
+
+/** Período de férias de um funcionário (datas ISO "YYYY-MM-DD" inclusivas). */
+export type VacationRange = {
+  id: number;
+  startDate: string;
+  endDate: string;
+};
 
 export const WEEKDAY_LABELS_PT = [
   "Domingo",
@@ -93,6 +105,84 @@ export function isShiftActiveAt(
   return nowMinutes >= startMinutes || nowMinutes < endMinutes;
 }
 
+/* --------------------------------- Férias --------------------------------- */
+
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Data local do calendário (YYYY-MM-DD) de um Date, sem surpresas de fuso. */
+export function toISODateLocal(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function isValidISODate(value: string) {
+  if (!ISO_DATE_PATTERN.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
+}
+
+/**
+ * Valida um período de férias: formato ISO, data final >= inicial e sem
+ * sobreposição com outros períodos do mesmo funcionário. Lança Error com a
+ * mensagem amigável exibida na interface.
+ */
+export function assertVacationRange(input: {
+  userId: number;
+  startDate: string;
+  endDate: string;
+  existing: Array<{ userId: number; startDate: string; endDate: string }>;
+}) {
+  const { userId, startDate, endDate, existing } = input;
+  if (!isValidISODate(startDate) || !isValidISODate(endDate))
+    throw new Error("Datas inválidas. Use o formato AAAA-MM-DD");
+  if (endDate < startDate)
+    throw new Error("A data final deve ser igual ou posterior à data inicial");
+  const overlapping = existing.some(
+    item =>
+      item.userId === userId &&
+      item.startDate <= endDate &&
+      startDate <= item.endDate
+  );
+  if (overlapping)
+    throw new Error("Já existe um período de férias que se sobrepõe a este");
+}
+
+/** Período de férias válido na data informada (comparação ISO lexicográfica). */
+export function findActiveVacation(
+  vacations: Array<{ startDate: string; endDate: string }>,
+  isoDate: string
+) {
+  return (
+    vacations.find(
+      vacation => vacation.startDate <= isoDate && isoDate <= vacation.endDate
+    ) ?? null
+  );
+}
+
+/**
+ * Rótulo do retorno pós-férias: dia seguinte ao fim do período. Ex.: fim
+ * 24/01 → "25/01" (com ano quando diferente do ano de referência).
+ */
+export function formatVacationReturnLabel(
+  endDate: string,
+  reference: Date
+): string | null {
+  const returnDate = new Date(`${endDate}T12:00:00`);
+  if (Number.isNaN(returnDate.getTime())) return null;
+  returnDate.setDate(returnDate.getDate() + 1);
+  const label = returnDate.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+  return returnDate.getFullYear() === reference.getFullYear()
+    ? label
+    : `${label}/${returnDate.getFullYear()}`;
+}
+
 export type ShiftOverviewShift = {
   id: number;
   name: string;
@@ -127,6 +217,8 @@ export type ShiftOverviewEmployee = {
   covering: ShiftCoverageRule[];
   /** Regras em que outra pessoa cobre este funcionário. */
   coveredBy: ShiftCoverageRule[];
+  /** Períodos de férias cadastrados (ordenados por data inicial). */
+  vacations: VacationRange[];
 };
 
 export type ShiftTodayEntry = {
@@ -136,7 +228,13 @@ export type ShiftTodayEntry = {
   shiftId: number | null;
   shiftName: string;
   shiftHours: string;
-  status: ShiftDayStatus;
+  status: ShiftTodayStatus;
+  /** true quando a data consultada cai dentro do período de férias. */
+  onVacation: boolean;
+  /** Rótulo do retorno (ex.: "25/01"); null fora das férias. */
+  vacationReturn: string | null;
+  /** Em férias sem cobertura configurada e que trabalharia no padrão do dia. */
+  coverageNeeded: boolean;
   /** Nomes das pessoas cobertas neste dia da semana. */
   covering: string[];
   /** Nomes de quem cobre este funcionário neste dia da semana. */
@@ -166,6 +264,9 @@ export type ShiftOverviewInput = {
   coverages: Array<
     Pick<ShiftCoverage, "id" | "coverUserId" | "coveredUserId" | "weekday">
   >;
+  vacations: Array<
+    Pick<UserVacation, "id" | "userId" | "startDate" | "endDate">
+  >;
   now: Date;
 };
 
@@ -176,7 +277,7 @@ export type ShiftOverviewInput = {
  * dia da semana configurado, sem alterar o status de folga do coberto.
  */
 export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
-  const { shifts, employees, dayRows, coverages, now } = input;
+  const { shifts, employees, dayRows, coverages, vacations, now } = input;
   const shiftById = new Map(shifts.map(shift => [shift.id, shift]));
   const employeeById = new Map(
     employees.map(employee => [employee.id, employee])
@@ -185,6 +286,21 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
   const dayOverride = new Map<string, ShiftDayStatus>();
   for (const row of dayRows)
     dayOverride.set(`${row.userId}:${row.weekday}`, row.status);
+
+  // Férias são um recorte por data: só afetam o retrato do dia consultado e
+  // não alteram a grade semanal (5x2, folgas e home office).
+  const dateStr = toISODateLocal(now);
+  const vacationsByUser = new Map<number, VacationRange[]>();
+  for (const vacation of vacations) {
+    const range = {
+      id: vacation.id,
+      startDate: vacation.startDate,
+      endDate: vacation.endDate,
+    };
+    const list = vacationsByUser.get(vacation.userId);
+    if (list) list.push(range);
+    else vacationsByUser.set(vacation.userId, [range]);
+  }
 
   const rules: ShiftCoverageRule[] = coverages
     .map(coverage => {
@@ -230,6 +346,7 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
         overriddenDays,
         covering: rules.filter(rule => rule.coverUserId === employee.id),
         coveredBy: rules.filter(rule => rule.coveredUserId === employee.id),
+        vacations: vacationsByUser.get(employee.id) ?? [],
       } satisfies ShiftOverviewEmployee;
     })
     .sort((left, right) => left.id - right.id);
@@ -238,16 +355,35 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
   const entries: ShiftTodayEntry[] = employeeOverviews
     .filter(employee => employee.isActive && employee.shiftId !== null)
     .map(employee => {
-      const covering = rules.filter(
-        rule => rule.weekday === weekday && rule.coverUserId === employee.id
-      );
-      const coveredBy = rules.filter(
-        rule => rule.weekday === weekday && rule.coveredUserId === employee.id
-      );
-      // Cobertura coloca o cobridor presencial no posto, mesmo que o dia
-      // dele estivesse livre na grade pessoal.
-      const status: ShiftDayStatus =
-        covering.length > 0 ? "work" : employee.days[weekday];
+      const ownVacations = vacationsByUser.get(employee.id) ?? [];
+      const activeVacation = findActiveVacation(ownVacations, dateStr);
+      const onVacation = activeVacation !== null;
+      const baseStatus = employee.days[weekday];
+      // Quem está de férias não cobre ninguém durante o período.
+      const covering = onVacation
+        ? []
+        : rules.filter(
+            rule => rule.weekday === weekday && rule.coverUserId === employee.id
+          );
+      // A cobertura de um funcionário de férias só vale se quem cobre também
+      // não estiver de férias na data.
+      const coveredBy = rules
+        .filter(
+          rule => rule.weekday === weekday && rule.coveredUserId === employee.id
+        )
+        .filter(
+          rule =>
+            findActiveVacation(
+              vacationsByUser.get(rule.coverUserId) ?? [],
+              dateStr
+            ) === null
+        );
+      // Prioridade do dia: férias > cobertura recorrente > grade pessoal.
+      const status: ShiftTodayStatus = onVacation
+        ? "vacation"
+        : covering.length > 0
+          ? "work"
+          : baseStatus;
       return {
         userId: employee.id,
         name: shiftEmployeeName(employee),
@@ -256,6 +392,12 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
         shiftName: employee.shiftName ?? "Sem turno",
         shiftHours: employee.shiftHours ?? "—",
         status,
+        onVacation,
+        vacationReturn: activeVacation
+          ? formatVacationReturnLabel(activeVacation.endDate, now)
+          : null,
+        coverageNeeded:
+          onVacation && coveredBy.length === 0 && baseStatus !== "off",
         covering: covering.map(rule => rule.coveredName),
         coveredBy: coveredBy.map(rule => rule.coverName),
       } satisfies ShiftTodayEntry;
@@ -501,31 +643,74 @@ export async function removeShiftCoverage(id: number) {
   return { success: true as const };
 }
 
+/** Cadastra um período de férias (datas ISO inclusivas) para o funcionário. */
+export async function addVacation(input: {
+  userId: number;
+  startDate: string;
+  endDate: string;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await ensureUserExists(input.userId);
+  const existing = await db
+    .select()
+    .from(userVacations)
+    .where(eq(userVacations.userId, input.userId));
+  assertVacationRange({
+    userId: input.userId,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    existing,
+  });
+  await db
+    .insert(userVacations)
+    .values({
+      userId: input.userId,
+      startDate: input.startDate,
+      endDate: input.endDate,
+    })
+    .run();
+  return { success: true as const };
+}
+
+export async function removeVacation(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(userVacations).where(eq(userVacations.id, id));
+  return { success: true as const };
+}
+
 export async function getShiftOverview(
   now: Date = new Date()
 ): Promise<ShiftOverview> {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const [shiftRows, userRows, dayRows, coverageRows] = await Promise.all([
-    db.select().from(workShifts).orderBy(asc(workShifts.id)),
-    db
-      .select({
-        id: users.id,
-        name: users.name,
-        username: users.username,
-        isActive: users.isActive,
-        shiftId: users.shiftId,
-      })
-      .from(users)
-      .orderBy(asc(users.id)),
-    db.select().from(userShiftDays),
-    db.select().from(shiftCoverages),
-  ]);
+  const [shiftRows, userRows, dayRows, coverageRows, vacationRows] =
+    await Promise.all([
+      db.select().from(workShifts).orderBy(asc(workShifts.id)),
+      db
+        .select({
+          id: users.id,
+          name: users.name,
+          username: users.username,
+          isActive: users.isActive,
+          shiftId: users.shiftId,
+        })
+        .from(users)
+        .orderBy(asc(users.id)),
+      db.select().from(userShiftDays),
+      db.select().from(shiftCoverages),
+      db
+        .select()
+        .from(userVacations)
+        .orderBy(asc(userVacations.startDate), asc(userVacations.id)),
+    ]);
   return buildShiftOverview({
     shifts: shiftRows,
     employees: userRows,
     dayRows,
     coverages: coverageRows,
+    vacations: vacationRows,
     now,
   });
 }
