@@ -8,6 +8,7 @@ import { formatDowntime } from "@/lib/duration";
 import { trpc } from "@/lib/trpc";
 import { countActiveCriticalAlerts } from "@/lib/alerts";
 import { useStableOrder } from "@/lib/stableOrder";
+import { parseAlertInterfaces } from "@shared/alertDetails";
 import {
   AlertCircle,
   AlertTriangle,
@@ -860,6 +861,10 @@ function AlertRow({
     () => parseDetails(item.detailsJson),
     [item.detailsJson]
   );
+  const interfaces = useMemo(
+    () => parseAlertInterfaces(item.detailsJson),
+    [item.detailsJson]
+  );
   const occurrences = trpc.alerts.occurrences.useQuery(
     { alertId: item.id },
     { enabled: expanded }
@@ -929,6 +934,28 @@ function AlertRow({
             {item.description}
           </h2>
         </button>
+        {interfaces.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {interfaces.slice(0, 6).map((iface, index) => (
+              <span
+                key={index}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-foreground"
+              >
+                {iface.label}
+                {iface.value !== null && iface.value > 0 && (
+                  <span className="rounded-full bg-foreground/10 px-1.5 font-bold">
+                    {iface.value}
+                  </span>
+                )}
+              </span>
+            ))}
+            {interfaces.length > 6 && (
+              <span className="self-center text-[11px] text-muted-foreground">
+                +{interfaces.length - 6}
+              </span>
+            )}
+          </div>
+        )}
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           {showDevice && (
             <>

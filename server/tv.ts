@@ -2,8 +2,13 @@
  * Dados públicos para o modo TV (wallboard). Nada aqui exige autenticação,
  * então as respostas são intencionalmente sanitizadas: apenas o necessário
  * para exibir o painel, sem IP, credenciais, detalhes internos ou nomes de
- * usuário.
+ * usuário. As interfaces afetadas (rótulo + quantidade) são mantidas porque
+ * são informação operacional não sensível e ajudam a identificar o problema.
  */
+import {
+  parseAlertInterfaces,
+  type AlertInterfaceDetail,
+} from "@shared/alertDetails";
 
 export type TvAlertSeverity = "critical" | "warning" | "info";
 
@@ -18,6 +23,8 @@ export type TvAlert = {
   lastSeenAt: Date | null;
   location: string | null;
   department: string | null;
+  /** Interfaces afetadas (ex.: erros/descartes), já sanitizadas. */
+  interfaces: AlertInterfaceDetail[];
 };
 
 export type RawAlert = {
@@ -31,6 +38,7 @@ export type RawAlert = {
   lastSeenAt: Date | null;
   location: string | null;
   department: string | null;
+  detailsJson?: string | null;
 };
 
 const SEVERITY_ORDER: Record<string, number> = {
@@ -60,6 +68,7 @@ export function selectActiveAlertsForTv(alerts: RawAlert[]): TvAlert[] {
       lastSeenAt: alert.lastSeenAt,
       location: alert.location,
       department: alert.department,
+      interfaces: parseAlertInterfaces(alert.detailsJson),
     }))
     .sort((left, right) => {
       const severityDiff =

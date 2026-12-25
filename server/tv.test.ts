@@ -66,9 +66,42 @@ describe("selectActiveAlertsForTv", () => {
         "occurrenceCount",
         "severity",
         "status",
+        "interfaces",
         "id",
       ].sort()
     );
+  });
+
+  it("extrai as interfaces afetadas do detailsJson (rótulo + valor)", () => {
+    const result = selectActiveAlertsForTv([
+      alert({
+        id: 1,
+        detailsJson: JSON.stringify({
+          interfaces: [
+            {
+              label: "Gi1/0/17 · novos erros",
+              value: 370,
+              metricKey: "port_17_in_errors_delta",
+            },
+            { label: "Gi1/0/26 · novos erros", value: 33 },
+          ],
+        }),
+      }),
+    ]);
+    expect(result[0].interfaces).toEqual([
+      { label: "Gi1/0/17 · novos erros", value: 370 },
+      { label: "Gi1/0/26 · novos erros", value: 33 },
+    ]);
+  });
+
+  it("interfaces fica vazio quando não há detailsJson ou é inválido", () => {
+    expect(selectActiveAlertsForTv([alert({ id: 1 })])[0].interfaces).toEqual(
+      []
+    );
+    expect(
+      selectActiveAlertsForTv([alert({ id: 2, detailsJson: "{inválido" })])[0]
+        .interfaces
+    ).toEqual([]);
   });
 });
 

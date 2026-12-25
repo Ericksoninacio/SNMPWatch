@@ -37,6 +37,7 @@ type TvAlert = {
   occurrenceCount: number;
   lastSeenAt: Date | string | null;
   location: string | null;
+  interfaces?: Array<{ label: string; value: number | null }>;
   department: string | null;
 };
 
@@ -556,6 +557,32 @@ export default function TvScreen() {
                               <p className="mt-0.5 truncate text-sm text-slate-300">
                                 {alert.description}
                               </p>
+                              {alert.interfaces &&
+                                alert.interfaces.length > 0 && (
+                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                    {alert.interfaces
+                                      .slice(0, 3)
+                                      .map((iface, index) => (
+                                        <span
+                                          key={`${alert.id}-${index}`}
+                                          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-slate-200"
+                                        >
+                                          {iface.label}
+                                          {iface.value !== null &&
+                                            iface.value > 0 && (
+                                              <span className="rounded-full bg-white/15 px-1.5 font-bold text-white">
+                                                {iface.value}
+                                              </span>
+                                            )}
+                                        </span>
+                                      ))}
+                                    {alert.interfaces.length > 3 && (
+                                      <span className="self-center text-[11px] text-slate-500">
+                                        +{alert.interfaces.length - 3}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               <p className="mt-0.5 truncate text-xs text-slate-500">
                                 {[alert.location, alert.department]
                                   .filter(Boolean)
