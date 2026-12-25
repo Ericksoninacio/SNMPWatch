@@ -12,6 +12,7 @@ import {
 import {
   createDevice,
   deleteDevice,
+  countGlpiConnectivity,
   createNetworkRange,
   addEmailNotificationRecipient,
   getDeviceById,
@@ -856,13 +857,14 @@ export const appRouter = router({
   // sanitizados em server/tv.ts (sem IP, credenciais ou nomes de usuário).
   tv: router({
     summary: publicProcedure.query(async () => {
-      const [overview, allAlerts, shiftOverview, ups, environment] =
+      const [overview, allAlerts, shiftOverview, ups, environment, computers] =
         await Promise.all([
           getOverview(),
           listAlerts(),
           getShiftOverview(),
           getTvUpsStatus(),
           getTvEnvironment(),
+          countGlpiConnectivity(),
         ]);
       return buildTvSummary({
         now: new Date(),
@@ -870,6 +872,7 @@ export const appRouter = router({
         alerts: allAlerts,
         ups,
         environment,
+        computers,
         shift: {
           dateLabel: shiftOverview.today.dateLabel,
           weekday: shiftOverview.today.weekday,

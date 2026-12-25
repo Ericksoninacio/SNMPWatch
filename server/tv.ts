@@ -312,6 +312,13 @@ export async function getTvEnvironment(): Promise<TvEnvironment> {
   return buildTvEnvironment(readings, settings);
 }
 
+/** Contadores agregados de conectividade dos computadores GLPI (sem
+ *  hostnames, IPs, seriais ou usuários — apenas números). */
+export type TvComputersSummary = {
+  localNetwork: number;
+  vpn: number;
+};
+
 export type TvSummaryInput = {
   now: Date;
   overview: { connected: false } | ({ connected: true } & TvMetrics);
@@ -319,6 +326,7 @@ export type TvSummaryInput = {
   shift: TvShift;
   ups: TvUps[];
   environment: TvEnvironment;
+  computers: TvComputersSummary;
 };
 
 export type TvSummary = {
@@ -328,6 +336,7 @@ export type TvSummary = {
   shift: TvShift;
   ups: TvUps[];
   environment: TvEnvironment;
+  computers: TvComputersSummary;
 };
 
 /**
@@ -335,10 +344,11 @@ export type TvSummary = {
  * servidor. O resumo fica nulo quando o banco está indisponível.
  */
 export function buildTvSummary(input: TvSummaryInput): TvSummary {
-  const { now, overview, alerts, shift, ups, environment } = input;
+  const { now, overview, alerts, shift, ups, environment, computers } = input;
   return {
     serverTime: now,
     environment,
+    computers,
     summary:
       overview.connected === true
         ? {

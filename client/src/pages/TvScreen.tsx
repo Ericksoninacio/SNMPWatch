@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   CircleDashed,
   Droplets,
+  Globe2,
   Home as HomeIcon,
   MapPin,
   Maximize2,
@@ -25,6 +26,7 @@ import {
   Thermometer,
   Volume2,
   VolumeX,
+  Wifi,
   WifiOff,
   Zap,
 } from "lucide-react";
@@ -183,13 +185,14 @@ function MetricTile({
   value: string | number;
   hint: string;
   icon: typeof Activity;
-  tone: "emerald" | "red" | "amber" | "cyan" | "violet" | "slate";
+  tone: "emerald" | "red" | "amber" | "cyan" | "blue" | "violet" | "slate";
 }) {
   const tones = {
     emerald: "from-emerald-500/15 text-emerald-300 border-emerald-500/25",
     red: "from-red-500/15 text-red-300 border-red-500/25",
     amber: "from-amber-500/15 text-amber-300 border-amber-500/25",
     cyan: "from-cyan-500/15 text-cyan-300 border-cyan-500/25",
+    blue: "from-blue-500/15 text-blue-300 border-blue-500/25",
     violet: "from-violet-500/15 text-violet-300 border-violet-500/25",
     slate: "from-slate-500/15 text-slate-300 border-slate-500/25",
   }[tone];
@@ -390,6 +393,7 @@ export default function TvScreen() {
   const alerts = data?.alerts ?? [];
   const shift = data?.shift;
   const ups = data?.ups ?? [];
+  const computersSummary = data?.computers ?? { localNetwork: 0, vpn: 0 };
   const environment = data?.environment ?? null;
   const temperatureAlert =
     environment !== null &&
@@ -683,7 +687,7 @@ export default function TvScreen() {
         <div className="flex min-h-0 flex-1 flex-col gap-5 p-6">
           {/* Métricas */}
           {summary ? (
-            <section className="grid shrink-0 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <section className="grid shrink-0 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
               <MetricTile
                 label="Equipamentos online"
                 value={summary.online}
@@ -724,6 +728,20 @@ export default function TvScreen() {
                 hint={`${criticalCount} crítico${criticalCount === 1 ? "" : "s"}`}
                 icon={AlertTriangle}
                 tone={summary.openAlerts ? "red" : "emerald"}
+              />
+              <MetricTile
+                label="Rede local"
+                value={computersSummary.localNetwork}
+                hint="Computadores GLPI"
+                icon={Wifi}
+                tone="blue"
+              />
+              <MetricTile
+                label="VPN"
+                value={computersSummary.vpn}
+                hint="Computadores GLPI"
+                icon={Globe2}
+                tone="violet"
               />
             </section>
           ) : (

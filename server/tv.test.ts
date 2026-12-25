@@ -141,6 +141,7 @@ describe("buildTvSummary", () => {
   };
 
   const environment = buildTvEnvironment([], undefined);
+  const computers = { localNetwork: 3, vpn: 2 };
 
   it("monta o resumo quando o banco está conectado", () => {
     const result = buildTvSummary({
@@ -160,6 +161,7 @@ describe("buildTvSummary", () => {
       shift,
       ups: [],
       environment,
+      computers,
     });
     expect(result.summary).toEqual({
       total: 10,
@@ -174,6 +176,7 @@ describe("buildTvSummary", () => {
     expect(result.alerts).toHaveLength(1);
     expect(result.shift.entries[0].name).toBe("Alan");
     expect(result.ups).toEqual([]);
+    expect(result.computers).toEqual({ localNetwork: 3, vpn: 2 });
     expect(result.serverTime.toISOString()).toBe("2026-12-24T10:00:00.000Z");
   });
 
@@ -185,6 +188,7 @@ describe("buildTvSummary", () => {
       shift,
       ups: [],
       environment,
+      computers: { localNetwork: 0, vpn: 0 },
     });
     expect(result.summary).toBeNull();
     expect(result.alerts).toEqual([]);

@@ -370,6 +370,84 @@ export async function listDevices() {
     .orderBy(asc(devices.id));
 }
 
+const GLPI_LOCAL_IP_PATTERN =
+  /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/;
+
+/**
+ * Classifica a conectividade de um computador GLPI para os contadores
+ * "Rede local" e "VPN". A mesma regra é usada pela página /computadores e
+ * pelo endpoint público da TV, garantindo contagem idêntica nos dois
+ * lugares. Rede local tem prioridade sobre VPN.
+ */
+export function classifyGlpiConnectivity(input: {
+  ipAddress: string | null | undefined;
+  status: string;
+  agentLastSeenAt: Date | null;
+  connectionType: string | null | undefined;
+}): "local" | "vpn" | "other" {
+  const connection = input.connectionType ?? "";
+  const isOnline = input.status === "online" && Boolean(input.agentLastSeenAt);
+  const ip = input.ipAddress ?? "";
+  const localIp = GLPI_LOCAL_IP_PATTERN.test(ip);
+  const isLocal = localIp || (!ip && connection.includes("REDE_LOCAL"));
+  const isVpn =
+    !localIp &&
+    (connection.includes("VPN") || (!connection && isOnline && Boolean(ip)));
+  if (isLocal) return "local";
+  if (isVpn) return "vpn";
+  return "other";
+}
+
+export type GlpiConnectivitySummary = {
+  localNetwork: number;
+  vpn: number;
+};
+
+/**
+ * Conta os computadores GLPI por conectividade (rede local x VPN) sem
+ * expor dados individuais — usado pelo resumo da página /computadores e
+ * pelo endpoint público do painel da TV.
+ */
+export async function countGlpiConnectivity(): Promise<GlpiConnectivitySummary> {
+  const db = await getDb();
+  if (!db) return { localNetwork: 0, vpn: 0 };
+  const computers = ((await listDevices()) ?? []).filter(
+    device => device.source === "glpi"
+  );
+  if (computers.length === 0) return { localNetwork: 0, vpn: 0 };
+  const connectionRows = await db
+    .select({
+      deviceId: deviceMetrics.deviceId,
+      valueText: deviceMetrics.valueText,
+    })
+    .from(deviceMetrics)
+    .where(
+      and(
+        inArray(
+          deviceMetrics.deviceId,
+          computers.map(device => device.id)
+        ),
+        eq(deviceMetrics.metricKey, "network_connection_type")
+      )
+    );
+  const connectionByDevice = new Map<number, string>();
+  for (const row of connectionRows)
+    connectionByDevice.set(row.deviceId, row.valueText ?? "");
+  let localNetwork = 0;
+  let vpn = 0;
+  for (const device of computers) {
+    const classification = classifyGlpiConnectivity({
+      ipAddress: device.ipAddress,
+      status: device.status,
+      agentLastSeenAt: device.agentLastSeenAt,
+      connectionType: connectionByDevice.get(device.id) ?? "",
+    });
+    if (classification === "local") localNetwork += 1;
+    else if (classification === "vpn") vpn += 1;
+  }
+  return { localNetwork, vpn };
+}
+
 export async function getWindowsComputerOverview() {
   const db = await getDb();
   if (!db)
@@ -426,18 +504,14 @@ export async function getWindowsComputerOverview() {
     const connection =
       values.find(metric => metric.metricKey === "network_connection_type")
         ?.valueText ?? "";
-    const isOnline =
-      device.status === "online" && Boolean(device.agentLastSeenAt);
-    const ip = device.ipAddress ?? "";
-    const localIp = /^172\.15\.20\.(?:\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(
-      ip
-    );
-    const isLocal = localIp || (!ip && connection.includes("REDE_LOCAL"));
-    const isVpn =
-      !localIp &&
-      (connection.includes("VPN") || (!connection && isOnline && Boolean(ip)));
-    if (isLocal) localNetwork += 1;
-    else if (isVpn) vpn += 1;
+    const classification = classifyGlpiConnectivity({
+      ipAddress: device.ipAddress,
+      status: device.status,
+      agentLastSeenAt: device.agentLastSeenAt,
+      connectionType: connection,
+    });
+    if (classification === "local") localNetwork += 1;
+    else if (classification === "vpn") vpn += 1;
   }
   const online = computers.filter(
     device => device.status === "online" && Boolean(device.agentLastSeenAt)
