@@ -24,6 +24,7 @@ import {
   listAlertOccurrences,
   listAlerts,
   listDeviceMetrics,
+  listEnvironmentMetricHistory,
   listInterfaceMetricHistory,
   listNetworkTrafficSummaries,
   listDevices,
@@ -105,6 +106,7 @@ import {
   updateWorkShift,
 } from "./shifts";
 import { buildTvSummary, getTvEnvironment, getTvUpsStatus } from "./tv";
+import { buildTemperaturePoints } from "./thermostatHistory";
 import {
   decryptGlpiSecret,
   encryptGlpiSecret,
@@ -1140,6 +1142,39 @@ export const appRouter = router({
     metrics: localProcedure
       .input(z.object({ deviceId: z.number().int().positive() }))
       .query(({ input }) => listDeviceMetrics(input.deviceId)),
+    temperatureHistory: localProcedure
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          hours: z.number().min(1).max(168).default(12),
+        })
+      )
+      .query(async ({ input }) => {
+        const device = await getDeviceById(input.deviceId);
+        if (!device)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Dispositivo não encontrado",
+          });
+        const since = new Date(Date.now() - input.hours * 3_600_000);
+        const rows = await listEnvironmentMetricHistory(input.deviceId, since);
+        const points = buildTemperaturePoints(
+          rows.map(row => ({
+            metricKey: row.metricKey,
+            valueNumeric: row.valueNumeric,
+            observedAt: row.observedAt,
+          }))
+        );
+        return {
+          device: {
+            id: device.id,
+            name: device.name,
+            ipAddress: device.ipAddress,
+          },
+          hours: input.hours,
+          points,
+        };
+      }),
     investigateInterface: localProcedure
       .input(
         z.object({

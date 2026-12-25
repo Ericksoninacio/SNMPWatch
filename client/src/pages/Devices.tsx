@@ -1,5 +1,6 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { TemperatureHistoryModal } from "@/components/TemperatureHistoryModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +34,7 @@ import {
   BellOff,
   ExternalLink,
   Gauge,
+  LineChart,
   MapPin,
   Pencil,
   Plus,
@@ -310,6 +312,7 @@ function CompactActionColumn({
   onEdit,
   onDelete,
   onOpenDoor,
+  onTemperatureHistory,
   opening = false,
   refreshing,
 }: {
@@ -320,10 +323,12 @@ function CompactActionColumn({
   onEdit: () => void;
   onDelete: () => void;
   onOpenDoor?: () => void;
+  onTemperatureHistory?: () => void;
   opening?: boolean;
   refreshing: boolean;
 }) {
   const isFacial = device.deviceType === "facial";
+  const isThermostat = device.deviceType === "thermostat";
   return (
     <div className="col-span-2 grid w-full grid-cols-4 gap-2 md:col-span-1 md:w-44 md:flex md:flex-col md:justify-self-end">
       <Button
@@ -394,6 +399,18 @@ function CompactActionColumn({
       >
         <Gauge className="mr-2 h-3.5 w-3.5" /> Métricas
       </Button>
+      {isThermostat && onTemperatureHistory && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onTemperatureHistory}
+          className="col-span-2 h-10 w-full justify-center rounded-lg border-primary/40 text-primary hover:bg-primary/10 md:col-span-1"
+          aria-label={`Ver histórico de temperatura de ${device.name}`}
+          title="Histórico de temperatura (últimas 12 horas)"
+        >
+          <LineChart className="mr-2 h-3.5 w-3.5" /> Histórico 12h
+        </Button>
+      )}
     </div>
   );
 }
@@ -1445,6 +1462,7 @@ function DeviceRow({
     item => item.category === "mikrotik_interface_stats"
   );
   const [metricsOpen, setMetricsOpen] = useState(false);
+  const [tempHistoryOpen, setTempHistoryOpen] = useState(false);
   const [diagnosticOpen, setDiagnosticOpen] = useState(false);
   const [diagnosticOutput, setDiagnosticOutput] = useState("");
   const diagnostic = trpc.devices.diagnostic.useMutation({
@@ -1552,6 +1570,7 @@ function DeviceRow({
           onEdit={onEdit}
           onDelete={onDelete}
           onRefresh={onRefresh}
+          onTemperatureHistory={() => setTempHistoryOpen(true)}
           refreshing={refreshing}
         />
       ) : (
@@ -1604,6 +1623,15 @@ function DeviceRow({
             refreshing={refreshing}
           />
         </div>
+      )}
+      {isThermostat && (
+        <TemperatureHistoryModal
+          deviceId={device.id}
+          deviceName={device.name}
+          deviceIp={device.ipAddress}
+          open={tempHistoryOpen}
+          onOpenChange={setTempHistoryOpen}
+        />
       )}
       <Dialog open={metricsOpen} onOpenChange={setMetricsOpen}>
         <DialogContent className="h-[92vh] max-h-[92vh] w-[96vw] max-w-[96vw] sm:max-w-[96vw] overflow-y-auto">
@@ -1843,6 +1871,7 @@ function ThermostatSummaryRow({
   onEdit,
   onDelete,
   onRefresh,
+  onTemperatureHistory,
   refreshing,
 }: {
   device: {
@@ -1873,6 +1902,7 @@ function ThermostatSummaryRow({
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
+  onTemperatureHistory: () => void;
   refreshing: boolean;
 }) {
   const environment = metrics.filter(item => item.category === "environment");
@@ -1949,6 +1979,7 @@ function ThermostatSummaryRow({
         onRefresh={onRefresh}
         onEdit={onEdit}
         onDelete={onDelete}
+        onTemperatureHistory={onTemperatureHistory}
         refreshing={refreshing}
       />
     </div>

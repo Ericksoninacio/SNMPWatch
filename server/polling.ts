@@ -6,6 +6,7 @@ import {
   listDevicesForPolling,
   openOperationalAlert,
   recordDeviceCheck,
+  recordEnvironmentMetricHistory,
   recordInterfaceMetricHistory,
   replaceDeviceMetrics,
   replaceTopology,
@@ -873,6 +874,11 @@ async function checkDevice(
     } else if (device.deviceType === "thermostat") {
       collectedMetrics = (result.environmentMetrics ?? []) as CollectedMetric[];
       await replaceDeviceMetrics(device.id, collectedMetrics);
+      await recordEnvironmentMetricHistory(
+        device.id,
+        collectedMetrics,
+        collectionAttemptedAt
+      );
       if (latencyMetric) collectedMetrics.push(latencyMetric);
     } else if ("networkMetrics" in result) {
       collectedMetrics = (result.networkMetrics ?? []) as CollectedMetric[];

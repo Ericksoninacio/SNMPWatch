@@ -817,6 +817,57 @@ export async function listInterfaceMetricHistory(
     .orderBy(asc(interfaceMetricHistory.observedAt));
 }
 
+/**
+ * Grava o histórico ambiental (temperatura/umidade) dos termostatos na tabela
+ * de histórico, usando a categoria "environment". Sem isso só existe o
+ * snapshot atual; com ele é possível desenhar séries temporais (ex.: últimas
+ * 12 horas).
+ */
+export async function recordEnvironmentMetricHistory(
+  deviceId: number,
+  metrics: Array<Omit<InsertDeviceMetric, "deviceId">>,
+  observedAt = new Date()
+) {
+  const db = await getDb();
+  if (!db || metrics.length === 0) return;
+  const environmentMetrics = metrics.filter(
+    metric => metric.category === "environment" && metric.valueNumeric !== null
+  );
+  if (environmentMetrics.length === 0) return;
+  await db.insert(interfaceMetricHistory).values(
+    environmentMetrics.map(metric => ({
+      deviceId,
+      metricKey: metric.metricKey,
+      label: metric.label,
+      category: metric.category,
+      valueNumeric: metric.valueNumeric ?? null,
+      valueText: metric.valueText ?? null,
+      unit: metric.unit ?? null,
+      observedAt,
+    }))
+  );
+}
+
+/** Lista o histórico ambiental (categoria "environment") de um dispositivo. */
+export async function listEnvironmentMetricHistory(
+  deviceId: number,
+  since: Date
+) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(interfaceMetricHistory)
+    .where(
+      and(
+        eq(interfaceMetricHistory.deviceId, deviceId),
+        gte(interfaceMetricHistory.observedAt, since),
+        eq(interfaceMetricHistory.category, "environment")
+      )
+    )
+    .orderBy(asc(interfaceMetricHistory.observedAt));
+}
+
 export async function upsertPrinterCollectionState(input: {
   deviceId: number;
   status:
