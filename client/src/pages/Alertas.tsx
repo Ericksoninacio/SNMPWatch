@@ -496,7 +496,9 @@ export default function Alertas() {
         }
       />
 
-      <section className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-4">
+      {/* Resumo em 2 colunas já nas telas menores (4 cartões empilhados
+          ocupavam a tela toda); 4 colunas apenas em xl. */}
+      <section className="grid grid-cols-2 gap-[var(--card-gap)] xl:grid-cols-4">
         <SummaryCard
           label="Críticos ativos"
           value={counts.criticalOpen}
@@ -885,7 +887,7 @@ function AlertRow({
 
   return (
     <article
-      className={`relative flex gap-3 py-3 pl-4 pr-4 transition hover:bg-muted/20 ${selected ? "bg-primary/5" : ""} ${dim}`}
+      className={`relative flex flex-wrap gap-3 py-3 pl-4 pr-4 transition hover:bg-muted/20 ${selected ? "bg-primary/5" : ""} ${dim}`}
     >
       <span className={`absolute inset-y-0 left-0 w-1 ${severity.bar}`} />
       <input
@@ -1345,12 +1347,15 @@ function AlertRow({
           </div>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-start justify-end gap-1.5">
+      {/* Em telas menores os botões descem para a própria linha (embaixo do
+          conteúdo, que ganha a largura toda) e ocupam alvos de toque
+          maiores; em md+ voltam à coluna direita, como antes. */}
+      <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-1.5 md:w-auto">
         {item.status === "open" && (
           <Button
             size="sm"
             variant="outline"
-            className="h-8 rounded-lg"
+            className="h-8 flex-1 rounded-lg md:flex-none"
             disabled={busy}
             onClick={onAck}
           >
@@ -1361,7 +1366,7 @@ function AlertRow({
           <Button
             size="sm"
             variant="outline"
-            className="h-8 rounded-lg"
+            className="h-8 flex-1 rounded-lg md:flex-none"
             disabled={busy}
             onClick={onResolve}
           >
