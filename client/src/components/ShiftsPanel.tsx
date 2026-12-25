@@ -16,9 +16,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNowTick } from "@/hooks/useNowTick";
+import {
+  getShiftActivityState,
+  type ShiftActivityState,
+} from "@/lib/shiftActivity";
 import { trpc } from "@/lib/trpc";
 import {
   ArrowRightLeft,
+  Bus,
   CalendarDays,
   Clock3,
   Home as HomeIcon,
@@ -133,6 +139,39 @@ function statusMeta(status: ShiftStatus) {
   };
 }
 
+/**
+ * Indicador de deslocamento em tempo real: van vindo (faltando até 40 min
+ * para o turno), van indo pra casa (até 40 min após o fim) ou a casa para
+ * quem está em home office.
+ */
+function activityMeta(state: ShiftActivityState) {
+  if (state === "coming")
+    return {
+      label: "Van vindo",
+      title: "A caminho do trabalho (faltando até 40 min para o turno)",
+      className:
+        "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+      icon: Bus,
+    };
+  if (state === "going-home")
+    return {
+      label: "Indo pra casa",
+      title: "Deslocamento de saída (até 40 min após o fim do turno)",
+      className:
+        "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+      icon: Bus,
+    };
+  if (state === "home")
+    return {
+      label: "",
+      title: "Home office — trabalhando de casa",
+      className:
+        "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+      icon: HomeIcon,
+    };
+  return null;
+}
+
 type ShiftDialogState =
   | { mode: "create" }
   | {
@@ -169,11 +208,13 @@ export function ShiftsPanel() {
   const [coverageCoverUserId, setCoverageCoverUserId] = useState("");
   const [coverageCoveredUserId, setCoverageCoveredUserId] = useState("");
 
+  const now = useNowTick(30_000);
   const data = overview.data;
   const shifts = data?.shifts ?? [];
   const employees = data?.employees ?? [];
   const coverages = data?.coverages ?? [];
   const todayEntries = data?.today.entries ?? [];
+  const shiftById = new Map(shifts.map(shift => [shift.id, shift]));
 
   const saveShift = trpc.shifts.createShift.useMutation({
     onSuccess: async () => {
@@ -422,6 +463,18 @@ export function ShiftsPanel() {
                     : entry.coveredBy.length > 0
                       ? `Coberto por ${entry.coveredBy.join(" e ")}`
                       : null;
+                const shift =
+                  entry.shiftId !== null
+                    ? shiftById.get(entry.shiftId)
+                    : undefined;
+                const activity = getShiftActivityState({
+                  status: entry.status,
+                  startTime: shift?.startTime ?? null,
+                  endTime: shift?.endTime ?? null,
+                  now: new Date(now),
+                });
+                const activityInfo = activityMeta(activity);
+                const ActivityIcon = activityInfo?.icon;
                 return (
                   <div
                     key={entry.userId}
@@ -429,8 +482,17 @@ export function ShiftsPanel() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-foreground">
-                          {entry.name}
+                        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                          <span className="truncate">{entry.name}</span>
+                          {activityInfo && ActivityIcon && (
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide ${activityInfo.className}`}
+                              title={activityInfo.title}
+                            >
+                              <ActivityIcon className="h-3 w-3" />
+                              {activityInfo.label}
+                            </span>
+                          )}
                         </p>
                         <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
                           {entry.shiftName} · {entry.shiftHours}

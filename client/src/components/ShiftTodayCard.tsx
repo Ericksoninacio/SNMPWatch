@@ -3,9 +3,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNowTick } from "@/hooks/useNowTick";
+import {
+  getShiftActivityState,
+  type ShiftActivityState,
+} from "@/lib/shiftActivity";
 import { trpc } from "@/lib/trpc";
 import {
   ArrowUpRight,
+  Bus,
   CalendarDays,
   Home as HomeIcon,
   MapPin,
@@ -60,6 +66,40 @@ function statusMeta(status: ShiftStatus) {
 }
 
 /**
+ * Indicador de deslocamento em tempo real: van vindo (faltando até 40 min
+ * para o turno), van indo pra casa (até 40 min após o fim) ou a casa para
+ * quem está em home office. Retorna null quando não há deslocamento a
+ * destacar (turno ativo, folga ou horário variável).
+ */
+function activityMeta(state: ShiftActivityState) {
+  if (state === "coming")
+    return {
+      label: "Van vindo",
+      title: "A caminho do trabalho (faltando até 40 min para o turno)",
+      className:
+        "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+      icon: Bus,
+    };
+  if (state === "going-home")
+    return {
+      label: "Indo pra casa",
+      title: "Deslocamento de saída (até 40 min após o fim do turno)",
+      className:
+        "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+      icon: Bus,
+    };
+  if (state === "home")
+    return {
+      label: "",
+      title: "Home office — trabalhando de casa",
+      className:
+        "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+      icon: HomeIcon,
+    };
+  return null;
+}
+
+/**
  * Card do dashboard com o retrato da escala do dia: quem está presencial,
  * quem está home office, quem cobre quem e qual turno está ativo agora.
  */
@@ -71,6 +111,7 @@ export function ShiftTodayCard() {
     refetchOnWindowFocus: true,
   });
 
+  const now = useNowTick(30_000);
   const data = overview.data;
   const entries = data?.today.entries ?? [];
   const working = entries.filter(entry => entry.status !== "off");
@@ -79,6 +120,9 @@ export function ShiftTodayCard() {
     data?.shifts
       .filter(shift => data.today.currentShiftIds.includes(shift.id))
       .map(shift => shift.name) ?? [];
+  const shiftById = new Map(
+    (data?.shifts ?? []).map(shift => [shift.id, shift])
+  );
 
   if (overview.isLoading) {
     return (
@@ -210,6 +254,18 @@ export function ShiftTodayCard() {
                     : entry.coveredBy.length > 0
                       ? `Coberto por ${entry.coveredBy.join(" e ")}`
                       : null;
+                const shift =
+                  entry.shiftId !== null
+                    ? shiftById.get(entry.shiftId)
+                    : undefined;
+                const activity = getShiftActivityState({
+                  status: entry.status,
+                  startTime: shift?.startTime ?? null,
+                  endTime: shift?.endTime ?? null,
+                  now: new Date(now),
+                });
+                const activityInfo = activityMeta(activity);
+                const ActivityIcon = activityInfo?.icon;
                 return (
                   <div
                     key={entry.userId}
@@ -225,6 +281,15 @@ export function ShiftTodayCard() {
                           {isCurrentShift && (
                             <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                               Agora
+                            </span>
+                          )}
+                          {activityInfo && ActivityIcon && (
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide ${activityInfo.className}`}
+                              title={activityInfo.title}
+                            >
+                              <ActivityIcon className="h-3 w-3" />
+                              {activityInfo.label}
                             </span>
                           )}
                         </p>
