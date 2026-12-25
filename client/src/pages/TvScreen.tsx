@@ -198,16 +198,16 @@ function MetricTile({
   }[tone];
   return (
     <div
-      className={`flex items-center gap-4 rounded-2xl border bg-gradient-to-br to-transparent p-4 ${tones}`}
+      className={`flex items-center gap-3 rounded-2xl border bg-gradient-to-br to-transparent p-3 sm:gap-4 sm:p-4 ${tones}`}
     >
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/5">
-        <Icon className="h-6 w-6" />
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 sm:h-12 sm:w-12">
+        <Icon className="h-5 w-5 sm:h-6 sm:w-6" />
       </div>
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[11px]">
           {label}
         </p>
-        <p className="text-4xl font-bold leading-tight tracking-tight text-white tabular-nums">
+        <p className="text-2xl font-bold leading-tight tracking-tight text-white tabular-nums sm:text-4xl">
           {value}
         </p>
         <p className="truncate text-xs text-slate-400">{hint}</p>
@@ -514,12 +514,15 @@ export default function TvScreen() {
   const criticalCount = alerts.filter(a => a.severity === "critical").length;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,_#0b1a2b_0%,_#020617_55%)] text-slate-100">
+    // Em telas xl+ mantém o wallboard fixo (sem rolagem, como numa TV);
+    // em celulares e tablets a página rola normalmente (min-h-dvh respeita a
+    // barra do navegador móvel) e os painéis empilham com altura natural.
+    <div className="flex min-h-dvh w-full flex-col bg-[radial-gradient(ellipse_at_top,_#0b1a2b_0%,_#020617_55%)] text-slate-100 xl:h-screen xl:overflow-hidden">
       {/* Cabeçalho */}
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-8 py-4">
-        <div className="flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30">
-            <Activity className="h-6 w-6" />
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-white/10 px-4 py-3 sm:px-8 sm:py-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30 sm:h-12 sm:w-12">
+            <Activity className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
           <div>
             <p className="font-mono text-xs font-bold uppercase tracking-[0.3em] text-emerald-300">
@@ -547,9 +550,9 @@ export default function TvScreen() {
 
         {/* Ambiente do datacenter (temperatura + umidade) */}
         {environment && environment.sensorCount > 0 && (
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <div
-              className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2 ${
+              className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5 sm:px-3.5 sm:py-2 ${
                 temperatureAlert
                   ? "border-red-500/40 bg-red-500/10"
                   : "border-white/10 bg-white/5"
@@ -557,14 +560,14 @@ export default function TvScreen() {
               title={`Limite configurado: ${environment.temperatureHigh}°C`}
             >
               <Thermometer
-                className={`h-6 w-6 shrink-0 ${temperatureAlert ? "pulse-dot text-red-300" : "text-sky-300"}`}
+                className={`h-5 w-5 shrink-0 sm:h-6 sm:w-6 ${temperatureAlert ? "pulse-dot text-red-300" : "text-sky-300"}`}
               />
               <div className="leading-tight">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                   Temperatura
                 </p>
                 <p
-                  className={`font-mono text-xl font-bold tabular-nums ${temperatureAlert ? "text-red-200" : "text-white"}`}
+                  className={`font-mono text-base font-bold tabular-nums sm:text-xl ${temperatureAlert ? "text-red-200" : "text-white"}`}
                 >
                   {environment.temperature === null
                     ? "—"
@@ -573,7 +576,7 @@ export default function TvScreen() {
               </div>
             </div>
             <div
-              className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2 ${
+              className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5 sm:px-3.5 sm:py-2 ${
                 humidityAlert
                   ? "border-red-500/40 bg-red-500/10"
                   : "border-white/10 bg-white/5"
@@ -581,14 +584,14 @@ export default function TvScreen() {
               title={`Limite configurado: ${environment.humidityHigh}%`}
             >
               <Droplets
-                className={`h-6 w-6 shrink-0 ${humidityAlert ? "pulse-dot text-red-300" : "text-cyan-300"}`}
+                className={`h-5 w-5 shrink-0 sm:h-6 sm:w-6 ${humidityAlert ? "pulse-dot text-red-300" : "text-cyan-300"}`}
               />
               <div className="leading-tight">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                   Umidade
                 </p>
                 <p
-                  className={`font-mono text-xl font-bold tabular-nums ${humidityAlert ? "text-red-200" : "text-white"}`}
+                  className={`font-mono text-base font-bold tabular-nums sm:text-xl ${humidityAlert ? "text-red-200" : "text-white"}`}
                 >
                   {environment.humidity === null
                     ? "—"
@@ -604,12 +607,12 @@ export default function TvScreen() {
           </div>
         )}
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-4">
           <div className="text-right">
-            <p className="font-mono text-4xl font-bold leading-none tracking-tight text-white tabular-nums">
+            <p className="font-mono text-2xl font-bold leading-none tracking-tight text-white tabular-nums sm:text-3xl xl:text-4xl">
               {timeLabel}
             </p>
-            <p className="mt-1 text-sm capitalize text-slate-400">
+            <p className="mt-1 text-xs capitalize text-slate-400 sm:text-sm">
               {dateLabel}
             </p>
           </div>
@@ -651,7 +654,7 @@ export default function TvScreen() {
         <button
           type="button"
           onClick={enableAudio}
-          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-8 py-2 text-sm font-semibold text-amber-200 transition hover:bg-amber-500/25"
+          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-2 text-center text-sm font-semibold text-amber-200 transition hover:bg-amber-500/25 sm:px-8"
         >
           <VolumeX className="h-4 w-4" />
           Som bloqueado pelo navegador — clique aqui para ativar os alertas
@@ -684,10 +687,10 @@ export default function TvScreen() {
           </button>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-5 p-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:gap-5 sm:p-6">
           {/* Métricas */}
           {summary ? (
-            <section className="grid shrink-0 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+            <section className="grid shrink-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-7">
               <MetricTile
                 label="Equipamentos online"
                 value={summary.online}
@@ -758,9 +761,9 @@ export default function TvScreen() {
           {ups.length > 0 && <UpsStrip ups={ups} />}
 
           {/* Alertas + Escala */}
-          <section className="grid min-h-0 flex-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
+          <section className="grid gap-4 sm:gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-[1.6fr_1fr]">
             {/* Feed de alertas */}
-            <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+            <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] xl:min-h-0">
               <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
                 <div className="flex items-center gap-3">
                   <ShieldAlert
@@ -785,9 +788,9 @@ export default function TvScreen() {
                   </span>
                 )}
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="min-h-[240px] p-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
                 {alerts.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                  <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 text-center xl:h-full">
                     <CheckCircle2 className="h-12 w-12 text-emerald-300" />
                     <p className="text-lg font-semibold text-emerald-200">
                       Nenhum alerta ativo
@@ -807,7 +810,7 @@ export default function TvScreen() {
                           className="flex items-stretch gap-3 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]"
                         >
                           <span className={`w-1.5 shrink-0 ${meta.bar}`} />
-                          <div className="flex min-w-0 flex-1 items-center gap-4 py-3 pr-4">
+                          <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-3 sm:gap-4 sm:pr-4">
                             <div
                               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${meta.chip}`}
                             >
@@ -885,7 +888,7 @@ export default function TvScreen() {
             </div>
 
             {/* Escala do dia */}
-            <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+            <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] xl:min-h-0">
               <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
                 <h2 className="text-lg font-semibold text-white">
                   Escala de hoje
@@ -894,9 +897,9 @@ export default function TvScreen() {
                   {shift?.dateLabel ?? ""}
                 </span>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="min-h-[240px] p-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
                 {workingEntries.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                  <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 text-center xl:h-full">
                     <MoonStar className="h-10 w-10 text-slate-500" />
                     <p className="text-base font-semibold text-slate-300">
                       Ninguém escalado hoje
@@ -1011,7 +1014,7 @@ export default function TvScreen() {
       )}
 
       {/* Rodapé */}
-      <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-white/10 px-8 py-2.5 text-xs text-slate-500">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/10 px-4 py-2.5 text-xs text-slate-500 sm:px-8">
         <span className="inline-flex items-center gap-2">
           <ServerCog className="h-3.5 w-3.5" />
           SNMPWatch · painel público para TV
