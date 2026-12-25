@@ -31,6 +31,7 @@ import {
   Boxes,
   Cable,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Network,
   PanelLeft,
@@ -67,6 +68,7 @@ import { Input } from "./ui/input";
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/" },
   { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
+  { icon: LifeBuoy, label: "Assistência", path: "/assistencia" },
   { icon: Boxes, label: "Dispositivos", path: "/dispositivos" },
   { icon: Printer, label: "Impressoras", path: "/impressoras" },
   { icon: Network, label: "Equipamentos de rede", path: "/rede" },
@@ -924,8 +926,7 @@ function EnvironmentTopbar({
   hiddenOnMobile?: boolean;
 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { settings: environmentAlertSettings } =
-    useEnvironmentAlertSettings();
+  const { settings: environmentAlertSettings } = useEnvironmentAlertSettings();
   const [currentDate, setCurrentDate] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentDate(new Date()), 1000);
@@ -995,7 +996,9 @@ function EnvironmentTopbar({
       }`}
     >
       <div className="flex h-16 w-full items-center justify-end px-[var(--page-padding-x)] pt-3 max-md:h-auto max-md:min-h-14 max-md:px-0 max-md:pt-0">
-        <div className={`liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-auto max-md:min-h-14 max-md:max-w-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:py-1 max-md:shadow-none sm:px-4 ${hasAlert ? "environment-alert-glow" : ""}`}>
+        <div
+          className={`liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-auto max-md:min-h-14 max-md:max-w-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:py-1 max-md:shadow-none sm:px-4 ${hasAlert ? "environment-alert-glow" : ""}`}
+        >
           {isMobile && (
             <>
               <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
