@@ -45,10 +45,14 @@ export default function SecurityAudit() {
   const { user } = useAuth();
   const [eventType, setEventType] = useState("");
   const [result, setResult] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [actor, setActor] = useState("");
+  // Campos de data de pesquisa começam na data atual; "Limpar período"
+  // mostra todo o histórico.
+  const [fromDate, setFromDate] = useState(() => toISODate(new Date()));
+  const [toDate, setToDate] = useState(() => toISODate(new Date()));
   const audit = trpc.security.audit.useQuery(
     {
+      actor: actor || undefined,
       eventType: eventType || undefined,
       result: result || undefined,
       from: fromDate ? new Date(`${fromDate}T00:00:00`) : undefined,
@@ -141,7 +145,13 @@ export default function SecurityAudit() {
         </CardHeader>
         <CardContent>
           <div className="mb-3 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+              <Input
+                placeholder="Usuário ou IP (ex.: admin, 192.168)"
+                value={actor}
+                onChange={event => setActor(event.target.value)}
+                aria-label="Filtrar por usuário ou IP"
+              />
               <Input
                 placeholder="Tipo do evento (ex.: LOGIN_FAILED, VACATION_ADDED)"
                 value={eventType}

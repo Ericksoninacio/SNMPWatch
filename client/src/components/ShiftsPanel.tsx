@@ -211,19 +211,27 @@ type ShiftDialogState =
       endTime: string;
     };
 
+/** Data local de hoje no formato ISO (AAAA-MM-DD) para campos de pesquisa. */
+function todayISODate() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 /**
  * Painel de gestão das escalas da equipe: retrato do dia, turnos,
  * funcionários com folgas/home office por dia da semana e regras de
  * cobertura recorrente. Usado na aba "Escalas" da tela de Usuários.
  */
 export function ShiftsPanel() {
-  // Vazio = hoje; com data ISO consulta outro dia (planejamento de férias).
-  const [queryDate, setQueryDate] = useState("");
+  // Campo de data de pesquisa começa na data atual; limpar o campo também
+  // consulta hoje. Outra data serve para planejar (ex.: cobertura de férias).
+  const [queryDate, setQueryDate] = useState(() => todayISODate());
+  const todayISO = todayISODate();
+  const isToday = queryDate === "" || queryDate === todayISO;
   const overview = trpc.shifts.overview.useQuery(
-    queryDate ? { date: queryDate } : undefined,
-    { refetchInterval: queryDate ? false : 60_000 }
+    { date: queryDate || todayISO },
+    { refetchInterval: isToday ? 60_000 : false }
   );
-  const isToday = queryDate === "";
   const utils = trpc.useUtils();
   const refresh = async () => {
     await utils.shifts.overview.invalidate();

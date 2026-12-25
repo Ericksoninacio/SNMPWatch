@@ -64,7 +64,7 @@ import {
   saveGroqAiSettings,
   getDb,
 } from "./db";
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, like, lte, or, sql } from "drizzle-orm";
 import { authSessions, securityAuditLogs } from "../drizzle/schema";
 import {
   getComputerAnalytics,
@@ -108,6 +108,7 @@ import {
   removeVacation,
   setEmployeeShift,
   setShiftDayStatus,
+  toISODateLocal,
   updateWorkShift,
 } from "./shifts";
 import { buildTvSummary, getTvEnvironment, getTvUpsStatus } from "./tv";
@@ -514,6 +515,7 @@ export const appRouter = router({
         z
           .object({
             userId: z.number().int().positive().optional(),
+            actor: z.string().trim().max(120).optional(),
             eventType: z.string().max(60).optional(),
             result: z.string().max(20).optional(),
             from: z.coerce.date().optional(),
@@ -535,6 +537,14 @@ export const appRouter = router({
         const filters = [
           input?.userId
             ? eq(securityAuditLogs.userId, input.userId)
+            : undefined,
+          // Filtro por Usuário / IP: casa com o nome do usuário ou com o IP
+          // de origem (parcial, case-insensitive no SQLite para ASCII).
+          input?.actor
+            ? or(
+                like(securityAuditLogs.username, `%${input.actor}%`),
+                like(securityAuditLogs.ipAddress, `%${input.actor}%`)
+              )
             : undefined,
           input?.eventType
             ? eq(securityAuditLogs.eventType, input.eventType)
@@ -768,6 +778,11 @@ export const appRouter = router({
       )
       .query(({ input }) => {
         if (input?.date) {
+          // Para a data de hoje, usa o instante real (marcador "Agora" e
+          // faixas de deslocamento corretos); demais datas usam o meio-dia
+          // local para evitar deslocamento de fuso.
+          if (input.date === toISODateLocal(new Date()))
+            return getShiftOverview();
           const queried = new Date(`${input.date}T12:00:00`);
           if (Number.isNaN(queried.getTime()))
             throw new TRPCError({
