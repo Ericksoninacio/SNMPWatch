@@ -12,6 +12,7 @@ import {
   Bus,
   CheckCircle2,
   CircleDashed,
+  Droplets,
   Home as HomeIcon,
   MapPin,
   Maximize2,
@@ -20,6 +21,7 @@ import {
   RefreshCw,
   ServerCog,
   ShieldAlert,
+  Thermometer,
   Volume2,
   VolumeX,
   WifiOff,
@@ -67,6 +69,15 @@ type TvUps = {
   chargePercent: number | null;
   runtimeMinutes: number | null;
   secondsOnBattery: number | null;
+};
+
+type TvEnvironment = {
+  temperature: number | null;
+  humidity: number | null;
+  temperatureHigh: number;
+  humidityHigh: number;
+  sensorCount: number;
+  alert: boolean;
 };
 
 const ALERT_SOUND = "/sounds/mgs-alert-sound.mp3";
@@ -371,6 +382,15 @@ export default function TvScreen() {
   const alerts = data?.alerts ?? [];
   const shift = data?.shift;
   const ups = data?.ups ?? [];
+  const environment = data?.environment ?? null;
+  const temperatureAlert =
+    environment !== null &&
+    environment.temperature !== null &&
+    environment.temperature >= environment.temperatureHigh;
+  const humidityAlert =
+    environment !== null &&
+    environment.humidity !== null &&
+    environment.humidity >= environment.humidityHigh;
 
   const nowDate = new Date(now);
   const timeLabel = nowDate.toLocaleTimeString("pt-BR", {
@@ -511,6 +531,65 @@ export default function TvScreen() {
             {query.isError ? "Sem conexão" : "Conectado"}
           </span>
         </div>
+
+        {/* Ambiente do datacenter (temperatura + umidade) */}
+        {environment && environment.sensorCount > 0 && (
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2 ${
+                temperatureAlert
+                  ? "border-red-500/40 bg-red-500/10"
+                  : "border-white/10 bg-white/5"
+              }`}
+              title={`Limite configurado: ${environment.temperatureHigh}°C`}
+            >
+              <Thermometer
+                className={`h-6 w-6 shrink-0 ${temperatureAlert ? "pulse-dot text-red-300" : "text-sky-300"}`}
+              />
+              <div className="leading-tight">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  Temperatura
+                </p>
+                <p
+                  className={`font-mono text-xl font-bold tabular-nums ${temperatureAlert ? "text-red-200" : "text-white"}`}
+                >
+                  {environment.temperature === null
+                    ? "—"
+                    : `${environment.temperature.toFixed(1)}°C`}
+                </p>
+              </div>
+            </div>
+            <div
+              className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2 ${
+                humidityAlert
+                  ? "border-red-500/40 bg-red-500/10"
+                  : "border-white/10 bg-white/5"
+              }`}
+              title={`Limite configurado: ${environment.humidityHigh}%`}
+            >
+              <Droplets
+                className={`h-6 w-6 shrink-0 ${humidityAlert ? "pulse-dot text-red-300" : "text-cyan-300"}`}
+              />
+              <div className="leading-tight">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  Umidade
+                </p>
+                <p
+                  className={`font-mono text-xl font-bold tabular-nums ${humidityAlert ? "text-red-200" : "text-white"}`}
+                >
+                  {environment.humidity === null
+                    ? "—"
+                    : `${Math.round(environment.humidity)}%`}
+                </p>
+              </div>
+            </div>
+            {environment.sensorCount > 1 && (
+              <span className="hidden text-[11px] text-slate-500 xl:inline">
+                {environment.sensorCount} sensores
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="flex items-center gap-4">
           <div className="text-right">

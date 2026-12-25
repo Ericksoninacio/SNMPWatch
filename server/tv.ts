@@ -7,7 +7,11 @@
  */
 import { asc, eq, inArray } from "drizzle-orm";
 import { deviceMetrics, devices } from "../drizzle/schema";
-import { getDb } from "./db";
+import {
+  getDb,
+  getEnvironmentAlertSettings,
+  listEnvironmentReadings,
+} from "./db";
 import {
   parseAlertInterfaces,
   type AlertInterfaceDetail,
@@ -246,12 +250,72 @@ export async function getTvUpsStatus(): Promise<TvUps[]> {
   return buildTvUpsStatus(deviceRows, metricRows);
 }
 
+/** Condição ambiental do datacenter para o topo do painel da TV. */
+export type TvEnvironment = {
+  /** Maior temperatura lida entre os sensores (°C); null sem leitura. */
+  temperature: number | null;
+  /** Maior umidade lida entre os sensores (%); null sem leitura. */
+  humidity: number | null;
+  /** Limiares configurados para alerta ambiental. */
+  temperatureHigh: number;
+  humidityHigh: number;
+  /** Quantidade de sensores com ao menos uma leitura. */
+  sensorCount: number;
+  /** true quando temperatura ou umidade atingiram/ultrapassaram o limite. */
+  alert: boolean;
+};
+
+/**
+ * Agrega as leituras dos termostatos em um retrato do ambiente: mostra o
+ * pior caso (maior temperatura e maior umidade) e indica alerta quando
+ * algum valor atinge o limite configurado. Função pura e testável.
+ */
+export function buildTvEnvironment(
+  readings: Array<{ temperature: number | null; humidity: number | null }>,
+  settings: { temperatureHigh: number; humidityHigh: number } | undefined
+): TvEnvironment {
+  const temperatureHigh = settings?.temperatureHigh ?? 29;
+  const humidityHigh = settings?.humidityHigh ?? 70;
+  const temperatures = readings
+    .map(read => read.temperature)
+    .filter((value): value is number => value !== null);
+  const humidities = readings
+    .map(read => read.humidity)
+    .filter((value): value is number => value !== null);
+  const temperature = temperatures.length ? Math.max(...temperatures) : null;
+  const humidity = humidities.length ? Math.max(...humidities) : null;
+  const sensorCount = readings.filter(
+    read => read.temperature !== null || read.humidity !== null
+  ).length;
+  const alert =
+    (temperature !== null && temperature >= temperatureHigh) ||
+    (humidity !== null && humidity >= humidityHigh);
+  return {
+    temperature,
+    humidity,
+    temperatureHigh,
+    humidityHigh,
+    sensorCount,
+    alert,
+  };
+}
+
+/** Consulta os termostatos e monta o retrato ambiental para a TV. */
+export async function getTvEnvironment(): Promise<TvEnvironment> {
+  const [readings, settings] = await Promise.all([
+    listEnvironmentReadings(),
+    getEnvironmentAlertSettings(),
+  ]);
+  return buildTvEnvironment(readings, settings);
+}
+
 export type TvSummaryInput = {
   now: Date;
   overview: { connected: false } | ({ connected: true } & TvMetrics);
   alerts: RawAlert[];
   shift: TvShift;
   ups: TvUps[];
+  environment: TvEnvironment;
 };
 
 export type TvSummary = {
@@ -260,6 +324,7 @@ export type TvSummary = {
   alerts: TvAlert[];
   shift: TvShift;
   ups: TvUps[];
+  environment: TvEnvironment;
 };
 
 /**
@@ -267,9 +332,10 @@ export type TvSummary = {
  * servidor. O resumo fica nulo quando o banco está indisponível.
  */
 export function buildTvSummary(input: TvSummaryInput): TvSummary {
-  const { now, overview, alerts, shift, ups } = input;
+  const { now, overview, alerts, shift, ups, environment } = input;
   return {
     serverTime: now,
+    environment,
     summary:
       overview.connected === true
         ? {

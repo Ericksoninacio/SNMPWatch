@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTvEnvironment,
   buildTvSummary,
   buildTvUpsStatus,
   isUpsOnBattery,
@@ -139,6 +140,8 @@ describe("buildTvSummary", () => {
     ],
   };
 
+  const environment = buildTvEnvironment([], undefined);
+
   it("monta o resumo quando o banco está conectado", () => {
     const result = buildTvSummary({
       now: new Date("2026-12-24T10:00:00Z"),
@@ -156,6 +159,7 @@ describe("buildTvSummary", () => {
       alerts: [alert({ id: 5, severity: "critical" })],
       shift,
       ups: [],
+      environment,
     });
     expect(result.summary).toEqual({
       total: 10,
@@ -180,9 +184,65 @@ describe("buildTvSummary", () => {
       alerts: [],
       shift,
       ups: [],
+      environment,
     });
     expect(result.summary).toBeNull();
     expect(result.alerts).toEqual([]);
+  });
+});
+
+describe("buildTvEnvironment", () => {
+  it("usa os limiares padrão quando não há configuração", () => {
+    const result = buildTvEnvironment([], undefined);
+    expect(result.temperatureHigh).toBe(29);
+    expect(result.humidityHigh).toBe(70);
+    expect(result.temperature).toBeNull();
+    expect(result.humidity).toBeNull();
+    expect(result.sensorCount).toBe(0);
+    expect(result.alert).toBe(false);
+  });
+
+  it("mostra o pior caso (maior temperatura e maior umidade) entre sensores", () => {
+    const result = buildTvEnvironment(
+      [
+        { temperature: 22, humidity: 50 },
+        { temperature: 27, humidity: 45 },
+        { temperature: 24, humidity: 60 },
+      ],
+      undefined
+    );
+    expect(result.temperature).toBe(27);
+    expect(result.humidity).toBe(60);
+    expect(result.sensorCount).toBe(3);
+    expect(result.alert).toBe(false);
+  });
+
+  it("marca alerta quando a temperatura atinge o limite", () => {
+    const result = buildTvEnvironment([{ temperature: 30, humidity: 50 }], {
+      temperatureHigh: 29,
+      humidityHigh: 70,
+    });
+    expect(result.alert).toBe(true);
+  });
+
+  it("marca alerta quando a umidade atinge o limite", () => {
+    const result = buildTvEnvironment([{ temperature: 20, humidity: 75 }], {
+      temperatureHigh: 29,
+      humidityHigh: 70,
+    });
+    expect(result.alert).toBe(true);
+  });
+
+  it("ignora sensores sem leitura na contagem", () => {
+    const result = buildTvEnvironment(
+      [
+        { temperature: 25, humidity: 55 },
+        { temperature: null, humidity: null },
+      ],
+      undefined
+    );
+    expect(result.sensorCount).toBe(1);
+    expect(result.temperature).toBe(25);
   });
 });
 
