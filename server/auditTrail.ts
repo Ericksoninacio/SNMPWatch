@@ -100,6 +100,14 @@ const AUDIT_TRAIL_LABELS: Record<string, AuditTrailInfo> = {
     eventType: "AI_SETTINGS_SAVED",
     description: "Configurações de IA salvas",
   },
+  "ai.setDefault": {
+    eventType: "AI_DEFAULT_PROVIDER_CHANGED",
+    description: "Provedor padrão de IA alterado",
+  },
+  "ai.delete": {
+    eventType: "AI_PROVIDER_DELETED",
+    description: "Provedor de IA excluído",
+  },
   "weather.save": {
     eventType: "WEATHER_SETTINGS_SAVED",
     description: "Configurações do clima salvas",

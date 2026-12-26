@@ -59,10 +59,14 @@ import {
   updateLocalUser,
   updateUserRole,
   createLocalUser,
-  getGroqAiSettings,
-  removeGroqAiToken,
-  saveGroqAiSettings,
   getDb,
+  listAiProviders,
+  getAiProvider,
+  saveAiProvider,
+  setAiProviderActive,
+  setDefaultAiProvider,
+  removeAiProviderToken,
+  deleteAiProvider,
 } from "./db";
 import { and, desc, eq, gte, like, lte, or, sql } from "drizzle-orm";
 import { authSessions, securityAuditLogs } from "../drizzle/schema";
@@ -121,6 +125,7 @@ import {
 import { syncConfiguredGlpi } from "./glpiSync";
 import {
   createGlpiTicket,
+  debugGlpiRawPath,
   getGlpiPersonalTickets,
   getGlpiTicketDetails,
   listGlpiTicketCategories,
@@ -128,13 +133,14 @@ import {
   listGlpiUsers,
 } from "./glpiTickets";
 import {
-  decryptGroqToken,
-  encryptGroqToken,
-  explainWithGroq,
-  getGroqAiConfigForClient,
-  GROQ_DEFAULTS,
-  testGroqConnection,
-} from "./groqAi";
+  encryptAiToken,
+  decryptAiToken,
+  explainWithAi,
+  getAiConfigForClient,
+  listAiProvidersForClient,
+  testAiConnection,
+  AI_DEFAULTS,
+} from "./aiService";
 import { whatsappService } from "./whatsapp/service";
 import {
   listEnvironmentAlertTargets,
@@ -1084,7 +1090,7 @@ export const appRouter = router({
             code: "NOT_FOUND",
             message: "Alerta não encontrado",
           });
-        const explanation = await explainWithGroq({
+        const explanation = await explainWithAi({
           alerta: {
             id: alert.id,
             tipo: alert.type,
@@ -1107,84 +1113,158 @@ export const appRouter = router({
   }),
 
   ai: router({
-    config: localAdminProcedure.query(() => getGroqAiConfigForClient()),
+    list: localAdminProcedure.query(() => listAiProvidersForClient()),
+    config: localAdminProcedure.query(() => getAiConfigForClient()),
     save: localAdminProcedure
       .use(auditMiddleware)
       .input(
         z.object({
-          enabled: z.boolean(),
-          apiBaseUrl: z.string().trim().url().max(300),
-          model: z.string().trim().min(1).max(160),
+          id: z.number().int().positive().optional(),
+          name: z.string().trim().min(1).max(120).optional(),
+          provider: z.string().trim().min(1).max(60).optional(),
+          apiBaseUrl: z.string().trim().url().max(300).optional(),
+          model: z.string().trim().min(1).max(160).optional(),
           token: z.string().trim().max(1000).optional(),
-          temperature: z.number().min(0).max(2),
-          maxCompletionTokens: z.number().int().min(128).max(8192),
+          temperature: z.number().min(0).max(2).optional(),
+          topP: z.number().min(0).max(1).optional().nullable(),
+          maxTokens: z.number().int().min(128).max(8192).optional(),
+          extraPayloadJson: z.string().trim().max(1000).optional().nullable(),
+          isActive: z.boolean().optional(),
         })
       )
       .mutation(async ({ input }) => {
-        const current = await getGroqAiSettings();
-        if (input.enabled && !input.token && !current?.apiTokenEncrypted)
+        if (input.id) {
+          const current = await getAiProvider(input.id);
+          if (!current)
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Provedor de IA não encontrado",
+            });
+          await saveAiProvider({
+            id: input.id,
+            name: input.name ?? current.name,
+            provider: input.provider ?? current.provider,
+            apiBaseUrl: input.apiBaseUrl ?? current.apiBaseUrl,
+            model: input.model ?? current.model,
+            temperature: input.temperature ?? current.temperature,
+            topP: input.topP ?? current.topP ?? null,
+            maxTokens: input.maxTokens ?? current.maxTokens,
+            extraPayloadJson:
+              input.extraPayloadJson ?? current.extraPayloadJson ?? null,
+            isActive: input.isActive ?? current.isActive,
+            apiTokenEncrypted: input.token
+              ? encryptAiToken(input.token)
+              : undefined,
+          });
+          return { success: true as const };
+        }
+        if (
+          !input.name ||
+          !input.provider ||
+          !input.apiBaseUrl ||
+          !input.model ||
+          input.temperature === undefined ||
+          input.maxTokens === undefined
+        ) {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: "Informe um token válido antes de habilitar a integração",
+            message: "Informe todos os campos obrigatórios do provedor",
           });
-        await saveGroqAiSettings({
-          enabled: input.enabled,
+        }
+        if (input.isActive && !input.token)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Informe um token válido antes de habilitar o provedor",
+          });
+        await saveAiProvider({
+          name: input.name,
+          provider: input.provider,
           apiBaseUrl: input.apiBaseUrl,
           model: input.model,
-          apiTokenEncrypted: input.token
-            ? encryptGroqToken(input.token)
-            : undefined,
           temperature: input.temperature,
-          maxCompletionTokens: input.maxCompletionTokens,
+          topP: input.topP ?? null,
+          maxTokens: input.maxTokens,
+          extraPayloadJson: input.extraPayloadJson ?? null,
+          isActive: input.isActive ?? false,
+          apiTokenEncrypted: input.token
+            ? encryptAiToken(input.token)
+            : undefined,
         });
         return { success: true as const };
       }),
-    removeToken: localAdminProcedure.mutation(async () => {
-      await removeGroqAiToken();
-      return { success: true as const };
-    }),
-    test: localAdminProcedure
+    setActive: localAdminProcedure
+      .use(auditMiddleware)
       .input(
         z.object({
-          apiBaseUrl: z
-            .string()
-            .trim()
-            .url()
-            .max(300)
-            .default(GROQ_DEFAULTS.endpoint),
-          model: z.string().trim().min(1).max(160).default(GROQ_DEFAULTS.model),
-          token: z.string().trim().max(1000).optional(),
-          temperature: z
-            .number()
-            .min(0)
-            .max(2)
-            .default(GROQ_DEFAULTS.temperature),
-          maxCompletionTokens: z
-            .number()
-            .int()
-            .min(128)
-            .max(8192)
-            .default(GROQ_DEFAULTS.maxCompletionTokens),
+          providerId: z.number().int().positive(),
+          active: z.boolean(),
         })
       )
       .mutation(async ({ input }) => {
-        const current = await getGroqAiSettings();
-        const token =
-          input.token ||
-          (current?.apiTokenEncrypted
-            ? decryptGroqToken(current.apiTokenEncrypted)
-            : "");
+        await setAiProviderActive(input.providerId, input.active);
+        return { success: true as const };
+      }),
+    setDefault: localAdminProcedure
+      .use(auditMiddleware)
+      .input(z.object({ providerId: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        await setDefaultAiProvider(input.providerId);
+        return { success: true as const };
+      }),
+    removeToken: localAdminProcedure
+      .use(auditMiddleware)
+      .input(z.object({ providerId: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        await removeAiProviderToken(input.providerId);
+        return { success: true as const };
+      }),
+    delete: localAdminProcedure
+      .use(auditMiddleware)
+      .input(z.object({ providerId: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        await deleteAiProvider(input.providerId);
+        return { success: true as const };
+      }),
+    test: localAdminProcedure
+      .use(auditMiddleware)
+      .input(
+        z.object({
+          providerId: z.number().int().positive().optional(),
+          name: z.string().trim().min(1).max(120).optional(),
+          provider: z.string().trim().min(1).max(60).optional(),
+          apiBaseUrl: z.string().trim().url().max(300).optional(),
+          model: z.string().trim().min(1).max(160).optional(),
+          token: z.string().trim().max(1000).optional(),
+          temperature: z.number().min(0).max(2).optional(),
+          topP: z.number().min(0).max(1).optional().nullable(),
+          maxTokens: z.number().int().min(128).max(8192).optional(),
+          extraPayloadJson: z.string().trim().max(1000).optional().nullable(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        let token = input.token?.trim();
+        const providerId = input.providerId;
+        if (!token && providerId) {
+          const current = await getAiProvider(providerId);
+          if (current?.apiTokenEncrypted)
+            token = decryptAiToken(current.apiTokenEncrypted);
+        }
         if (!token)
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: "Informe o token da Groq para testar a conexão",
+            message: "Informe o token para testar a conexão",
           });
-        return testGroqConnection({
-          endpoint: input.apiBaseUrl,
-          model: input.model,
+        return testAiConnection({
+          providerId,
+          name: input.name ?? "IA",
+          provider: input.provider ?? "custom",
+          apiBaseUrl: input.apiBaseUrl ?? AI_DEFAULTS.endpoint,
+          model: input.model ?? AI_DEFAULTS.model,
           token,
-          temperature: input.temperature,
-          maxCompletionTokens: input.maxCompletionTokens,
+          temperature: input.temperature ?? AI_DEFAULTS.temperature,
+          maxTokens: input.maxTokens ?? AI_DEFAULTS.maxTokens,
+          topP: input.topP ?? null,
+          extraPayloadJson: input.extraPayloadJson ?? null,
         });
       }),
   }),
@@ -1337,6 +1417,11 @@ export const appRouter = router({
     // usuários para vincular cada cadastro ao usuário GLPI correspondente.
     // Reservado a administradores (gestão de usuários).
     userDirectory: localAdminProcedure.query(() => listGlpiUsers()),
+    // TEMPORÁRIO: resposta bruta de um caminho da API GLPI (depuração em
+    // produção, ex.: #7066). Remover após depurar o parsing.
+    debugRaw: localAdminProcedure
+      .input(z.object({ path: z.string().trim().min(1).max(300) }))
+      .query(({ input }) => debugGlpiRawPath(input.path)),
     // Chamados (Tickets) do GLPI reutilizando a URL base e os tokens já
     // configurados. Visível a todos os usuários logados (mesmo escopo do menu
     // "Assistência"); os tokens nunca são expostos ao frontend.

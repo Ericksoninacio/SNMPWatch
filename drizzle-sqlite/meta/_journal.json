@@ -225,6 +225,13 @@
       "when": 1798380000000,
       "tag": "0031_user_glpi_link",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798440000000,
+      "tag": "0032_ai_providers",
+      "breakpoints": true
     }
   ]
 }
