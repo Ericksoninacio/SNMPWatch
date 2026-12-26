@@ -37,7 +37,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE_OPTIONS = [5, 10, 15, 20, 30, 50, 100];
 
 // Cores por status do GLPI: 1 Novo, 2 Em atendimento, 3 Planejado,
 // 4 Pendente, 5 Solucionado, 6 Fechado, 10 Aprovação (GLPI 11+).
@@ -329,13 +329,14 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   const list = trpc.glpi.tickets.list.useQuery(
     {
       status: status === "all" ? undefined : Number(status),
       search: search.trim() || undefined,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
     },
     {
       refetchOnWindowFocus: false,
@@ -350,7 +351,9 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
   }, [status, search]);
 
   const total = list.data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endItem = Math.min(page * pageSize, total);
 
   return (
     <div className="space-y-4">
@@ -403,7 +406,11 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
         <>
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>
-              {total} chamado{total === 1 ? "" : "s"}
+              {total === 0
+                ? "Nenhum chamado"
+                : `Mostrando ${startItem}–${endItem} de ${total} chamado${
+                    total === 1 ? "" : "s"
+                  }`}
               {status !== "all" || search ? " (filtrado)" : ""}
             </span>
           </div>
@@ -413,31 +420,53 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
             onOpen={onOpen}
             emptyText="Nenhum chamado encontrado com esses filtros."
           />
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-xl"
-                disabled={page <= 1 || list.isFetching}
-                onClick={() => setPage(value => Math.max(1, value - 1))}
-              >
-                Anterior
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                Página {page} de {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-xl"
-                disabled={page >= totalPages || list.isFetching}
-                onClick={() =>
-                  setPage(value => Math.min(totalPages, value + 1))
-                }
-              >
-                Próxima
-              </Button>
+          {total > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Linhas por página
+                <select
+                  value={pageSize}
+                  onChange={event => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  className="h-8 rounded-lg border border-border bg-card px-2 text-xs text-foreground outline-none focus:border-primary"
+                  aria-label="Linhas por página"
+                >
+                  {PAGE_SIZE_OPTIONS.map(option => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-3">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl"
+                    disabled={page <= 1 || list.isFetching}
+                    onClick={() => setPage(value => Math.max(1, value - 1))}
+                  >
+                    Anterior
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Página {page} de {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl"
+                    disabled={page >= totalPages || list.isFetching}
+                    onClick={() =>
+                      setPage(value => Math.min(totalPages, value + 1))
+                    }
+                  >
+                    Próxima
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </>
