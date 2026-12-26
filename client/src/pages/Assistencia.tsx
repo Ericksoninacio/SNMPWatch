@@ -222,15 +222,15 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
 
   const observed = personal.data?.observed ?? [];
   const pending = personal.data?.pending ?? [];
-  const canIdentifyUser =
-    personal.data?.glpiUserId !== null &&
-    personal.data?.glpiUserId !== undefined;
+  const emailProvided = personal.data?.emailProvided ?? false;
+  const emailMatched = personal.data?.emailMatched ?? false;
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Blocos da visão pessoal do GLPI para o usuário conectado à API.
+          Chamados do GLPI vinculados ao seu e-mail corporativo cadastrado em
+          Usuários.
         </p>
         <Button
           variant="outline"
@@ -262,12 +262,18 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
           )}
         </header>
         <CardContentWrapper>
-          {!canIdentifyUser && !personal.isLoading ? (
-            <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
-              Não foi possível identificar o usuário conectado ao GLPI para
-              filtrar os chamados em que você é observador. Os demais blocos
-              continuam funcionando normalmente.
-            </p>
+          {!personal.isLoading && !emailProvided ? (
+            <PersonalNotice>
+              Registre o seu <strong>e-mail corporativo</strong> em Usuários
+              para vincularmos ao seu usuário do GLPI e mostrar aqui os chamados
+              em que você é observador.
+            </PersonalNotice>
+          ) : !personal.isLoading && !emailMatched ? (
+            <PersonalNotice>
+              Não encontramos nenhum usuário no GLPI com o seu e-mail
+              corporativo. Peça ao responsável pelo GLPI para conferir o
+              cadastro.
+            </PersonalNotice>
           ) : (
             <TicketList
               tickets={observed}
@@ -309,6 +315,14 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
 
 function CardContentWrapper({ children }: { children: React.ReactNode }) {
   return <div className="p-4 sm:p-5">{children}</div>;
+}
+
+function PersonalNotice({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs leading-5 text-amber-700 dark:text-amber-300">
+      {children}
+    </p>
+  );
 }
 
 function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {

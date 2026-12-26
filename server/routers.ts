@@ -681,6 +681,12 @@ export const appRouter = router({
             .regex(/^[a-zA-Z0-9._-]+$/),
           password: z.string().min(1).max(200),
           name: z.string().trim().max(120).optional(),
+          email: z
+            .string()
+            .trim()
+            .email("Informe um e-mail válido")
+            .max(200)
+            .optional(),
           role: z.enum(["user", "admin"]),
           phone: z.string().trim().optional(),
           whatsappAlerts: z.boolean().default(false),
@@ -691,6 +697,7 @@ export const appRouter = router({
           username: input.username,
           passwordHash: await hashPassword(input.password),
           name: input.name,
+          email: input.email ? input.email.toLowerCase() : null,
           role: input.role,
           phone: input.phone ? normalizeBrazilianPhone(input.phone) : null,
           whatsappAlerts: input.whatsappAlerts,
@@ -747,6 +754,12 @@ export const appRouter = router({
             .max(80)
             .regex(/^[a-zA-Z0-9._-]+$/),
           name: z.string().trim().max(120).optional(),
+          email: z
+            .string()
+            .trim()
+            .email("Informe um e-mail válido")
+            .max(200)
+            .optional(),
           role: z.enum(["user", "admin"]),
           isActive: z.boolean(),
           phone: z.string().trim().optional(),
@@ -764,6 +777,7 @@ export const appRouter = router({
           userId: input.userId,
           username: input.username,
           name: input.name,
+          email: input.email ? input.email.toLowerCase() : null,
           role: input.role,
           isActive: input.isActive,
           phone: input.phone ? normalizeBrazilianPhone(input.phone) : null,
@@ -1308,7 +1322,11 @@ export const appRouter = router({
     // configurados. Visível a todos os usuários logados (mesmo escopo do menu
     // "Assistência"); os tokens nunca são expostos ao frontend.
     tickets: router({
-      personal: localProcedure.query(() => getGlpiPersonalTickets()),
+      // A visão pessoal usa o e-mail do usuário logado para vinculá-lo ao
+      // usuário correspondente no GLPI (bloco de chamados observados).
+      personal: localProcedure.query(({ ctx }) =>
+        getGlpiPersonalTickets(ctx.user?.email ?? null)
+      ),
       list: localProcedure
         .input(
           z

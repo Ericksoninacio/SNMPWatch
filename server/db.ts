@@ -192,6 +192,7 @@ export async function createLocalUser(input: {
   username: string;
   passwordHash: string;
   name?: string | null;
+  email?: string | null;
   role: "user" | "admin";
   phone?: string | null;
   whatsappAlerts?: boolean;
@@ -203,6 +204,7 @@ export async function createLocalUser(input: {
     username: input.username,
     passwordHash: input.passwordHash,
     name: input.name ?? input.username,
+    email: input.email ?? null,
     loginMethod: "local",
     role: input.role,
     phone: input.phone ?? null,
@@ -274,6 +276,7 @@ export async function updateLocalUser(input: {
   userId: number;
   username: string;
   name?: string | null;
+  email?: string | null;
   role: "user" | "admin";
   isActive: boolean;
   phone?: string | null;
@@ -317,6 +320,7 @@ export async function updateLocalUser(input: {
     .set({
       username: input.username,
       name: input.name ?? input.username,
+      email: input.email ?? null,
       role: input.role,
       isActive: input.isActive ? 1 : 0,
       phone: input.phone ?? null,

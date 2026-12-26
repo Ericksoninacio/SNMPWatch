@@ -360,6 +360,7 @@ export default function Users() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [phone, setPhone] = useState("");
   const [whatsappAlerts, setWhatsappAlerts] = useState(false);
@@ -409,6 +410,7 @@ export default function Users() {
     setUsername("");
     setPassword("");
     setName("");
+    setEmail("");
     setIsAdmin(false);
     setPhone("");
     setWhatsappAlerts(false);
@@ -633,6 +635,7 @@ export default function Users() {
       username,
       password,
       name: name || undefined,
+      email: email.trim() || undefined,
       role: isAdmin ? "admin" : "user",
       phone: phone || undefined,
       whatsappAlerts,
@@ -650,6 +653,7 @@ export default function Users() {
       userId: editing.id,
       username: editing.username || "",
       name: editing.name || undefined,
+      email: editing.email?.trim() || undefined,
       role: editing.role,
       isActive: Boolean(editing.isActive),
       phone: editing.phone || undefined,
@@ -908,6 +912,21 @@ export default function Users() {
                         </label>
                       </div>
                       <label className={labelClass}>
+                        E-mail corporativo
+                        <input
+                          className={inputClass}
+                          type="email"
+                          placeholder="nome@empresa.com.br"
+                          value={email}
+                          onChange={event => setEmail(event.target.value)}
+                          autoComplete="off"
+                        />
+                        <span className="text-[11px] text-muted-foreground">
+                          Vincula este usuário ao usuário equivalente do GLPI
+                          (chamados observados na Assistência).
+                        </span>
+                      </label>
+                      <label className={labelClass}>
                         Senha *
                         <div className="relative">
                           <input
@@ -1160,6 +1179,26 @@ export default function Users() {
                                 />
                               </label>
                             </div>
+                            <label className={labelClass}>
+                              E-mail corporativo
+                              <input
+                                className={inputClass}
+                                type="email"
+                                placeholder="nome@empresa.com.br"
+                                value={editing.email ?? ""}
+                                onChange={event =>
+                                  setEditing({
+                                    ...editing,
+                                    email: event.target.value,
+                                  })
+                                }
+                                autoComplete="off"
+                              />
+                              <span className="text-[11px] text-muted-foreground">
+                                Vincula este usuário ao usuário equivalente do
+                                GLPI (chamados observados na Assistência).
+                              </span>
+                            </label>
                             <label className={labelClass}>
                               Nova senha
                               <div className="relative">
