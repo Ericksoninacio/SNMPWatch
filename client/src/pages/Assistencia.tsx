@@ -222,15 +222,14 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
 
   const observed = personal.data?.observed ?? [];
   const pending = personal.data?.pending ?? [];
-  const emailProvided = personal.data?.emailProvided ?? false;
-  const emailMatched = personal.data?.emailMatched ?? false;
+  const linked = personal.data?.linked ?? false;
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Chamados do GLPI vinculados ao seu e-mail corporativo cadastrado em
-          Usuários.
+          Chamados do GLPI vinculados ao seu usuário do GLPI, cadastrado na tela
+          de Usuários.
         </p>
         <Button
           variant="outline"
@@ -262,17 +261,12 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
           )}
         </header>
         <CardContentWrapper>
-          {!personal.isLoading && !emailProvided ? (
+          {!personal.isLoading && !linked ? (
             <PersonalNotice>
-              Registre o seu <strong>e-mail corporativo</strong> em Usuários
-              para vincularmos ao seu usuário do GLPI e mostrar aqui os chamados
-              em que você é observador.
-            </PersonalNotice>
-          ) : !personal.isLoading && !emailMatched ? (
-            <PersonalNotice>
-              Não encontramos nenhum usuário no GLPI com o seu e-mail
-              corporativo. Peça ao responsável pelo GLPI para conferir o
-              cadastro.
+              Seu cadastro ainda não está vinculado a um usuário do GLPI. Peça
+              ao administrador para vincular o seu usuário em{" "}
+              <strong>Usuários</strong> (campo “Usuário do GLPI”) — aí mostramos
+              aqui os chamados em que você é observador.
             </PersonalNotice>
           ) : (
             <TicketList

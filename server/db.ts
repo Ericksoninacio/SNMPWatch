@@ -196,6 +196,8 @@ export async function createLocalUser(input: {
   role: "user" | "admin";
   phone?: string | null;
   whatsappAlerts?: boolean;
+  glpiUserId?: number | null;
+  glpiUserTokenEncrypted?: string | null;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -209,6 +211,8 @@ export async function createLocalUser(input: {
     role: input.role,
     phone: input.phone ?? null,
     whatsappAlerts: input.whatsappAlerts ? 1 : 0,
+    glpiUserId: input.glpiUserId ?? null,
+    glpiUserTokenEncrypted: input.glpiUserTokenEncrypted ?? null,
   });
   return { success: true as const };
 }
@@ -244,6 +248,9 @@ export async function listUsers() {
       END`,
       phone: users.phone,
       whatsappAlerts: users.whatsappAlerts,
+      glpiUserId: users.glpiUserId,
+      // Nunca retornamos o token cifrado; apenas se ele existe.
+      hasGlpiUserToken: sql<number>`CASE WHEN ${users.glpiUserTokenEncrypted} IS NOT NULL AND ${users.glpiUserTokenEncrypted} <> '' THEN 1 ELSE 0 END`,
       createdAt: users.createdAt,
       lastSignedIn: users.lastSignedIn,
     })
@@ -281,6 +288,8 @@ export async function updateLocalUser(input: {
   isActive: boolean;
   phone?: string | null;
   whatsappAlerts?: boolean;
+  glpiUserId?: number | null;
+  glpiUserTokenEncrypted?: string | null;
   passwordHash?: string;
 }) {
   const db = await getDb();
@@ -325,6 +334,13 @@ export async function updateLocalUser(input: {
       isActive: input.isActive ? 1 : 0,
       phone: input.phone ?? null,
       whatsappAlerts: input.whatsappAlerts ? 1 : 0,
+      // undefined = mantém o valor atual; null limpa; valor = define.
+      ...(input.glpiUserId !== undefined
+        ? { glpiUserId: input.glpiUserId }
+        : {}),
+      ...(input.glpiUserTokenEncrypted !== undefined
+        ? { glpiUserTokenEncrypted: input.glpiUserTokenEncrypted }
+        : {}),
       ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
     })
     .where(eq(users.id, input.userId));

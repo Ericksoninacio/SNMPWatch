@@ -691,6 +691,8 @@ export const appRouter = router({
           role: z.enum(["user", "admin"]),
           phone: z.string().trim().optional(),
           whatsappAlerts: z.boolean().default(false),
+          glpiUserId: z.number().int().positive().nullish(),
+          glpiUserToken: z.string().trim().max(500).optional(),
         })
       )
       .mutation(async ({ input }) =>
@@ -702,6 +704,10 @@ export const appRouter = router({
           role: input.role,
           phone: input.phone ? normalizeBrazilianPhone(input.phone) : null,
           whatsappAlerts: input.whatsappAlerts,
+          glpiUserId: input.glpiUserId ?? null,
+          glpiUserTokenEncrypted: input.glpiUserToken
+            ? encryptGlpiSecret(input.glpiUserToken)
+            : null,
         })
       ),
     testWhatsApp: adminProcedure
@@ -765,6 +771,8 @@ export const appRouter = router({
           isActive: z.boolean(),
           phone: z.string().trim().optional(),
           whatsappAlerts: z.boolean().default(false),
+          glpiUserId: z.number().int().positive().nullish(),
+          glpiUserToken: z.string().trim().max(500).optional(),
           password: z.string().max(200).optional(),
         })
       )
@@ -783,6 +791,12 @@ export const appRouter = router({
           isActive: input.isActive,
           phone: input.phone ? normalizeBrazilianPhone(input.phone) : null,
           whatsappAlerts: input.whatsappAlerts,
+          glpiUserId: input.glpiUserId ?? null,
+          // Token só é regravado quando um novo é informado; senão mantém o
+          // atual (undefined = não altera).
+          glpiUserTokenEncrypted: input.glpiUserToken
+            ? encryptGlpiSecret(input.glpiUserToken)
+            : undefined,
           passwordHash: input.password
             ? await hashPassword(input.password)
             : undefined,
@@ -1327,11 +1341,24 @@ export const appRouter = router({
     // configurados. Visível a todos os usuários logados (mesmo escopo do menu
     // "Assistência"); os tokens nunca são expostos ao frontend.
     tickets: router({
-      // A visão pessoal usa o e-mail do usuário logado para vinculá-lo ao
-      // usuário correspondente no GLPI (bloco de chamados observados).
-      personal: localProcedure.query(({ ctx }) =>
-        getGlpiPersonalTickets(ctx.user?.email ?? null)
-      ),
+      // A visão pessoal usa o vínculo gravado no cadastro (glpiUserId) para
+      // filtrar os observados e o token individual (quando houver) para abrir
+      // a sessão como o usuário; o token de sistema fica como fallback.
+      personal: localProcedure.query(async ({ ctx }) => {
+        const user = ctx.user ? await getUserById(ctx.user.id) : undefined;
+        let glpiUserToken: string | null = null;
+        if (user?.glpiUserTokenEncrypted) {
+          try {
+            glpiUserToken = decryptGlpiSecret(user.glpiUserTokenEncrypted);
+          } catch {
+            glpiUserToken = null;
+          }
+        }
+        return getGlpiPersonalTickets({
+          glpiUserId: user?.glpiUserId ?? null,
+          glpiUserToken,
+        });
+      }),
       list: localProcedure
         .input(
           z

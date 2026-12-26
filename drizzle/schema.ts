@@ -52,6 +52,10 @@ export const users = sqliteTable("users", {
   isActive: integer("isActive").default(1).notNull(),
   phone: text("phone"),
   whatsappAlerts: integer("whatsappAlerts").default(0).notNull(),
+  /** ID do usuário no GLPI vinculado a este cadastro (filtra chamados observados). */
+  glpiUserId: integer("glpiUserId"),
+  /** User-Token individual do GLPI, cifrado AES-GCM; nunca exposto em texto. */
+  glpiUserTokenEncrypted: text("glpiUserTokenEncrypted"),
   /** Turno atribuído ao funcionário; nulo quando não está na escala. */
   shiftId: integer("shiftId").references(() => workShifts.id, {
     onDelete: "set null",

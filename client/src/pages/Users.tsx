@@ -190,6 +190,8 @@ type UserRecord = {
   twoFactorStatus: "enabled" | "pending" | "disabled";
   phone: string | null;
   whatsappAlerts: number;
+  glpiUserId: number | null;
+  hasGlpiUserToken: number;
   lastSignedIn: Date;
 };
 
@@ -207,24 +209,28 @@ const sectionBoxClass =
   "space-y-4 rounded-xl border border-border/70 bg-muted/25 p-4";
 
 /**
- * Campo de e-mail corporativo com um seletor dos usuários do GLPI: o admin
- * pode digitar o e-mail ou abrir a lista (com busca) e escolher o usuário do
- * GLPI correspondente, que preenche o e-mail automaticamente. O vínculo é
- * feito pelo e-mail (ver glpiTickets.getGlpiPersonalTickets).
+ * Vínculo com o GLPI: escolha o usuário correspondente (pelo ID, numa lista
+ * com busca — o e-mail pode não vir da API) e, opcionalmente, o User-Token
+ * individual dele. O token de Configurações continua sendo do sistema; o
+ * individual permite agir como o usuário no GLPI. O ID vinculado é o que a
+ * Assistência usa para filtrar os chamados observados.
  */
-function GlpiEmailField({
-  id,
-  value,
-  onChange,
+function GlpiUserLinkField({
+  glpiUserId,
+  hasGlpiUserToken,
+  tokenValue,
+  onSelectUser,
+  onTokenChange,
 }: {
-  id: string;
-  value: string;
-  onChange: (value: string) => void;
+  glpiUserId: number | null;
+  hasGlpiUserToken: boolean;
+  tokenValue: string;
+  onSelectUser: (id: number | null) => void;
+  onTokenChange: (token: string) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const directory = trpc.glpi.userDirectory.useQuery(undefined, {
-    enabled: pickerOpen,
     retry: 0,
     staleTime: 5 * 60_000,
   });
@@ -236,100 +242,134 @@ function GlpiEmailField({
       (user.email ?? "").toLocaleLowerCase("pt-BR").includes(query)
     );
   });
-  const normalizedValue = value.trim().toLocaleLowerCase("pt-BR");
+  const linked =
+    glpiUserId !== null
+      ? (directory.data ?? []).find(user => user.id === glpiUserId)
+      : undefined;
+  const linkedLabel =
+    glpiUserId === null
+      ? "Selecionar usuário do GLPI…"
+      : linked
+        ? `${linked.name ?? `Usuário GLPI #${linked.id}`}${
+            linked.email ? ` · ${linked.email}` : ""
+          }`
+        : `Usuário GLPI #${glpiUserId}`;
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">
-          E-mail corporativo
+          Usuário do GLPI
         </span>
-        <Popover
-          open={pickerOpen}
-          onOpenChange={open => {
-            setPickerOpen(open);
-            if (!open) setSearch("");
-          }}
-        >
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-primary transition hover:bg-primary/10"
-            >
-              <UsersIcon className="h-3 w-3" />
-              Ver usuários do GLPI
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-0">
-            <Command className="rounded-lg border-none">
-              <CommandInput
-                placeholder="Buscar por nome ou e-mail…"
-                value={search}
-                onValueChange={setSearch}
-              />
-              <CommandList className="max-h-64">
-                {directory.isError ? (
-                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-                    {directory.error.message}
-                  </p>
-                ) : directory.isLoading ? (
-                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-                    Carregando usuários do GLPI…
-                  </p>
-                ) : (
-                  <>
-                    {filtered.slice(0, 60).map(user => (
-                      <CommandItem
-                        key={user.id}
-                        value={`${user.name ?? ""} ${user.email ?? ""}`}
-                        onSelect={() => {
-                          if (user.email) onChange(user.email);
-                          setPickerOpen(false);
-                        }}
-                        className="gap-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">
-                            {user.name ?? `Usuário GLPI #${user.id}`}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {user.email ?? "sem e-mail cadastrado"}
-                          </p>
-                        </div>
-                        {user.email &&
-                          user.email.trim().toLocaleLowerCase("pt-BR") ===
-                            normalizedValue && (
-                            <Check className="h-4 w-4 shrink-0 text-primary" />
-                          )}
-                      </CommandItem>
-                    ))}
-                    {filtered.length === 0 && (
-                      <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-                        {search
-                          ? "Nenhum usuário encontrado."
-                          : "Nenhum usuário retornado pelo GLPI."}
-                      </p>
-                    )}
-                  </>
-                )}
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+        {glpiUserId !== null && (
+          <button
+            type="button"
+            onClick={() => onSelectUser(null)}
+            className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          >
+            Remover vínculo
+          </button>
+        )}
       </div>
-      <input
-        id={id}
-        className={inputClass}
-        type="email"
-        placeholder="nome@empresa.com.br"
-        value={value}
-        onChange={event => onChange(event.target.value)}
-        autoComplete="off"
-        aria-label="E-mail corporativo"
-      />
+      <Popover
+        open={pickerOpen}
+        onOpenChange={open => {
+          setPickerOpen(open);
+          if (!open) setSearch("");
+        }}
+      >
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-input bg-background px-3 text-left text-sm text-foreground outline-none transition hover:bg-muted/40 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          >
+            <span className="truncate">{linkedLabel}</span>
+            <UsersIcon className="h-4 w-4 shrink-0 opacity-50" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="w-[var(--radix-popover-trigger-width)] p-0"
+        >
+          <Command className="rounded-lg border-none">
+            <CommandInput
+              placeholder="Buscar por nome ou e-mail…"
+              value={search}
+              onValueChange={setSearch}
+            />
+            <CommandList className="max-h-64">
+              {directory.isError ? (
+                <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                  {directory.error.message}
+                </p>
+              ) : directory.isLoading ? (
+                <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                  Carregando usuários do GLPI…
+                </p>
+              ) : (
+                <>
+                  {filtered.slice(0, 60).map(user => (
+                    <CommandItem
+                      key={user.id}
+                      value={`${user.name ?? ""} ${user.email ?? ""} ${user.id}`}
+                      onSelect={() => {
+                        onSelectUser(user.id);
+                        setPickerOpen(false);
+                      }}
+                      className="gap-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {user.name ?? `Usuário GLPI #${user.id}`}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {user.email
+                            ? `${user.email} · #${user.id}`
+                            : `#${user.id}`}
+                        </p>
+                      </div>
+                      {user.id === glpiUserId && (
+                        <Check className="h-4 w-4 shrink-0 text-primary" />
+                      )}
+                    </CommandItem>
+                  ))}
+                  {filtered.length === 0 && (
+                    <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                      {search
+                        ? "Nenhum usuário encontrado."
+                        : "Nenhum usuário retornado pelo GLPI."}
+                    </p>
+                  )}
+                </>
+              )}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
       <span className="block text-[11px] text-muted-foreground">
-        Vincula este usuário ao usuário equivalente do GLPI (chamados observados
-        na Assistência). Use “Ver usuários do GLPI” para escolher da lista.
+        Vincula este cadastro ao usuário do GLPI (usado nos chamados observados
+        da Assistência). A lista é buscada no GLPI.
       </span>
+
+      <div className="space-y-1.5 pt-2">
+        <span className="block text-xs font-medium text-muted-foreground">
+          User-Token individual do GLPI
+        </span>
+        <Input
+          type="password"
+          placeholder={
+            hasGlpiUserToken
+              ? "Token salvo — digite um novo para substituir"
+              : "Cole o User-Token pessoal (opcional)"
+          }
+          value={tokenValue}
+          onChange={event => onTokenChange(event.target.value)}
+          autoComplete="new-password"
+        />
+        <span className="block text-[11px] text-muted-foreground">
+          Opcional. Permite agir como esse usuário no GLPI; o token de
+          Configurações continua sendo do sistema.
+        </span>
+      </div>
     </div>
   );
 }
@@ -503,6 +543,9 @@ export default function Users() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [phone, setPhone] = useState("");
   const [whatsappAlerts, setWhatsappAlerts] = useState(false);
+  const [glpiUserId, setGlpiUserId] = useState<number | null>(null);
+  const [glpiUserToken, setGlpiUserToken] = useState("");
+  const [editGlpiToken, setEditGlpiToken] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"usuarios" | "escalas">(() => {
     try {
@@ -553,12 +596,15 @@ export default function Users() {
     setIsAdmin(false);
     setPhone("");
     setWhatsappAlerts(false);
+    setGlpiUserId(null);
+    setGlpiUserToken("");
     setShowPassword(false);
   };
 
   const closeEditDialog = () => {
     setEditing(null);
     setEditPassword("");
+    setEditGlpiToken("");
     setShowEditPassword(false);
     setTwoFactorSetup(null);
     setTwoFactorCode("");
@@ -714,6 +760,7 @@ export default function Users() {
       phone: user.phone ? formatStoredPhone(user.phone) : null,
     });
     setEditPassword("");
+    setEditGlpiToken("");
     setShowEditPassword(false);
     setTwoFactorSetup(null);
     setTwoFactorCode("");
@@ -778,6 +825,8 @@ export default function Users() {
       role: isAdmin ? "admin" : "user",
       phone: phone || undefined,
       whatsappAlerts,
+      glpiUserId: glpiUserId ?? undefined,
+      glpiUserToken: glpiUserToken.trim() || undefined,
     });
   };
 
@@ -797,6 +846,8 @@ export default function Users() {
       isActive: Boolean(editing.isActive),
       phone: editing.phone || undefined,
       whatsappAlerts: Boolean(editing.whatsappAlerts),
+      glpiUserId: editing.glpiUserId ?? undefined,
+      glpiUserToken: editGlpiToken.trim() || undefined,
       password: editPassword || undefined,
     });
   };
@@ -1050,10 +1101,23 @@ export default function Users() {
                           />
                         </label>
                       </div>
-                      <GlpiEmailField
-                        id="create-user-email"
-                        value={email}
-                        onChange={setEmail}
+                      <label className={labelClass}>
+                        E-mail corporativo
+                        <input
+                          className={inputClass}
+                          type="email"
+                          placeholder="nome@empresa.com.br"
+                          value={email}
+                          onChange={event => setEmail(event.target.value)}
+                          autoComplete="off"
+                        />
+                      </label>
+                      <GlpiUserLinkField
+                        glpiUserId={glpiUserId}
+                        hasGlpiUserToken={false}
+                        tokenValue={glpiUserToken}
+                        onSelectUser={setGlpiUserId}
+                        onTokenChange={setGlpiUserToken}
                       />
                       <label className={labelClass}>
                         Senha *
@@ -1308,12 +1372,32 @@ export default function Users() {
                                 />
                               </label>
                             </div>
-                            <GlpiEmailField
-                              id="edit-user-email"
-                              value={editing.email ?? ""}
-                              onChange={value =>
-                                setEditing({ ...editing, email: value })
+                            <label className={labelClass}>
+                              E-mail corporativo
+                              <input
+                                className={inputClass}
+                                type="email"
+                                placeholder="nome@empresa.com.br"
+                                value={editing.email ?? ""}
+                                onChange={event =>
+                                  setEditing({
+                                    ...editing,
+                                    email: event.target.value,
+                                  })
+                                }
+                                autoComplete="off"
+                              />
+                            </label>
+                            <GlpiUserLinkField
+                              glpiUserId={editing.glpiUserId ?? null}
+                              hasGlpiUserToken={Boolean(
+                                editing.hasGlpiUserToken
+                              )}
+                              tokenValue={editGlpiToken}
+                              onSelectUser={value =>
+                                setEditing({ ...editing, glpiUserId: value })
                               }
+                              onTokenChange={setEditGlpiToken}
                             />
                             <label className={labelClass}>
                               Nova senha

@@ -203,68 +203,6 @@ async function loadCredentials(): Promise<GlpiCredentials> {
   };
 }
 
-/** Campos de e-mail do usuário no GLPI (principal + e-mails alternativos). */
-function glpiUserEmails(row: RawTicket): string[] {
-  const emails: string[] = [];
-  for (const key of [
-    "email",
-    "email1",
-    "email2",
-    "email3",
-    "email4",
-    "email5",
-  ]) {
-    const value = row[key];
-    if (typeof value === "string" && value.trim())
-      emails.push(value.trim().toLowerCase());
-  }
-  return emails;
-}
-
-const GLPI_USER_DIRECTORY_TTL_MS = 10 * 60_000;
-let glpiUserDirectoryCache: {
-  baseUrl: string;
-  map: Map<string, number>;
-  at: number;
-} | null = null;
-
-/**
- * Diretório de usuários do GLPI (e-mail minúsculo -> ID do usuário), usado
- * para vincular o usuário do SNMPWatch ao usuário correspondente do GLPI pelo
- * e-mail corporativo. Mantido em cache por 10 minutos por URL base.
- */
-async function getGlpiUserDirectory(
-  credentials: GlpiCredentials,
-  sessionToken: string
-): Promise<Map<string, number>> {
-  if (
-    glpiUserDirectoryCache &&
-    glpiUserDirectoryCache.baseUrl === credentials.baseUrl &&
-    Date.now() - glpiUserDirectoryCache.at < GLPI_USER_DIRECTORY_TTL_MS
-  )
-    return glpiUserDirectoryCache.map;
-  const rows = await glpiRequest<RawTicket[] | { data?: RawTicket[] }>(
-    credentials.baseUrl,
-    credentials.appToken,
-    sessionToken,
-    "/User?range=0-4999"
-  );
-  const map = new Map<string, number>();
-  for (const row of collectionRows(rows)) {
-    const id = toNumber(row.id);
-    if (!id) continue;
-    for (const email of glpiUserEmails(row)) {
-      if (!map.has(email)) map.set(email, id);
-    }
-  }
-  glpiUserDirectoryCache = {
-    baseUrl: credentials.baseUrl,
-    map,
-    at: Date.now(),
-  };
-  return map;
-}
-
 async function fetchTicketRows(
   credentials: GlpiCredentials,
   sessionToken: string
@@ -279,52 +217,51 @@ async function fetchTicketRows(
 }
 
 /**
- * Visão pessoal: chamados observados pelo usuário do GLPI vinculado pelo
- * e-mail corporativo de quem está logado, e chamados pendentes. Uma única
- * sessão atende os dois blocos. Se o e-mail não estiver cadastrado ou não
- * corresponder a nenhum usuário do GLPI, o bloco de observados volta vazio e
- * o frontend informa o motivo (emailProvided / emailMatched).
+ * Visão pessoal: chamados observados pelo usuário do GLPI vinculado (campo
+ * glpiUserId do cadastro) e chamados pendentes. A sessão usa o token
+ * individual do usuário quando houver (atuando como ele); se falhar, volta
+ * para o token de sistema das Configurações. O filtro de observados usa o ID
+ * gravado no cadastro — não depende mais do e-mail.
  */
-export async function getGlpiPersonalTickets(
-  userEmail: string | null
-): Promise<{
+export async function getGlpiPersonalTickets(user: {
   glpiUserId: number | null;
-  emailProvided: boolean;
-  emailMatched: boolean;
+  glpiUserToken: string | null;
+}): Promise<{
+  glpiUserId: number | null;
+  linked: boolean;
   observed: GlpiTicketSummary[];
   pending: GlpiTicketSummary[];
 }> {
   const credentials = await loadCredentials();
-  return withGlpiSession(credentials, async sessionToken => {
-    const normalizedEmail = userEmail?.trim().toLowerCase() || "";
-    let glpiUserId: number | null = null;
-    let emailMatched = false;
-    if (normalizedEmail) {
-      // A listagem de usuários do GLPI pode falhar (ex.: a conta de serviço
-      // não tem permissão de leitura). Nesse caso seguimos sem o vínculo por
-      // e-mail, sem derrubar os demais blocos da visão pessoal.
-      try {
-        const directory = await getGlpiUserDirectory(credentials, sessionToken);
-        const matched = directory.get(normalizedEmail);
-        if (matched) {
-          glpiUserId = matched;
-          emailMatched = true;
-        }
-      } catch {
-        /* sem vínculo por e-mail nesta consulta */
+  const run = (userToken: string) =>
+    withGlpiSession(
+      {
+        baseUrl: credentials.baseUrl,
+        appToken: credentials.appToken,
+        userToken,
+      },
+      async sessionToken => {
+        const rows = await fetchTicketRows(credentials, sessionToken);
+        const tickets = rows.map(row => normalizeTicket(row, user.glpiUserId));
+        tickets.sort((a, b) => toTime(b.updatedAt) - toTime(a.updatedAt));
+        return {
+          glpiUserId: user.glpiUserId,
+          linked: user.glpiUserId !== null,
+          observed: tickets.filter(ticket => ticket.observedByGlpiUser),
+          pending: tickets.filter(ticket => ticket.status === 3),
+        };
       }
+    );
+  // O token individual (do cadastro) tem prioridade — a sessão age como o
+  // usuário; se falhar, volta para o token de sistema das Configurações.
+  if (user.glpiUserToken) {
+    try {
+      return await run(user.glpiUserToken);
+    } catch {
+      return await run(credentials.userToken);
     }
-    const rows = await fetchTicketRows(credentials, sessionToken);
-    const tickets = rows.map(row => normalizeTicket(row, glpiUserId));
-    tickets.sort((a, b) => toTime(b.updatedAt) - toTime(a.updatedAt));
-    return {
-      glpiUserId,
-      emailProvided: Boolean(normalizedEmail),
-      emailMatched,
-      observed: tickets.filter(ticket => ticket.observedByGlpiUser),
-      pending: tickets.filter(ticket => ticket.status === 3),
-    };
-  });
+  }
+  return await run(credentials.userToken);
 }
 
 export type GlpiTicketListInput = {
