@@ -20,6 +20,12 @@ type RawTicket = Record<string, unknown>;
 
 /** Máximo de chamados buscados por consulta (a paginação/filtro é feita aqui). */
 const MAX_TICKETS = 10000;
+/**
+ * Tamanho de cada lote buscado no GLPI. Um range grande de uma vez
+ * (ex.: 0-9999 com expand_dropdowns) estoura o PHP do GLPI e retorna
+ * HTTP 500; buscamos em pedaços de 1000 até esgotar os chamados.
+ */
+const TICKET_CHUNK_SIZE = 1000;
 
 /**
  * Status do Ticket no GLPI (constante de núcleo). Atenção: o 3 é "Planejado"
@@ -213,13 +219,21 @@ async function fetchTicketRows(
   credentials: GlpiCredentials,
   sessionToken: string
 ): Promise<RawTicket[]> {
-  const rows = await glpiRequest<RawTicket[] | { data?: RawTicket[] }>(
-    credentials.baseUrl,
-    credentials.appToken,
-    sessionToken,
-    `/Ticket?range=0-${MAX_TICKETS - 1}&expand_dropdowns=true`
-  );
-  return collectionRows(rows);
+  const all: RawTicket[] = [];
+  for (let start = 0; start < MAX_TICKETS; start += TICKET_CHUNK_SIZE) {
+    const end = Math.min(start + TICKET_CHUNK_SIZE, MAX_TICKETS) - 1;
+    const rows = await glpiRequest<RawTicket[] | { data?: RawTicket[] }>(
+      credentials.baseUrl,
+      credentials.appToken,
+      sessionToken,
+      `/Ticket?range=${start}-${end}&expand_dropdowns=true`
+    );
+    const chunk = collectionRows(rows);
+    all.push(...chunk);
+    // Lote parcial = já chegamos ao fim dos chamados disponíveis.
+    if (chunk.length < TICKET_CHUNK_SIZE) break;
+  }
+  return all;
 }
 
 /**
