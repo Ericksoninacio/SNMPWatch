@@ -91,6 +91,54 @@ function formatGlpiDate(value: string | null): string {
   });
 }
 
+/** Decodifica entidades HTML (`&#60;` → `<`) que o GLPI retorna no conteúdo. */
+function decodeHtmlEntities(text: string): string {
+  const el = document.createElement("textarea");
+  el.innerHTML = text;
+  return el.value;
+}
+
+/** Remove do HTML do GLPI tudo que possa executar código (defesa em camadas). */
+function sanitizeHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.body
+    .querySelectorAll(
+      "script, style, iframe, object, embed, link, meta, base, form"
+    )
+    .forEach(node => node.remove());
+  doc.body.querySelectorAll("*").forEach(el => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const value = (attr.value || "").trim().toLowerCase();
+      if (name.startsWith("on")) el.removeAttribute(attr.name);
+      else if (
+        (name === "href" || name === "src") &&
+        value.startsWith("javascript:")
+      )
+        el.removeAttribute(attr.name);
+    }
+  });
+  return doc.body.innerHTML;
+}
+
+/** Conteúdo rico do GLPI (HTML codificado) pronto para renderização segura. */
+function richTextHtml(text: string | null): string {
+  if (!text || !text.trim()) return "";
+  return sanitizeHtml(decodeHtmlEntities(text));
+}
+
+/** O reset do Tailwind zera parágrafos/listas; estes utilitários restauram a
+ *  formatação do HTML rico vindo do GLPI (negrito, listas, links, tabelas…). */
+const RICH_TEXT_CLASS =
+  "[&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 " +
+  "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:ps-5 " +
+  "[&_li]:my-1 [&_strong]:font-semibold [&_b]:font-semibold [&_em]:italic " +
+  "[&_a]:text-primary [&_a]:underline " +
+  "[&_h1]:mt-3 [&_h2]:mt-3 [&_h3]:mt-2 [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold " +
+  "[&_blockquote]:my-2 [&_blockquote]:border-s-2 [&_blockquote]:border-border [&_blockquote]:ps-3 [&_blockquote]:italic " +
+  "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-1.5 [&_th]:border [&_th]:border-border [&_th]:p-1.5 [&_th]:font-semibold " +
+  "[&_img]:max-w-full [&_hr]:my-3 [&_hr]:border-border";
+
 function statusClass(status: number | null) {
   // Desconhecido cai no neutro (6 = Fechado, cinza).
   return status !== null
@@ -583,9 +631,18 @@ function TicketDetailsDialog({
               <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Descrição
               </p>
-              <p className="whitespace-pre-line rounded-xl border border-border bg-card p-4 text-sm text-foreground">
-                {ticket.content?.trim() || "Sem descrição registrada."}
-              </p>
+              {richTextHtml(ticket.content) ? (
+                <div
+                  className={`rounded-xl border border-border bg-card p-4 text-sm text-foreground ${RICH_TEXT_CLASS}`}
+                  dangerouslySetInnerHTML={{
+                    __html: richTextHtml(ticket.content),
+                  }}
+                />
+              ) : (
+                <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+                  Sem descrição registrada.
+                </p>
+              )}
             </div>
 
             <div>
@@ -603,9 +660,16 @@ function TicketDetailsDialog({
                       key={followup.id}
                       className="rounded-xl border border-border bg-muted/20 p-3 text-sm"
                     >
-                      <p className="whitespace-pre-line text-foreground">
-                        {followup.content}
-                      </p>
+                      {richTextHtml(followup.content) ? (
+                        <div
+                          className={`text-foreground ${RICH_TEXT_CLASS}`}
+                          dangerouslySetInnerHTML={{
+                            __html: richTextHtml(followup.content),
+                          }}
+                        />
+                      ) : (
+                        <p className="text-foreground">{followup.content}</p>
+                      )}
                       <p className="mt-1 text-[11px] text-muted-foreground">
                         {followup.author ?? "—"} ·{" "}
                         {formatGlpiDate(followup.createdAt)}

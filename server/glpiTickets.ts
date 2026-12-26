@@ -327,6 +327,67 @@ export async function listGlpiTickets(input: GlpiTicketListInput): Promise<{
   });
 }
 
+/**
+ * Os atores do chamado (requerente, técnico, observadores) ficam na relação
+ * Ticket_User do GLPI, não como campos simples do chamado. Ler essa relação
+ * permite exibir "Requerente" e "Técnico" no detalhe. Tipo: 1 = requerente,
+ * 2 = técnico responsável, 3 = observador. Nomes resolvidos via /User/{id}
+ * quando o expand_dropdowns não traz.
+ */
+async function resolveTicketActors(
+  credentials: GlpiCredentials,
+  sessionToken: string,
+  ticketId: number
+): Promise<{ requester: string | null; technician: string | null }> {
+  let requester: string | null = null;
+  let technician: string | null = null;
+  try {
+    const rows = await glpiRequest<RawTicket[] | { data?: RawTicket[] }>(
+      credentials.baseUrl,
+      credentials.appToken,
+      sessionToken,
+      `/Ticket/${ticketId}/Ticket_User?range=0-99&expand_dropdowns=true`
+    );
+    const actors = new Map<number, { type: number; name: string | null }>();
+    for (const row of collectionRows(rows)) {
+      const userId = toNumber(row.users_id);
+      const type = toNumber(row.type);
+      if (!userId || !type || actors.has(userId)) continue;
+      // Se o expand_dropdowns já trouxe o nome, usa; senão resolve abaixo.
+      let name = displayName(row.users_id);
+      if (name && name.startsWith("#")) name = null;
+      actors.set(userId, { type, name });
+    }
+    for (const [userId, actor] of actors) {
+      if (actor.name) continue;
+      try {
+        const user = await glpiRequest<RawTicket>(
+          credentials.baseUrl,
+          credentials.appToken,
+          sessionToken,
+          `/User/${userId}`
+        );
+        const first =
+          typeof user.firstname === "string" ? user.firstname.trim() : "";
+        const last =
+          typeof user.realname === "string" ? user.realname.trim() : "";
+        actor.name =
+          displayName(user.name) ??
+          ([first, last].filter(Boolean).join(" ") || null);
+      } catch {
+        /* sem nome, mantém null */
+      }
+    }
+    for (const actor of actors.values()) {
+      if (actor.type === 1 && !requester) requester = actor.name;
+      if (actor.type === 2 && !technician) technician = actor.name;
+    }
+  } catch {
+    /* Atores são opcionais: falha aqui não derruba os detalhes. */
+  }
+  return { requester, technician };
+}
+
 /** Detalhes de um chamado: descrição, dados completos e acompanhamentos. */
 export async function getGlpiTicketDetails(
   id: number
@@ -342,6 +403,9 @@ export async function getGlpiTicketDetails(
     // O detalhe não usa o selo de "observado", então não é preciso resolver o
     // usuário do GLPI aqui.
     const ticket = normalizeTicket(row, null);
+    // Requerente/técnico vêm da relação Ticket_User (campos simples do
+    // chamado costumam vir vazios).
+    const actors = await resolveTicketActors(credentials, sessionToken, id);
     let followups: GlpiTicketFollowup[] = [];
     try {
       const rows = await glpiRequest<RawTicket[] | { data?: RawTicket[] }>(
@@ -370,6 +434,9 @@ export async function getGlpiTicketDetails(
     }
     return {
       ...ticket,
+      // A relação Ticket_User é a fonte confiável de requerente/técnico.
+      requester: actors.requester ?? ticket.requester,
+      technician: actors.technician ?? ticket.technician,
       content: typeof row.content === "string" ? row.content : null,
       followups,
     };
