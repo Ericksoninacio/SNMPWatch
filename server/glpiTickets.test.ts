@@ -23,7 +23,7 @@ describe("normalizeTicket", () => {
       {
         id: 42,
         name: "Impressora sem papel",
-        status: 3,
+        status: 4,
         priority: 4,
         urgency: 2,
         type: 1,
@@ -32,7 +32,7 @@ describe("normalizeTicket", () => {
     );
     expect(ticket.id).toBe(42);
     expect(ticket.title).toBe("Impressora sem papel");
-    expect(ticket.status).toBe(3);
+    expect(ticket.status).toBe(4);
     expect(ticket.statusLabel).toBe("Pendente");
     expect(ticket.priorityLabel).toBe("Alta");
     expect(ticket.urgencyLabel).toBe("Baixa");

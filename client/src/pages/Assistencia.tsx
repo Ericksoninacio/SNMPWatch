@@ -39,12 +39,16 @@ import { toast } from "sonner";
 
 const PAGE_SIZE = 20;
 
+// Cores por status do GLPI: 1 Novo, 2 Em atendimento, 3 Planejado,
+// 4 Pendente, 5 Solucionado, 6 Fechado, 10 Aprovação (GLPI 11+).
 const STATUS_META: Record<number, string> = {
   1: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
   2: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  3: "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-  4: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  5: "border-border bg-muted text-muted-foreground",
+  3: "border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
+  4: "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  5: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  6: "border-border bg-muted text-muted-foreground",
+  10: "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-300",
 };
 
 const PRIORITY_META: Record<number, string> = {
@@ -60,9 +64,10 @@ const STATUS_FILTERS: Array<{ value: string; label: string }> = [
   { value: "all", label: "Todos" },
   { value: "1", label: "Novo" },
   { value: "2", label: "Em atendimento" },
-  { value: "3", label: "Pendente" },
-  { value: "4", label: "Solucionado" },
-  { value: "5", label: "Fechado" },
+  { value: "3", label: "Planejado" },
+  { value: "4", label: "Pendente" },
+  { value: "5", label: "Solucionado" },
+  { value: "6", label: "Fechado" },
 ];
 
 const PRIORITY_OPTIONS = [
@@ -87,9 +92,10 @@ function formatGlpiDate(value: string | null): string {
 }
 
 function statusClass(status: number | null) {
+  // Desconhecido cai no neutro (6 = Fechado, cinza).
   return status !== null
-    ? (STATUS_META[status] ?? STATUS_META[5])
-    : STATUS_META[5];
+    ? (STATUS_META[status] ?? STATUS_META[6])
+    : STATUS_META[6];
 }
 
 function priorityClass(priority: number | null) {

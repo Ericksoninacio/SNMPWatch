@@ -19,15 +19,21 @@ type GlpiCredentials = { baseUrl: string; appToken: string; userToken: string };
 type RawTicket = Record<string, unknown>;
 
 /** Máximo de chamados buscados por consulta (a paginação/filtro é feita aqui). */
-const MAX_TICKETS = 1000;
+const MAX_TICKETS = 10000;
 
-/** Status padrão do Ticket no GLPI (constante de núcleo, não configurável). */
+/**
+ * Status do Ticket no GLPI (constante de núcleo). Atenção: o 3 é "Planejado"
+ * (processing planned) e o Pendente é o 4; o 6 é Fechado. O 10 (Aprovação)
+ * existe a partir do GLPI 11.
+ */
 export const GLPI_TICKET_STATUS: Record<number, string> = {
   1: "Novo",
   2: "Em atendimento",
-  3: "Pendente",
-  4: "Solucionado",
-  5: "Fechado",
+  3: "Planejado",
+  4: "Pendente",
+  5: "Solucionado",
+  6: "Fechado",
+  10: "Aprovação",
 };
 
 export const GLPI_TICKET_TYPE: Record<number, string> = {
@@ -243,12 +249,14 @@ export async function getGlpiPersonalTickets(user: {
       async sessionToken => {
         const rows = await fetchTicketRows(credentials, sessionToken);
         const tickets = rows.map(row => normalizeTicket(row, user.glpiUserId));
-        tickets.sort((a, b) => toTime(b.updatedAt) - toTime(a.updatedAt));
+        // Do maior para o menor: ID decrescente (chamados mais recentes primeiro).
+        tickets.sort((a, b) => b.id - a.id);
         return {
           glpiUserId: user.glpiUserId,
           linked: user.glpiUserId !== null,
           observed: tickets.filter(ticket => ticket.observedByGlpiUser),
-          pending: tickets.filter(ticket => ticket.status === 3),
+          // Pendente no GLPI é o status 4 (o 3 é "Planejado").
+          pending: tickets.filter(ticket => ticket.status === 4),
         };
       }
     );
@@ -282,7 +290,8 @@ export async function listGlpiTickets(input: GlpiTicketListInput): Promise<{
   return withGlpiSession(credentials, async sessionToken => {
     const rows = await fetchTicketRows(credentials, sessionToken);
     let tickets = rows.map(row => normalizeTicket(row, null));
-    tickets.sort((a, b) => toTime(b.updatedAt) - toTime(a.updatedAt));
+    // Do maior para o menor: ID decrescente (chamados mais recentes primeiro).
+    tickets.sort((a, b) => b.id - a.id);
     if (input.status) tickets = tickets.filter(t => t.status === input.status);
     const query = input.search?.trim().toLocaleLowerCase("pt-BR");
     if (query)
