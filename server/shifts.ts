@@ -105,6 +105,33 @@ export function isShiftActiveAt(
   return nowMinutes >= startMinutes || nowMinutes < endMinutes;
 }
 
+/**
+ * Dia da semana "efetivo" para fins de escala, considerando turnos que
+ * atravessam a meia-noite (ex.: Turno C 23:30 - 07:30). Logo após virar o
+ * dia, enquanto o turno iniciado na véspera ainda não terminou, o
+ * funcionário continua pertencendo ao dia anterior (presencial, cobrindo
+ * etc.) — só passa a valer a grade (folga/home/presencial) do novo dia
+ * calendário depois do horário de término do turno.
+ */
+export function effectiveWeekdayForShift(
+  shift: { startTime: string | null; endTime: string | null } | undefined,
+  calendarWeekday: number,
+  now: Date
+): number {
+  if (!shift?.startTime || !shift.endTime) return calendarWeekday;
+  const [startHour, startMinute] = shift.startTime.split(":").map(Number);
+  const [endHour, endMinute] = shift.endTime.split(":").map(Number);
+  const startMinutes = startHour * 60 + startMinute;
+  const endMinutes = endHour * 60 + endMinute;
+  // Turno diurno (não atravessa a meia-noite): nada muda.
+  if (endMinutes >= startMinutes) return calendarWeekday;
+  // Turno noturno: antes do horário de término ainda estamos na madrugada
+  // do turno que começou no dia anterior.
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  if (nowMinutes < endMinutes) return (calendarWeekday + 6) % 7;
+  return calendarWeekday;
+}
+
 /* --------------------------------- Férias --------------------------------- */
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -358,18 +385,33 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
       const ownVacations = vacationsByUser.get(employee.id) ?? [];
       const activeVacation = findActiveVacation(ownVacations, dateStr);
       const onVacation = activeVacation !== null;
-      const baseStatus = employee.days[weekday];
+      // Turno que atravessa a meia-noite (ex.: 23:30 - 07:30): enquanto ainda
+      // não bateu o horário de término, o funcionário continua "no turno de
+      // ontem" — só passa para a grade do novo dia (folga/home/presencial)
+      // depois que o turno efetivamente terminar.
+      const employeeShift =
+        employee.shiftId !== null ? shiftById.get(employee.shiftId) : undefined;
+      const employeeWeekday = effectiveWeekdayForShift(
+        employeeShift,
+        weekday,
+        now
+      );
+      const baseStatus = employee.days[employeeWeekday];
       // Quem está de férias não cobre ninguém durante o período.
       const covering = onVacation
         ? []
         : rules.filter(
-            rule => rule.weekday === weekday && rule.coverUserId === employee.id
+            rule =>
+              rule.weekday === employeeWeekday &&
+              rule.coverUserId === employee.id
           );
       // A cobertura de um funcionário de férias só vale se quem cobre também
       // não estiver de férias na data.
       const coveredBy = rules
         .filter(
-          rule => rule.weekday === weekday && rule.coveredUserId === employee.id
+          rule =>
+            rule.weekday === employeeWeekday &&
+            rule.coveredUserId === employee.id
         )
         .filter(
           rule =>

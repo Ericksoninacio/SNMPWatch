@@ -1004,18 +1004,17 @@ export default function TvScreen() {
                   </ul>
                 )}
                 {onVacationToday.length > 0 && (
-                  <p className="mt-3 border-t border-white/10 pt-3 text-xs text-cyan-300">
-                    <span className="font-semibold text-cyan-200">
-                      Férias hoje:
-                    </span>{" "}
-                    {onVacationToday
-                      .map(entry =>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-3 text-[11px] text-cyan-300">
+                    <Palmtree className="h-3.5 w-3.5 shrink-0" />
+                    <span className="font-medium">Férias hoje:</span>
+                    <span className="truncate">
+                      {onVacationToday.map(entry =>
                         entry.vacationReturn
                           ? `${entry.name} (retorno ${entry.vacationReturn})`
                           : entry.name
-                      )
-                      .join(", ")}
-                  </p>
+                      )}
+                    </span>
+                  </div>
                 )}
                 {offEntries.length > 0 && (
                   <p className="mt-3 border-t border-white/10 pt-3 text-xs text-slate-500">

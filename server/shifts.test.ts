@@ -4,6 +4,7 @@ import {
   buildShiftOverview,
   defaultShiftDayStatus,
   effectiveShiftDayStatus,
+  effectiveWeekdayForShift,
   findActiveVacation,
   formatVacationReturnLabel,
   isShiftActiveAt,
@@ -269,6 +270,70 @@ describe("buildShiftOverview", () => {
       coverages: [{ id: 9, coverUserId: 4, coveredUserId: 99, weekday: 3 }],
     });
     expect(overview.coverages).toHaveLength(0);
+  });
+
+  describe("turno que atravessa a meia-noite", () => {
+    // Turno C (23:30 - 07:30): de sexta para sábado o Erickson só deveria
+    // "virar" para a grade de sábado (home office) depois das 07:30 — não
+    // na virada do relógio à meia-noite.
+    it("madrugada de sábado (00:15), ainda dentro do turno iniciado sexta: segue presencial", () => {
+      const overview = build({ now: new Date(2026, 11, 26, 0, 15) }); // sábado 00:15
+      expect(overview.today.weekday).toBe(6); // a data do dia continua sendo sábado
+      const erickson = overview.today.entries.find(entry => entry.userId === 3);
+      expect(erickson?.status).toBe("work");
+    });
+
+    it("sábado às 07:45, depois do fim do turno: passa a home office", () => {
+      const overview = build({ now: new Date(2026, 11, 26, 7, 45) });
+      const erickson = overview.today.entries.find(entry => entry.userId === 3);
+      expect(erickson?.status).toBe("home");
+    });
+
+    it("turno diurno ou variável nunca empresta o dia anterior", () => {
+      // Diego (Folguista, sem horário fixo) à meia-noite de sábado: segue a
+      // grade do próprio sábado (folga).
+      const overview = build({ now: new Date(2026, 11, 26, 0, 15) });
+      const diego = overview.today.entries.find(entry => entry.userId === 4);
+      expect(diego?.status).toBe("off");
+    });
+  });
+});
+
+describe("effectiveWeekdayForShift", () => {
+  const turnoC = { startTime: "23:30", endTime: "07:30" };
+  const turnoDiurno = { startTime: "07:00", endTime: "16:00" };
+
+  it("turno noturno antes do horário de término: usa o dia anterior", () => {
+    expect(
+      effectiveWeekdayForShift(turnoC, 6, new Date(2026, 11, 26, 0, 15))
+    ).toBe(5);
+    expect(
+      effectiveWeekdayForShift(turnoC, 6, new Date(2026, 11, 26, 7, 29))
+    ).toBe(5);
+  });
+
+  it("turno noturno depois do horário de término: usa o dia calendário", () => {
+    expect(
+      effectiveWeekdayForShift(turnoC, 6, new Date(2026, 11, 26, 7, 30))
+    ).toBe(6);
+    expect(
+      effectiveWeekdayForShift(turnoC, 6, new Date(2026, 11, 26, 23, 0))
+    ).toBe(6);
+  });
+
+  it("turno diurno e sem horário (variável) nunca mudam o dia", () => {
+    expect(
+      effectiveWeekdayForShift(turnoDiurno, 6, new Date(2026, 11, 26, 0, 15))
+    ).toBe(6);
+    expect(
+      effectiveWeekdayForShift(undefined, 6, new Date(2026, 11, 26, 0, 15))
+    ).toBe(6);
+  });
+
+  it("domingo de madrugada ainda no turno de sábado: usa sábado (6)", () => {
+    expect(
+      effectiveWeekdayForShift(turnoC, 0, new Date(2026, 11, 27, 3, 0))
+    ).toBe(6);
   });
 });
 
