@@ -9,7 +9,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { ensureLocalAdmin, getDb } from "../db";
+import { ensureLocalAdmin, getDb, migrateGroqAiSettingsToProviders } from "../db";
 import { startPollingWorker } from "../polling";
 import { startGlpiSyncWorker } from "../glpiSync";
 import { startEnvironmentAlertWorker } from "../environmentAlerts";
@@ -28,6 +28,7 @@ async function runDatabaseMigrations() {
     migrationsFolder: path.resolve(process.cwd(), "drizzle-sqlite"),
   });
   await ensureLocalAdmin();
+  await migrateGroqAiSettingsToProviders();
   console.log("[Database] Migrações aplicadas");
 }
 

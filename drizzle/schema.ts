@@ -517,6 +517,45 @@ export const groqAiSettings = sqliteTable("groqAiSettings", {
     .$onUpdate(() => new Date()),
 });
 
+/**
+ * Provedores de IA cadastrados (Groq, NVIDIA e demais APIs compatíveis com
+ * chat/completions). Um registro por provedor: o campo `isActive` indica se o
+ * provedor está habilitado e `isDefault` marca qual deles explica os alertas.
+ * O token é cifrado (AES-GCM) e nunca sai do servidor em texto.
+ */
+export const aiProviders = sqliteTable(
+  "aiProviders",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    provider: text("provider").notNull(),
+    apiBaseUrl: text("apiBaseUrl").notNull(),
+    model: text("model").notNull(),
+    apiTokenEncrypted: text("apiTokenEncrypted"),
+    temperature: real("temperature").default(0.3).notNull(),
+    maxCompletionTokens: integer("maxCompletionTokens")
+      .default(2048)
+      .notNull(),
+    topP: real("topP").default(1).notNull(),
+    extraPayloadJson: text("extraPayloadJson"),
+    isActive: integer("isActive", { mode: "boolean" }).default(false).notNull(),
+    isDefault: integer("isDefault", { mode: "boolean" }).default(false).notNull(),
+    requestCount: integer("requestCount").default(0).notNull(),
+    lastRequestAt: timestamp("lastRequestAt"),
+    lastError: text("lastError"),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt")
+      .default(now)
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  table => ({
+    aiProviderNameUnique: uniqueIndex("aiProviders_name_unique").on(
+      table.name
+    ),
+  })
+);
+
 export const glpiComputerTypes = sqliteTable(
   "glpiComputerTypes",
   {
@@ -722,6 +761,8 @@ export type DeviceIdentitySetting = typeof deviceIdentitySettings.$inferSelect;
 export type GlpiSetting = typeof glpiSettings.$inferSelect;
 export type GlpiComputerType = typeof glpiComputerTypes.$inferSelect;
 export type InsertGlpiComputerType = typeof glpiComputerTypes.$inferInsert;
+export type AiProvider = typeof aiProviders.$inferSelect;
+export type InsertAiProvider = typeof aiProviders.$inferInsert;
 export type StpSnapshot = typeof stpSnapshots.$inferSelect;
 export type StpPort = typeof stpPorts.$inferSelect;
 export type TopologyLink = typeof topologyLinks.$inferSelect;

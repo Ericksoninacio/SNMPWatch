@@ -87,7 +87,7 @@ async function callGroq(input: { endpoint: string; token: string; model: string;
 export async function getGroqAiConfigForClient() {
   const settings = await getGroqAiSettings();
   return {
-    enabled: settings?.enabled === true,
+    enabled: settings?.isActive === true,
     provider: "Groq",
     apiBaseUrl: settings?.apiBaseUrl ?? DEFAULT_ENDPOINT,
     model: settings?.model ?? DEFAULT_MODEL,
@@ -114,7 +114,7 @@ export async function testGroqConnection(input: { endpoint: string; model: strin
 
 export async function explainWithGroq(context: Record<string, unknown>) {
   const settings = await getGroqAiSettings();
-  if (!settings?.enabled) return null;
+  if (!settings?.isActive) return null;
   if (!settings.apiTokenEncrypted) throw new Error("A integração Groq está habilitada, mas não possui token configurado");
   const safeContext = JSON.stringify(context).slice(0, 18_000);
   const cacheKey = crypto.createHash("sha256").update(`${settings.model}:${safeContext}`).digest("hex");
