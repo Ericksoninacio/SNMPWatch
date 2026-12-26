@@ -55,13 +55,34 @@ const SEVERITY_ORDER: Record<string, number> = {
 };
 
 /**
+ * Descrições de alerta que não devem aparecer no painel público da TV
+ * (ficam disponíveis normalmente nas demais telas e na área administrativa —
+ * este filtro é exclusivo da visualização /tv). Comparação sempre
+ * case-insensitive, independente da quantidade citada na mensagem (ex.:
+ * "3 bandeja(s) sem papel").
+ */
+const TV_HIDDEN_ALERT_PATTERNS = [
+  /latência snmp acima do normal/i,
+  /bandeja\(s\) sem papel/i,
+  /suprimento\(s\) em nível baixo/i,
+];
+
+function isHiddenFromTv(description: string): boolean {
+  return TV_HIDDEN_ALERT_PATTERNS.some(pattern => pattern.test(description));
+}
+
+/**
  * Seleciona os alertas ativos (não resolvidos), sanitiza os campos para o
  * painel público e ordena: gravidade primeiro (critical → warning → info) e,
- * dentro da mesma gravidade, o mais recente primeiro.
+ * dentro da mesma gravidade, o mais recente primeiro. Alertas de baixa
+ * relevância para o wallboard (latência SNMP alta, bandeja sem papel e
+ * suprimento em nível baixo) são omitidos apenas nesta visualização.
  */
 export function selectActiveAlertsForTv(alerts: RawAlert[]): TvAlert[] {
   return alerts
-    .filter(alert => alert.status !== "resolved")
+    .filter(
+      alert => alert.status !== "resolved" && !isHiddenFromTv(alert.description)
+    )
     .map(alert => ({
       id: alert.id,
       deviceName: alert.deviceName,

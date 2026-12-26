@@ -356,7 +356,7 @@ function UpsStrip({ ups }: { ups: TvUps[] }) {
           )}
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">
         {ups.map(item => (
           <UpsCard key={item.deviceId} ups={item} />
         ))}
@@ -504,12 +504,16 @@ export default function TvScreen() {
   const shiftTimes = new Map(
     (shift?.shifts ?? []).map(item => [item.id, item])
   );
-  // Quem está de férias continua na lista, com selo próprio (nunca "Agora").
+  // Quem está de férias não aparece na lista individual — fica resumido no
+  // rodapé, no mesmo formato usado no card "Quem trabalha hoje" do dashboard.
   const workingEntries = (shift?.entries ?? []).filter(
-    entry => entry.status !== "off"
+    entry => entry.status === "work" || entry.status === "home"
   );
   const offEntries = (shift?.entries ?? []).filter(
     entry => entry.status === "off"
+  );
+  const onVacationToday = (shift?.entries ?? []).filter(
+    entry => entry.status === "vacation"
   );
   const criticalCount = alerts.filter(a => a.severity === "critical").length;
 
@@ -727,10 +731,10 @@ export default function TvScreen() {
               />
               <MetricTile
                 label="Alertas abertos"
-                value={summary.openAlerts}
+                value={alerts.length}
                 hint={`${criticalCount} crítico${criticalCount === 1 ? "" : "s"}`}
                 icon={AlertTriangle}
-                tone={summary.openAlerts ? "red" : "emerald"}
+                tone={alerts.length ? "red" : "emerald"}
               />
               <MetricTile
                 label="Rede local"
@@ -998,6 +1002,20 @@ export default function TvScreen() {
                       );
                     })}
                   </ul>
+                )}
+                {onVacationToday.length > 0 && (
+                  <p className="mt-3 border-t border-white/10 pt-3 text-xs text-cyan-300">
+                    <span className="font-semibold text-cyan-200">
+                      Férias hoje:
+                    </span>{" "}
+                    {onVacationToday
+                      .map(entry =>
+                        entry.vacationReturn
+                          ? `${entry.name} (retorno ${entry.vacationReturn})`
+                          : entry.name
+                      )
+                      .join(", ")}
+                  </p>
                 )}
                 {offEntries.length > 0 && (
                   <p className="mt-3 border-t border-white/10 pt-3 text-xs text-slate-500">

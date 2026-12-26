@@ -31,6 +31,17 @@ describe("selectActiveAlertsForTv", () => {
     expect(result.map(a => a.id)).toEqual([1, 3]);
   });
 
+  it("oculta latência SNMP alta, bandeja sem papel e suprimento baixo (só na TV)", () => {
+    const result = selectActiveAlertsForTv([
+      alert({ id: 1, description: "Latência SNMP acima do normal" }),
+      alert({ id: 2, description: "3 bandeja(s) sem papel" }),
+      alert({ id: 3, description: "1 suprimento(s) em nível baixo" }),
+      alert({ id: 4, description: "LATÊNCIA SNMP ACIMA DO NORMAL" }),
+      alert({ id: 5, description: "Porta caída" }),
+    ]);
+    expect(result.map(a => a.id)).toEqual([5]);
+  });
+
   it("ordena por gravidade (critical primeiro) e depois por mais recente", () => {
     const result = selectActiveAlertsForTv([
       alert({
