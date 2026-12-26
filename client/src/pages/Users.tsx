@@ -12,7 +12,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Command,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -194,6 +205,134 @@ const labelClass =
   "block space-y-1.5 text-xs font-medium text-muted-foreground";
 const sectionBoxClass =
   "space-y-4 rounded-xl border border-border/70 bg-muted/25 p-4";
+
+/**
+ * Campo de e-mail corporativo com um seletor dos usuários do GLPI: o admin
+ * pode digitar o e-mail ou abrir a lista (com busca) e escolher o usuário do
+ * GLPI correspondente, que preenche o e-mail automaticamente. O vínculo é
+ * feito pelo e-mail (ver glpiTickets.getGlpiPersonalTickets).
+ */
+function GlpiEmailField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const directory = trpc.glpi.userDirectory.useQuery(undefined, {
+    enabled: pickerOpen,
+    retry: 0,
+    staleTime: 5 * 60_000,
+  });
+  const query = search.trim().toLocaleLowerCase("pt-BR");
+  const filtered = (directory.data ?? []).filter(user => {
+    if (!query) return true;
+    return (
+      (user.name ?? "").toLocaleLowerCase("pt-BR").includes(query) ||
+      (user.email ?? "").toLocaleLowerCase("pt-BR").includes(query)
+    );
+  });
+  const normalizedValue = value.trim().toLocaleLowerCase("pt-BR");
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">
+          E-mail corporativo
+        </span>
+        <Popover
+          open={pickerOpen}
+          onOpenChange={open => {
+            setPickerOpen(open);
+            if (!open) setSearch("");
+          }}
+        >
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-primary transition hover:bg-primary/10"
+            >
+              <UsersIcon className="h-3 w-3" />
+              Ver usuários do GLPI
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-80 p-0">
+            <Command className="rounded-lg border-none">
+              <CommandInput
+                placeholder="Buscar por nome ou e-mail…"
+                value={search}
+                onValueChange={setSearch}
+              />
+              <CommandList className="max-h-64">
+                {directory.isError ? (
+                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                    {directory.error.message}
+                  </p>
+                ) : directory.isLoading ? (
+                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                    Carregando usuários do GLPI…
+                  </p>
+                ) : (
+                  <>
+                    {filtered.slice(0, 60).map(user => (
+                      <CommandItem
+                        key={user.id}
+                        value={`${user.name ?? ""} ${user.email ?? ""}`}
+                        onSelect={() => {
+                          if (user.email) onChange(user.email);
+                          setPickerOpen(false);
+                        }}
+                        className="gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">
+                            {user.name ?? `Usuário GLPI #${user.id}`}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {user.email ?? "sem e-mail cadastrado"}
+                          </p>
+                        </div>
+                        {user.email &&
+                          user.email.trim().toLocaleLowerCase("pt-BR") ===
+                            normalizedValue && (
+                            <Check className="h-4 w-4 shrink-0 text-primary" />
+                          )}
+                      </CommandItem>
+                    ))}
+                    {filtered.length === 0 && (
+                      <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                        {search
+                          ? "Nenhum usuário encontrado."
+                          : "Nenhum usuário retornado pelo GLPI."}
+                      </p>
+                    )}
+                  </>
+                )}
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+      </div>
+      <input
+        id={id}
+        className={inputClass}
+        type="email"
+        placeholder="nome@empresa.com.br"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        autoComplete="off"
+        aria-label="E-mail corporativo"
+      />
+      <span className="block text-[11px] text-muted-foreground">
+        Vincula este usuário ao usuário equivalente do GLPI (chamados observados
+        na Assistência). Use “Ver usuários do GLPI” para escolher da lista.
+      </span>
+    </div>
+  );
+}
 
 function UserAvatar({
   user,
@@ -911,21 +1050,11 @@ export default function Users() {
                           />
                         </label>
                       </div>
-                      <label className={labelClass}>
-                        E-mail corporativo
-                        <input
-                          className={inputClass}
-                          type="email"
-                          placeholder="nome@empresa.com.br"
-                          value={email}
-                          onChange={event => setEmail(event.target.value)}
-                          autoComplete="off"
-                        />
-                        <span className="text-[11px] text-muted-foreground">
-                          Vincula este usuário ao usuário equivalente do GLPI
-                          (chamados observados na Assistência).
-                        </span>
-                      </label>
+                      <GlpiEmailField
+                        id="create-user-email"
+                        value={email}
+                        onChange={setEmail}
+                      />
                       <label className={labelClass}>
                         Senha *
                         <div className="relative">
@@ -1179,26 +1308,13 @@ export default function Users() {
                                 />
                               </label>
                             </div>
-                            <label className={labelClass}>
-                              E-mail corporativo
-                              <input
-                                className={inputClass}
-                                type="email"
-                                placeholder="nome@empresa.com.br"
-                                value={editing.email ?? ""}
-                                onChange={event =>
-                                  setEditing({
-                                    ...editing,
-                                    email: event.target.value,
-                                  })
-                                }
-                                autoComplete="off"
-                              />
-                              <span className="text-[11px] text-muted-foreground">
-                                Vincula este usuário ao usuário equivalente do
-                                GLPI (chamados observados na Assistência).
-                              </span>
-                            </label>
+                            <GlpiEmailField
+                              id="edit-user-email"
+                              value={editing.email ?? ""}
+                              onChange={value =>
+                                setEditing({ ...editing, email: value })
+                              }
+                            />
                             <label className={labelClass}>
                               Nova senha
                               <div className="relative">

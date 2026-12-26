@@ -482,3 +482,54 @@ export async function listGlpiTicketCategories(): Promise<
       .filter((row): row is { id: number; name: string } => row !== null);
   });
 }
+
+/** E-mail principal do usuário no GLPI (preserva a grafia para exibição). */
+function primaryGlpiEmail(row: RawTicket): string | null {
+  for (const key of [
+    "email",
+    "email1",
+    "email2",
+    "email3",
+    "email4",
+    "email5",
+  ]) {
+    const value = row[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+export type GlpiUserDirectoryEntry = {
+  id: number;
+  name: string | null;
+  email: string | null;
+};
+
+/**
+ * Lista de usuários do GLPI (nome + e-mail) para o vínculo feito no
+ * formulário de usuários. Ordenada por nome; o frontend mantém cache próprio.
+ */
+export async function listGlpiUsers(): Promise<GlpiUserDirectoryEntry[]> {
+  const credentials = await loadCredentials();
+  return withGlpiSession(credentials, async sessionToken => {
+    const rows = await glpiRequest<RawTicket[] | { data?: RawTicket[] }>(
+      credentials.baseUrl,
+      credentials.appToken,
+      sessionToken,
+      "/User?range=0-1999"
+    );
+    const entries: GlpiUserDirectoryEntry[] = [];
+    for (const row of collectionRows(rows)) {
+      const id = toNumber(row.id);
+      if (!id) continue;
+      const firstname = displayName(row.firstname);
+      const realname = displayName(row.realname);
+      const name =
+        displayName(row.name) ??
+        ([firstname, realname].filter(Boolean).join(" ") || null);
+      entries.push({ id, name, email: primaryGlpiEmail(row) });
+    }
+    entries.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "pt-BR"));
+    return entries;
+  });
+}

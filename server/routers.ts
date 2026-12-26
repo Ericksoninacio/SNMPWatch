@@ -125,6 +125,7 @@ import {
   getGlpiTicketDetails,
   listGlpiTicketCategories,
   listGlpiTickets,
+  listGlpiUsers,
 } from "./glpiTickets";
 import {
   decryptGroqToken,
@@ -1318,6 +1319,10 @@ export const appRouter = router({
       if (result.error) throw new Error(result.error);
       return { success: true as const, ...result };
     }),
+    // Diretório de usuários do GLPI (nome + e-mail) usado no formulário de
+    // usuários para vincular cada cadastro ao usuário GLPI correspondente.
+    // Reservado a administradores (gestão de usuários).
+    userDirectory: localAdminProcedure.query(() => listGlpiUsers()),
     // Chamados (Tickets) do GLPI reutilizando a URL base e os tokens já
     // configurados. Visível a todos os usuários logados (mesmo escopo do menu
     // "Assistência"); os tokens nunca são expostos ao frontend.
