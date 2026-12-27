@@ -27,7 +27,7 @@ import {
   environmentAlertSettings,
   glpiComputerTypes,
   glpiSettings,
-  groqAiSettings,
+  aiProviders,
   InsertWhatsAppMessage,
   InsertDevice,
   InsertDeviceMetric,
@@ -1406,12 +1406,16 @@ export async function saveEmailNotificationSettings(input: {
   return { id: Number(result.lastInsertRowid) };
 }
 
+<<<<<<< HEAD
 export type AiProviderRecord = typeof aiProviders.$inferSelect;
 
+=======
+>>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
 export async function listAiProviders() {
   const db = await getDb();
   if (!db) return [];
   return db
+<<<<<<< HEAD
     .select()
     .from(aiProviders)
     .orderBy(asc(aiProviders.id))
@@ -1600,27 +1604,75 @@ export async function recordAiProviderRequest(input: {
 }
 
 export async function getGroqAiSettings() {
+=======
+    .select({
+      id: aiProviders.id,
+      name: aiProviders.name,
+      provider: aiProviders.provider,
+      apiBaseUrl: aiProviders.apiBaseUrl,
+      model: aiProviders.model,
+      apiTokenEncrypted: aiProviders.apiTokenEncrypted,
+      temperature: aiProviders.temperature,
+      topP: aiProviders.topP,
+      maxTokens: aiProviders.maxTokens,
+      extraPayloadJson: aiProviders.extraPayloadJson,
+      isActive: aiProviders.isActive,
+      isDefault: aiProviders.isDefault,
+      requestCount: aiProviders.requestCount,
+      lastRequestAt: aiProviders.lastRequestAt,
+      lastError: aiProviders.lastError,
+      createdAt: aiProviders.createdAt,
+      updatedAt: aiProviders.updatedAt,
+    })
+    .from(aiProviders)
+    .orderBy(desc(aiProviders.isDefault), asc(aiProviders.id));
+}
+
+export async function getAiProvider(id: number) {
+>>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
   const db = await getDb();
   if (!db) return undefined;
   const rows = await db
     .select()
     .from(aiProviders)
+<<<<<<< HEAD
     .where(eq(aiProviders.provider, "groq"))
     .orderBy(asc(aiProviders.id))
+=======
+    .where(eq(aiProviders.id, id))
+>>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
     .limit(1);
   return rows[0];
 }
 
-export async function saveGroqAiSettings(input: {
-  enabled: boolean;
+export async function getDefaultAiProvider() {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(aiProviders)
+    .where(eq(aiProviders.isDefault, true))
+    .orderBy(desc(aiProviders.isActive))
+    .limit(1);
+  return rows[0];
+}
+
+export async function saveAiProvider(input: {
+  id?: number;
+  name: string;
+  provider: string;
   apiBaseUrl: string;
   model: string;
   apiTokenEncrypted?: string;
   temperature: number;
-  maxCompletionTokens: number;
+  topP?: number | null;
+  maxTokens: number;
+  extraPayloadJson?: string | null;
+  isActive?: boolean;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+<<<<<<< HEAD
   const current = await db
     .select()
     .from(aiProviders)
@@ -1656,12 +1708,66 @@ export async function saveGroqAiSettings(input: {
     apiTokenEncrypted: input.apiTokenEncrypted,
     isActive: input.enabled,
   });
+=======
+  const values = {
+    name: input.name,
+    provider: input.provider,
+    apiBaseUrl: input.apiBaseUrl,
+    model: input.model,
+    temperature: input.temperature,
+    topP: input.topP ?? null,
+    maxTokens: input.maxTokens,
+    extraPayloadJson: input.extraPayloadJson ?? null,
+    isActive: input.isActive ?? false,
+    ...(input.apiTokenEncrypted
+      ? { apiTokenEncrypted: input.apiTokenEncrypted }
+      : {}),
+  } as const;
+  if (input.id) {
+    await db
+      .update(aiProviders)
+      .set(values)
+      .where(eq(aiProviders.id, input.id));
+    return { id: input.id };
+  }
+  const result = await db.insert(aiProviders).values(values);
+>>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
   return { id: Number(result.lastInsertRowid) };
 }
 
-export async function recordGroqAiRequest(input: { error?: string | null }) {
+export async function setAiProviderActive(id: number, active: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db
+    .update(aiProviders)
+    .set({ isActive: active })
+    .where(eq(aiProviders.id, id));
+  return { success: true as const };
+}
+
+export async function setDefaultAiProvider(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.transaction(tx => {
+    tx.update(aiProviders)
+      .set({ isDefault: false })
+      .where(eq(aiProviders.id, id))
+      .run();
+    tx.update(aiProviders)
+      .set({ isDefault: true, isActive: true })
+      .where(eq(aiProviders.id, id))
+      .run();
+  });
+  return { success: true as const };
+}
+
+export async function recordAiProviderRequest(input: {
+  providerId: number;
+  error?: string | null;
+}) {
   const db = await getDb();
   if (!db) return;
+<<<<<<< HEAD
   const current = await db
     .select({
       id: aiProviders.id,
@@ -1672,19 +1778,26 @@ export async function recordGroqAiRequest(input: { error?: string | null }) {
     .orderBy(asc(aiProviders.id))
     .limit(1);
   if (!current[0]) return;
+=======
+>>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
   await db
     .update(aiProviders)
     .set({
-      requestCount: current[0].requestCount + 1,
+      requestCount: sql`${aiProviders.requestCount} + 1`,
       lastRequestAt: new Date(),
       lastError: input.error ?? null,
     })
+<<<<<<< HEAD
     .where(eq(aiProviders.id, current[0].id));
+=======
+    .where(eq(aiProviders.id, input.providerId));
+>>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
 }
 
-export async function removeGroqAiToken() {
+export async function removeAiProviderToken(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+<<<<<<< HEAD
   const current = await db
     .select({ id: aiProviders.id })
     .from(aiProviders)
@@ -1696,6 +1809,20 @@ export async function removeGroqAiToken() {
       .update(aiProviders)
       .set({ apiTokenEncrypted: null, isActive: false })
       .where(eq(aiProviders.id, current[0].id));
+=======
+  await db
+    .update(aiProviders)
+    .set({ apiTokenEncrypted: null, isActive: false })
+    .where(eq(aiProviders.id, id));
+  return { success: true as const };
+}
+
+export async function deleteAiProvider(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(aiProviders).where(eq(aiProviders.id, id));
+  return { success: true as const };
+>>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
 }
 
 export async function getWeatherSettings() {
