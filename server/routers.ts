@@ -133,7 +133,6 @@ import {
   listGlpiUsers,
 } from "./glpiTickets";
 import {
-<<<<<<< HEAD
   AI_PROVIDER_DEFAULTS,
   decryptAiToken,
   encryptAiToken,
@@ -150,16 +149,6 @@ import {
   setAiProviderActive,
   setDefaultAiProvider,
 } from "./db";
-=======
-  encryptAiToken,
-  decryptAiToken,
-  explainWithAi,
-  getAiConfigForClient,
-  listAiProvidersForClient,
-  testAiConnection,
-  AI_DEFAULTS,
-} from "./aiService";
->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
 import { whatsappService } from "./whatsapp/service";
 import {
   listEnvironmentAlertTargets,
@@ -1132,22 +1121,16 @@ export const appRouter = router({
   }),
 
   ai: router({
-<<<<<<< HEAD
     /** Lista todos os provedores cadastrados (sem expor tokens). */
     providers: localAdminProcedure.query(() => listAiProvidersForClient()),
     /** Presets disponíveis para adicionar um novo provedor. */
     presets: localAdminProcedure.query(() => AI_PROVIDER_DEFAULTS),
     /** Salva/cria um provedor. Token vazio mantém o já armazenado. */
-=======
-    list: localAdminProcedure.query(() => listAiProvidersForClient()),
-    config: localAdminProcedure.query(() => getAiConfigForClient()),
->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
     save: localAdminProcedure
       .use(auditMiddleware)
       .input(
         z.object({
           id: z.number().int().positive().optional(),
-<<<<<<< HEAD
           name: z.string().trim().min(1).max(120),
           provider: z.string().trim().min(1).max(60),
           apiBaseUrl: z.string().trim().url().max(300),
@@ -1170,70 +1153,10 @@ export const appRouter = router({
           });
         await saveAiProvider({
           id: input.id,
-=======
-          name: z.string().trim().min(1).max(120).optional(),
-          provider: z.string().trim().min(1).max(60).optional(),
-          apiBaseUrl: z.string().trim().url().max(300).optional(),
-          model: z.string().trim().min(1).max(160).optional(),
-          token: z.string().trim().max(1000).optional(),
-          temperature: z.number().min(0).max(2).optional(),
-          topP: z.number().min(0).max(1).optional().nullable(),
-          maxTokens: z.number().int().min(128).max(8192).optional(),
-          extraPayloadJson: z.string().trim().max(1000).optional().nullable(),
-          isActive: z.boolean().optional(),
-        })
-      )
-      .mutation(async ({ input }) => {
-        if (input.id) {
-          const current = await getAiProvider(input.id);
-          if (!current)
-            throw new TRPCError({
-              code: "NOT_FOUND",
-              message: "Provedor de IA não encontrado",
-            });
-          await saveAiProvider({
-            id: input.id,
-            name: input.name ?? current.name,
-            provider: input.provider ?? current.provider,
-            apiBaseUrl: input.apiBaseUrl ?? current.apiBaseUrl,
-            model: input.model ?? current.model,
-            temperature: input.temperature ?? current.temperature,
-            topP: input.topP ?? current.topP ?? null,
-            maxTokens: input.maxTokens ?? current.maxTokens,
-            extraPayloadJson:
-              input.extraPayloadJson ?? current.extraPayloadJson ?? null,
-            isActive: input.isActive ?? current.isActive,
-            apiTokenEncrypted: input.token
-              ? encryptAiToken(input.token)
-              : undefined,
-          });
-          return { success: true as const };
-        }
-        if (
-          !input.name ||
-          !input.provider ||
-          !input.apiBaseUrl ||
-          !input.model ||
-          input.temperature === undefined ||
-          input.maxTokens === undefined
-        ) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Informe todos os campos obrigatórios do provedor",
-          });
-        }
-        if (input.isActive && !input.token)
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Informe um token válido antes de habilitar o provedor",
-          });
-        await saveAiProvider({
->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
           name: input.name,
           provider: input.provider,
           apiBaseUrl: input.apiBaseUrl,
           model: input.model,
-<<<<<<< HEAD
           apiTokenEncrypted: input.token
             ? encryptAiToken(input.token)
             : undefined,
@@ -1304,93 +1227,6 @@ export const appRouter = router({
               error instanceof Error ? error.message : "Falha no teste de conexão",
           });
         }
-=======
-          temperature: input.temperature,
-          topP: input.topP ?? null,
-          maxTokens: input.maxTokens,
-          extraPayloadJson: input.extraPayloadJson ?? null,
-          isActive: input.isActive ?? false,
-          apiTokenEncrypted: input.token
-            ? encryptAiToken(input.token)
-            : undefined,
-        });
-        return { success: true as const };
-      }),
-    setActive: localAdminProcedure
-      .use(auditMiddleware)
-      .input(
-        z.object({
-          providerId: z.number().int().positive(),
-          active: z.boolean(),
-        })
-      )
-      .mutation(async ({ input }) => {
-        await setAiProviderActive(input.providerId, input.active);
-        return { success: true as const };
-      }),
-    setDefault: localAdminProcedure
-      .use(auditMiddleware)
-      .input(z.object({ providerId: z.number().int().positive() }))
-      .mutation(async ({ input }) => {
-        await setDefaultAiProvider(input.providerId);
-        return { success: true as const };
-      }),
-    removeToken: localAdminProcedure
-      .use(auditMiddleware)
-      .input(z.object({ providerId: z.number().int().positive() }))
-      .mutation(async ({ input }) => {
-        await removeAiProviderToken(input.providerId);
-        return { success: true as const };
-      }),
-    delete: localAdminProcedure
-      .use(auditMiddleware)
-      .input(z.object({ providerId: z.number().int().positive() }))
-      .mutation(async ({ input }) => {
-        await deleteAiProvider(input.providerId);
-        return { success: true as const };
-      }),
-    test: localAdminProcedure
-      .use(auditMiddleware)
-      .input(
-        z.object({
-          providerId: z.number().int().positive().optional(),
-          name: z.string().trim().min(1).max(120).optional(),
-          provider: z.string().trim().min(1).max(60).optional(),
-          apiBaseUrl: z.string().trim().url().max(300).optional(),
-          model: z.string().trim().min(1).max(160).optional(),
-          token: z.string().trim().max(1000).optional(),
-          temperature: z.number().min(0).max(2).optional(),
-          topP: z.number().min(0).max(1).optional().nullable(),
-          maxTokens: z.number().int().min(128).max(8192).optional(),
-          extraPayloadJson: z.string().trim().max(1000).optional().nullable(),
-        })
-      )
-      .mutation(async ({ input }) => {
-        let token = input.token?.trim();
-        const providerId = input.providerId;
-        if (!token && providerId) {
-          const current = await getAiProvider(providerId);
-          if (current?.apiTokenEncrypted)
-            token = decryptAiToken(current.apiTokenEncrypted);
-        }
-        if (!token)
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Informe o token para testar a conexão",
-          });
-        return testAiConnection({
-          providerId,
-          name: input.name ?? "IA",
-          provider: input.provider ?? "custom",
-          apiBaseUrl: input.apiBaseUrl ?? AI_DEFAULTS.endpoint,
-          model: input.model ?? AI_DEFAULTS.model,
-          token,
-          temperature: input.temperature ?? AI_DEFAULTS.temperature,
-          maxTokens: input.maxTokens ?? AI_DEFAULTS.maxTokens,
-          topP: input.topP ?? null,
-          extraPayloadJson: input.extraPayloadJson ?? null,
-        });
->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
       }),
   }),
 

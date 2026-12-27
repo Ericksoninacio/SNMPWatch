@@ -533,6 +533,29 @@ export type GlpiUserDirectoryEntry = {
 };
 
 /**
+ * TEMPORÁRIO: devolve a resposta bruta de um path da API REST do GLPI.
+ * Usado por glpi.debugRaw para depurar parsing. Remover quando não for mais necessário.
+ */
+export async function debugGlpiRawPath(path: string): Promise<unknown> {
+  const normalized = path.trim().startsWith("/")
+    ? path.trim()
+    : `/${path.trim()}`;
+  // bloqueia path absoluto/traversal óbvio
+  if (normalized.includes("://") || normalized.includes("..")) {
+    throw new Error("Path GLPI inválido");
+  }
+  const credentials = await loadCredentials();
+  return withGlpiSession(credentials, sessionToken =>
+    glpiRequest<unknown>(
+      credentials.baseUrl,
+      credentials.appToken,
+      sessionToken,
+      normalized
+    )
+  );
+}
+
+/**
  * Lista de usuários do GLPI (nome + e-mail) para o vínculo feito no
  * formulário de usuários. Ordenada por nome; o frontend mantém cache próprio.
  */

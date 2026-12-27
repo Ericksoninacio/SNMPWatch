@@ -228,11 +228,7 @@
     },
     {
       "idx": 32,
-<<<<<<< HEAD
-      "version": "6",
-=======
       "version": "7",
->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
       "when": 1798440000000,
       "tag": "0032_ai_providers",
       "breakpoints": true

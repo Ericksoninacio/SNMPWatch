@@ -496,31 +496,6 @@ export const glpiSettings = sqliteTable("glpiSettings", {
     .$onUpdate(() => new Date()),
 });
 
-export const aiProviders = sqliteTable("aiProviders", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").default("Groq").notNull(),
-  provider: text("provider").default("groq").notNull(),
-  apiBaseUrl: text("apiBaseUrl")
-    .default("https://api.groq.com/openai/v1/chat/completions")
-    .notNull(),
-  model: text("model").default("openai/gpt-oss-120b").notNull(),
-  apiTokenEncrypted: text("apiTokenEncrypted"),
-  temperature: real("temperature").default(0.3).notNull(),
-  topP: real("topP"),
-  maxTokens: integer("maxTokens").default(2048).notNull(),
-  extraPayloadJson: text("extraPayloadJson"),
-  isActive: integer("isActive", { mode: "boolean" }).default(false).notNull(),
-  isDefault: integer("isDefault", { mode: "boolean" }).default(false).notNull(),
-  requestCount: integer("requestCount").default(0).notNull(),
-  lastRequestAt: timestamp("lastRequestAt"),
-  lastError: text("lastError"),
-  createdAt: timestamp("createdAt").default(now).notNull(),
-  updatedAt: timestamp("updatedAt")
-    .default(now)
-    .notNull()
-    .$onUpdate(() => new Date()),
-});
-
 /**
  * Provedores de IA cadastrados (Groq, NVIDIA e demais APIs compatíveis com
  * chat/completions). Um registro por provedor: o campo `isActive` indica se o

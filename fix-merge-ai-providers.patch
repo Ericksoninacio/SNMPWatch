@@ -1,0 +1,548 @@
+From: SNMPWatch fix <fix@local>
+Date: Sun, 27 Dec 2026 08:25:00 +0000
+Subject: [PATCH] fix: resolve all merge conflicts in AI providers
+
+Resolve conflict markers in drizzle/schema.ts, server/db.ts and
+server/routers.ts. Keep multi-provider AI API (aiProviders module,
+maxCompletionTokens).
+
+--- a/drizzle/schema.ts
++++ b/drizzle/schema.ts
+@@ -488,31 +488,6 @@
+   enabled: integer("enabled").default(0).notNull(),
+   syncIntervalMinutes: integer("syncIntervalMinutes").default(30).notNull(),
+   lastSyncAt: timestamp("lastSyncAt"),
+-  lastError: text("lastError"),
+-  createdAt: timestamp("createdAt").default(now).notNull(),
+-  updatedAt: timestamp("updatedAt")
+-    .default(now)
+-    .notNull()
+-    .$onUpdate(() => new Date()),
+-});
+-
+-export const aiProviders = sqliteTable("aiProviders", {
+-  id: integer("id").primaryKey({ autoIncrement: true }),
+-  name: text("name").default("Groq").notNull(),
+-  provider: text("provider").default("groq").notNull(),
+-  apiBaseUrl: text("apiBaseUrl")
+-    .default("https://api.groq.com/openai/v1/chat/completions")
+-    .notNull(),
+-  model: text("model").default("openai/gpt-oss-120b").notNull(),
+-  apiTokenEncrypted: text("apiTokenEncrypted"),
+-  temperature: real("temperature").default(0.3).notNull(),
+-  topP: real("topP"),
+-  maxTokens: integer("maxTokens").default(2048).notNull(),
+-  extraPayloadJson: text("extraPayloadJson"),
+-  isActive: integer("isActive", { mode: "boolean" }).default(false).notNull(),
+-  isDefault: integer("isDefault", { mode: "boolean" }).default(false).notNull(),
+-  requestCount: integer("requestCount").default(0).notNull(),
+-  lastRequestAt: timestamp("lastRequestAt"),
+   lastError: text("lastError"),
+   createdAt: timestamp("createdAt").default(now).notNull(),
+   updatedAt: timestamp("updatedAt")
+--- a/server/db.ts
++++ b/server/db.ts
+@@ -27,7 +27,6 @@
+   environmentAlertSettings,
+   glpiComputerTypes,
+   glpiSettings,
+-  aiProviders,
+   InsertWhatsAppMessage,
+   InsertDevice,
+   InsertDeviceMetric,
+@@ -1406,16 +1405,13 @@
+   return { id: Number(result.lastInsertRowid) };
+ }
+ 
+-<<<<<<< HEAD
++
+ export type AiProviderRecord = typeof aiProviders.$inferSelect;
+ 
+-=======
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+ export async function listAiProviders() {
+   const db = await getDb();
+   if (!db) return [];
+   return db
+-<<<<<<< HEAD
+     .select()
+     .from(aiProviders)
+     .orderBy(asc(aiProviders.id))
+@@ -1445,10 +1441,7 @@
+     .select()
+     .from(aiProviders)
+     .where(
+-      and(
+-        eq(aiProviders.isDefault, true),
+-        eq(aiProviders.isActive, true)
+-      )
++      and(eq(aiProviders.isDefault, true), eq(aiProviders.isActive, true))
+     )
+     .orderBy(asc(aiProviders.id))
+     .limit(1);
+@@ -1460,6 +1453,10 @@
+     .orderBy(asc(aiProviders.id))
+     .limit(1);
+   return anyActive[0];
++}
++
++export async function getDefaultAiProvider() {
++  return getDefaultActiveAiProvider();
+ }
+ 
+ export async function saveAiProvider(input: {
+@@ -1499,7 +1496,9 @@
+         ...(input.apiTokenEncrypted
+           ? { apiTokenEncrypted: input.apiTokenEncrypted }
+           : {}),
+-        ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
++        ...(input.isDefault !== undefined
++          ? { isDefault: input.isDefault }
++          : {}),
+         ...(input.isActive ? {} : { lastError: null }),
+       })
+       .where(eq(aiProviders.id, input.id));
+@@ -1601,228 +1600,6 @@
+       lastError: input.error ?? null,
+     })
+     .where(eq(aiProviders.id, input.id));
+-}
+-
+-export async function getGroqAiSettings() {
+-=======
+-    .select({
+-      id: aiProviders.id,
+-      name: aiProviders.name,
+-      provider: aiProviders.provider,
+-      apiBaseUrl: aiProviders.apiBaseUrl,
+-      model: aiProviders.model,
+-      apiTokenEncrypted: aiProviders.apiTokenEncrypted,
+-      temperature: aiProviders.temperature,
+-      topP: aiProviders.topP,
+-      maxTokens: aiProviders.maxTokens,
+-      extraPayloadJson: aiProviders.extraPayloadJson,
+-      isActive: aiProviders.isActive,
+-      isDefault: aiProviders.isDefault,
+-      requestCount: aiProviders.requestCount,
+-      lastRequestAt: aiProviders.lastRequestAt,
+-      lastError: aiProviders.lastError,
+-      createdAt: aiProviders.createdAt,
+-      updatedAt: aiProviders.updatedAt,
+-    })
+-    .from(aiProviders)
+-    .orderBy(desc(aiProviders.isDefault), asc(aiProviders.id));
+-}
+-
+-export async function getAiProvider(id: number) {
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+-  const db = await getDb();
+-  if (!db) return undefined;
+-  const rows = await db
+-    .select()
+-    .from(aiProviders)
+-<<<<<<< HEAD
+-    .where(eq(aiProviders.provider, "groq"))
+-    .orderBy(asc(aiProviders.id))
+-=======
+-    .where(eq(aiProviders.id, id))
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+-    .limit(1);
+-  return rows[0];
+-}
+-
+-export async function getDefaultAiProvider() {
+-  const db = await getDb();
+-  if (!db) return undefined;
+-  const rows = await db
+-    .select()
+-    .from(aiProviders)
+-    .where(eq(aiProviders.isDefault, true))
+-    .orderBy(desc(aiProviders.isActive))
+-    .limit(1);
+-  return rows[0];
+-}
+-
+-export async function saveAiProvider(input: {
+-  id?: number;
+-  name: string;
+-  provider: string;
+-  apiBaseUrl: string;
+-  model: string;
+-  apiTokenEncrypted?: string;
+-  temperature: number;
+-  topP?: number | null;
+-  maxTokens: number;
+-  extraPayloadJson?: string | null;
+-  isActive?: boolean;
+-}) {
+-  const db = await getDb();
+-  if (!db) throw new Error("Database is not available");
+-<<<<<<< HEAD
+-  const current = await db
+-    .select()
+-    .from(aiProviders)
+-    .where(eq(aiProviders.provider, "groq"))
+-    .orderBy(asc(aiProviders.id))
+-    .limit(1);
+-  if (current[0]) {
+-    await db
+-      .update(aiProviders)
+-      .set({
+-        isActive: input.enabled,
+-        apiBaseUrl: input.apiBaseUrl,
+-        model: input.model,
+-        temperature: input.temperature,
+-        maxCompletionTokens: input.maxCompletionTokens,
+-        ...(input.apiTokenEncrypted
+-          ? { apiTokenEncrypted: input.apiTokenEncrypted }
+-          : {}),
+-        ...(input.enabled ? {} : { lastError: null }),
+-      })
+-      .where(eq(aiProviders.id, current[0].id));
+-    return { id: current[0].id };
+-  }
+-  if (!input.apiTokenEncrypted)
+-    throw new Error("O token da Groq é obrigatório na primeira configuração");
+-  const result = await db.insert(aiProviders).values({
+-    name: "Groq",
+-    provider: "groq",
+-    apiBaseUrl: input.apiBaseUrl,
+-    model: input.model,
+-    temperature: input.temperature,
+-    maxCompletionTokens: input.maxCompletionTokens,
+-    apiTokenEncrypted: input.apiTokenEncrypted,
+-    isActive: input.enabled,
+-  });
+-=======
+-  const values = {
+-    name: input.name,
+-    provider: input.provider,
+-    apiBaseUrl: input.apiBaseUrl,
+-    model: input.model,
+-    temperature: input.temperature,
+-    topP: input.topP ?? null,
+-    maxTokens: input.maxTokens,
+-    extraPayloadJson: input.extraPayloadJson ?? null,
+-    isActive: input.isActive ?? false,
+-    ...(input.apiTokenEncrypted
+-      ? { apiTokenEncrypted: input.apiTokenEncrypted }
+-      : {}),
+-  } as const;
+-  if (input.id) {
+-    await db
+-      .update(aiProviders)
+-      .set(values)
+-      .where(eq(aiProviders.id, input.id));
+-    return { id: input.id };
+-  }
+-  const result = await db.insert(aiProviders).values(values);
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+-  return { id: Number(result.lastInsertRowid) };
+-}
+-
+-export async function setAiProviderActive(id: number, active: boolean) {
+-  const db = await getDb();
+-  if (!db) throw new Error("Database is not available");
+-  await db
+-    .update(aiProviders)
+-    .set({ isActive: active })
+-    .where(eq(aiProviders.id, id));
+-  return { success: true as const };
+-}
+-
+-export async function setDefaultAiProvider(id: number) {
+-  const db = await getDb();
+-  if (!db) throw new Error("Database is not available");
+-  await db.transaction(tx => {
+-    tx.update(aiProviders)
+-      .set({ isDefault: false })
+-      .where(eq(aiProviders.id, id))
+-      .run();
+-    tx.update(aiProviders)
+-      .set({ isDefault: true, isActive: true })
+-      .where(eq(aiProviders.id, id))
+-      .run();
+-  });
+-  return { success: true as const };
+-}
+-
+-export async function recordAiProviderRequest(input: {
+-  providerId: number;
+-  error?: string | null;
+-}) {
+-  const db = await getDb();
+-  if (!db) return;
+-<<<<<<< HEAD
+-  const current = await db
+-    .select({
+-      id: aiProviders.id,
+-      requestCount: aiProviders.requestCount,
+-    })
+-    .from(aiProviders)
+-    .where(eq(aiProviders.provider, "groq"))
+-    .orderBy(asc(aiProviders.id))
+-    .limit(1);
+-  if (!current[0]) return;
+-=======
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+-  await db
+-    .update(aiProviders)
+-    .set({
+-      requestCount: sql`${aiProviders.requestCount} + 1`,
+-      lastRequestAt: new Date(),
+-      lastError: input.error ?? null,
+-    })
+-<<<<<<< HEAD
+-    .where(eq(aiProviders.id, current[0].id));
+-=======
+-    .where(eq(aiProviders.id, input.providerId));
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+-}
+-
+-export async function removeAiProviderToken(id: number) {
+-  const db = await getDb();
+-  if (!db) throw new Error("Database is not available");
+-<<<<<<< HEAD
+-  const current = await db
+-    .select({ id: aiProviders.id })
+-    .from(aiProviders)
+-    .where(eq(aiProviders.provider, "groq"))
+-    .orderBy(asc(aiProviders.id))
+-    .limit(1);
+-  if (current[0])
+-    await db
+-      .update(aiProviders)
+-      .set({ apiTokenEncrypted: null, isActive: false })
+-      .where(eq(aiProviders.id, current[0].id));
+-=======
+-  await db
+-    .update(aiProviders)
+-    .set({ apiTokenEncrypted: null, isActive: false })
+-    .where(eq(aiProviders.id, id));
+-  return { success: true as const };
+-}
+-
+-export async function deleteAiProvider(id: number) {
+-  const db = await getDb();
+-  if (!db) throw new Error("Database is not available");
+-  await db.delete(aiProviders).where(eq(aiProviders.id, id));
+-  return { success: true as const };
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+ }
+ 
+ export async function getWeatherSettings() {
+--- a/server/routers.ts
++++ b/server/routers.ts
+@@ -133,7 +133,6 @@
+   listGlpiUsers,
+ } from "./glpiTickets";
+ import {
+-<<<<<<< HEAD
+   AI_PROVIDER_DEFAULTS,
+   decryptAiToken,
+   encryptAiToken,
+@@ -150,16 +149,6 @@
+   setAiProviderActive,
+   setDefaultAiProvider,
+ } from "./db";
+-=======
+-  encryptAiToken,
+-  decryptAiToken,
+-  explainWithAi,
+-  getAiConfigForClient,
+-  listAiProvidersForClient,
+-  testAiConnection,
+-  AI_DEFAULTS,
+-} from "./aiService";
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+ import { whatsappService } from "./whatsapp/service";
+ import {
+   listEnvironmentAlertTargets,
+@@ -1132,22 +1121,16 @@
+   }),
+ 
+   ai: router({
+-<<<<<<< HEAD
+     /** Lista todos os provedores cadastrados (sem expor tokens). */
+     providers: localAdminProcedure.query(() => listAiProvidersForClient()),
+     /** Presets disponíveis para adicionar um novo provedor. */
+     presets: localAdminProcedure.query(() => AI_PROVIDER_DEFAULTS),
+     /** Salva/cria um provedor. Token vazio mantém o já armazenado. */
+-=======
+-    list: localAdminProcedure.query(() => listAiProvidersForClient()),
+-    config: localAdminProcedure.query(() => getAiConfigForClient()),
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+     save: localAdminProcedure
+       .use(auditMiddleware)
+       .input(
+         z.object({
+           id: z.number().int().positive().optional(),
+-<<<<<<< HEAD
+           name: z.string().trim().min(1).max(120),
+           provider: z.string().trim().min(1).max(60),
+           apiBaseUrl: z.string().trim().url().max(300),
+@@ -1170,70 +1153,10 @@
+           });
+         await saveAiProvider({
+           id: input.id,
+-=======
+-          name: z.string().trim().min(1).max(120).optional(),
+-          provider: z.string().trim().min(1).max(60).optional(),
+-          apiBaseUrl: z.string().trim().url().max(300).optional(),
+-          model: z.string().trim().min(1).max(160).optional(),
+-          token: z.string().trim().max(1000).optional(),
+-          temperature: z.number().min(0).max(2).optional(),
+-          topP: z.number().min(0).max(1).optional().nullable(),
+-          maxTokens: z.number().int().min(128).max(8192).optional(),
+-          extraPayloadJson: z.string().trim().max(1000).optional().nullable(),
+-          isActive: z.boolean().optional(),
+-        })
+-      )
+-      .mutation(async ({ input }) => {
+-        if (input.id) {
+-          const current = await getAiProvider(input.id);
+-          if (!current)
+-            throw new TRPCError({
+-              code: "NOT_FOUND",
+-              message: "Provedor de IA não encontrado",
+-            });
+-          await saveAiProvider({
+-            id: input.id,
+-            name: input.name ?? current.name,
+-            provider: input.provider ?? current.provider,
+-            apiBaseUrl: input.apiBaseUrl ?? current.apiBaseUrl,
+-            model: input.model ?? current.model,
+-            temperature: input.temperature ?? current.temperature,
+-            topP: input.topP ?? current.topP ?? null,
+-            maxTokens: input.maxTokens ?? current.maxTokens,
+-            extraPayloadJson:
+-              input.extraPayloadJson ?? current.extraPayloadJson ?? null,
+-            isActive: input.isActive ?? current.isActive,
+-            apiTokenEncrypted: input.token
+-              ? encryptAiToken(input.token)
+-              : undefined,
+-          });
+-          return { success: true as const };
+-        }
+-        if (
+-          !input.name ||
+-          !input.provider ||
+-          !input.apiBaseUrl ||
+-          !input.model ||
+-          input.temperature === undefined ||
+-          input.maxTokens === undefined
+-        ) {
+-          throw new TRPCError({
+-            code: "BAD_REQUEST",
+-            message: "Informe todos os campos obrigatórios do provedor",
+-          });
+-        }
+-        if (input.isActive && !input.token)
+-          throw new TRPCError({
+-            code: "BAD_REQUEST",
+-            message: "Informe um token válido antes de habilitar o provedor",
+-          });
+-        await saveAiProvider({
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+           name: input.name,
+           provider: input.provider,
+           apiBaseUrl: input.apiBaseUrl,
+           model: input.model,
+-<<<<<<< HEAD
+           apiTokenEncrypted: input.token
+             ? encryptAiToken(input.token)
+             : undefined,
+@@ -1304,93 +1227,6 @@
+               error instanceof Error ? error.message : "Falha no teste de conexão",
+           });
+         }
+-=======
+-          temperature: input.temperature,
+-          topP: input.topP ?? null,
+-          maxTokens: input.maxTokens,
+-          extraPayloadJson: input.extraPayloadJson ?? null,
+-          isActive: input.isActive ?? false,
+-          apiTokenEncrypted: input.token
+-            ? encryptAiToken(input.token)
+-            : undefined,
+-        });
+-        return { success: true as const };
+-      }),
+-    setActive: localAdminProcedure
+-      .use(auditMiddleware)
+-      .input(
+-        z.object({
+-          providerId: z.number().int().positive(),
+-          active: z.boolean(),
+-        })
+-      )
+-      .mutation(async ({ input }) => {
+-        await setAiProviderActive(input.providerId, input.active);
+-        return { success: true as const };
+-      }),
+-    setDefault: localAdminProcedure
+-      .use(auditMiddleware)
+-      .input(z.object({ providerId: z.number().int().positive() }))
+-      .mutation(async ({ input }) => {
+-        await setDefaultAiProvider(input.providerId);
+-        return { success: true as const };
+-      }),
+-    removeToken: localAdminProcedure
+-      .use(auditMiddleware)
+-      .input(z.object({ providerId: z.number().int().positive() }))
+-      .mutation(async ({ input }) => {
+-        await removeAiProviderToken(input.providerId);
+-        return { success: true as const };
+-      }),
+-    delete: localAdminProcedure
+-      .use(auditMiddleware)
+-      .input(z.object({ providerId: z.number().int().positive() }))
+-      .mutation(async ({ input }) => {
+-        await deleteAiProvider(input.providerId);
+-        return { success: true as const };
+-      }),
+-    test: localAdminProcedure
+-      .use(auditMiddleware)
+-      .input(
+-        z.object({
+-          providerId: z.number().int().positive().optional(),
+-          name: z.string().trim().min(1).max(120).optional(),
+-          provider: z.string().trim().min(1).max(60).optional(),
+-          apiBaseUrl: z.string().trim().url().max(300).optional(),
+-          model: z.string().trim().min(1).max(160).optional(),
+-          token: z.string().trim().max(1000).optional(),
+-          temperature: z.number().min(0).max(2).optional(),
+-          topP: z.number().min(0).max(1).optional().nullable(),
+-          maxTokens: z.number().int().min(128).max(8192).optional(),
+-          extraPayloadJson: z.string().trim().max(1000).optional().nullable(),
+-        })
+-      )
+-      .mutation(async ({ input }) => {
+-        let token = input.token?.trim();
+-        const providerId = input.providerId;
+-        if (!token && providerId) {
+-          const current = await getAiProvider(providerId);
+-          if (current?.apiTokenEncrypted)
+-            token = decryptAiToken(current.apiTokenEncrypted);
+-        }
+-        if (!token)
+-          throw new TRPCError({
+-            code: "BAD_REQUEST",
+-            message: "Informe o token para testar a conexão",
+-          });
+-        return testAiConnection({
+-          providerId,
+-          name: input.name ?? "IA",
+-          provider: input.provider ?? "custom",
+-          apiBaseUrl: input.apiBaseUrl ?? AI_DEFAULTS.endpoint,
+-          model: input.model ?? AI_DEFAULTS.model,
+-          token,
+-          temperature: input.temperature ?? AI_DEFAULTS.temperature,
+-          maxTokens: input.maxTokens ?? AI_DEFAULTS.maxTokens,
+-          topP: input.topP ?? null,
+-          extraPayloadJson: input.extraPayloadJson ?? null,
+-        });
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+       }),
+   }),
+ 
