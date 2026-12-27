@@ -2347,11 +2347,7 @@ export default function Settings() {
           </Card>
         </TabsContent>
         <TabsContent value="ai">
-<<<<<<< HEAD
-          <AiProvidersSettingsCard />
-=======
           <AiSettingsPanel />
->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
         </TabsContent>
         <TabsContent value="whatsapp">
           <WhatsAppSettingsPanel />
