@@ -102,10 +102,8 @@ export function BackupSettingsPanel() {
     { enabled: filesDeviceId !== null }
   );
 
-  const downloadFile = trpc.deviceBackup.downloadFile.useQuery(
-    { deviceId: filesDeviceId!, fileName: viewingFile?.name ?? "" },
-    { enabled: false, refetchOnWindowFocus: false }
-  );
+  const [fileContent, setFileContent] = useState<string | null>(null);
+  const [loadingFile, setLoadingFile] = useState(false);
 
   const saveCredentials = trpc.deviceBackup.setCredentials.useMutation({
     onSuccess: () => {
@@ -214,14 +212,21 @@ export function BackupSettingsPanel() {
   };
 
   const handleViewFile = async (deviceId: number, fileName: string) => {
+    setLoadingFile(true);
     try {
-      const result = await trpc.client.request("deviceBackup.downloadFile", {
-        deviceId,
-        fileName,
-      });
-      setViewingFile({ name: fileName, content: result.content });
+      const input = encodeURIComponent(JSON.stringify({ json: { deviceId, fileName } }));
+      const res = await fetch(`/api/trpc/deviceBackup.downloadFile?input=${input}`);
+      const json = await res.json();
+      const content = json?.result?.data?.json?.content;
+      if (content) {
+        setViewingFile({ name: fileName, content });
+      } else {
+        toast.error("Arquivo vazio ou não encontrado");
+      }
     } catch {
       toast.error("Erro ao carregar arquivo");
+    } finally {
+      setLoadingFile(false);
     }
   };
 
@@ -859,14 +864,21 @@ export function BackupSettingsPanel() {
                           className="h-8 w-8 p-0"
                           onClick={async () => {
                             if (!filesDeviceId) return;
+                            setLoadingFile(true);
                             try {
-                              const result = await trpc.client.request("deviceBackup.downloadFile", {
-                                deviceId: filesDeviceId,
-                                fileName: file.name,
-                              });
-                              handleDownloadFile(file.name, result.content);
+                              const input = encodeURIComponent(JSON.stringify({ json: { deviceId: filesDeviceId, fileName: file.name } }));
+                              const res = await fetch(`/api/trpc/deviceBackup.downloadFile?input=${input}`);
+                              const json = await res.json();
+                              const content = json?.result?.data?.json?.content;
+                              if (content) {
+                                handleDownloadFile(file.name, content);
+                              } else {
+                                toast.error("Arquivo vazio ou não encontrado");
+                              }
                             } catch {
                               toast.error("Erro ao baixar arquivo");
+                            } finally {
+                              setLoadingFile(false);
                             }
                           }}
                           title="Baixar"
