@@ -4,6 +4,67 @@ import { listBackupDevices, backupDevice } from "./backup";
 let schedulerRunning = false;
 let cronJob: cron.ScheduledTask | null = null;
 
+/** America/Cuiaba = UTC-4, sem horário de verão. */
+const TZ = "America/Cuiaba";
+
+/**
+ * Verifica se um switch está pronto para backup com base no agendamento.
+ */
+function isBackupDue(device: {
+  backupAutoEnabled: boolean;
+  backupFrequency: string;
+  backupHourlyInterval: number;
+  backupScheduleTime: string;
+  backupWeeklyWeekday: number;
+  lastBackupAt: Date | null;
+  nextBackupAt: Date | null;
+}): boolean {
+  if (!device.backupAutoEnabled) return false;
+
+  // Se tem nextBackupAt e ainda não chegou, não é hora
+  if (device.nextBackupAt) {
+    const next = new Date(device.nextBackupAt);
+    if (next.getTime() > Date.now()) return false;
+  }
+
+  // Se nunca fez backup, é hora
+  if (!device.lastBackupAt) return true;
+
+  // Para frequência horária: verifica se já passou o intervalo desde o último backup
+  if (device.backupFrequency === "hourly") {
+    const intervalMs = device.backupHourlyInterval * 60 * 60 * 1000;
+    const lastTime = new Date(device.lastBackupAt).getTime();
+    return Date.now() - lastTime >= intervalMs;
+  }
+
+  // Para daily/weekly: verifica se o horário atual bate com o agendado
+  const now = new Date();
+  const nowInTZ = new Date(now.toLocaleString("en-US", { timeZone: TZ }));
+  const [scheduledHour, scheduledMinute] = device.backupScheduleTime.split(":").map(Number);
+
+  // Verifica se estamos no minuto correto (tolerância de ±2 minutos)
+  const currentMinutes = nowInTZ.getHours() * 60 + nowInTZ.getMinutes();
+  const scheduledMinutes = scheduledHour * 60 + scheduledMinute;
+  if (Math.abs(currentMinutes - scheduledMinutes) > 2) return false;
+
+  // Para weekly: verifica o dia da semana
+  if (device.backupFrequency === "weekly") {
+    if (nowInTZ.getDay() !== device.backupWeeklyWeekday) return false;
+  }
+
+  // Evita executar duas vezes no mesmo dia
+  const lastBackupDate = new Date(device.lastBackupAt);
+  if (
+    lastBackupDate.getDate() === nowInTZ.getDate() &&
+    lastBackupDate.getMonth() === nowInTZ.getMonth() &&
+    lastBackupDate.getFullYear() === nowInTZ.getFullYear()
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 /**
  * Inicia o agendador de backups
  */
@@ -15,41 +76,39 @@ export async function startBackupScheduler(): Promise<void> {
 
   console.log("🚀 Iniciando agendador de backups...");
 
-  // Executa a cada 5 minutos para verificar quais dispositivos precisam de backup
-  cronJob = cron.schedule("*/5 * * * *", async () => {
-    console.log("🔍 Verificando dispositivos que precisam de backup...");
-
+  // Executa a cada 2 minutos para verificar quais dispositivos precisam de backup
+  cronJob = cron.schedule("*/2 * * * *", async () => {
     try {
-      const backupDevices = await listBackupDevices();
+      const allDevices = await listBackupDevices();
+      const autoEnabled = allDevices.filter(d => d.backupAutoEnabled);
 
-      if (backupDevices.length === 0) {
-        console.log("   Nenhum dispositivo com backup habilitado");
+      if (autoEnabled.length === 0) {
         return;
       }
 
-      const now = new Date();
+      let backupCount = 0;
 
-      for (const device of backupDevices) {
-        const intervalMs = device.backupIntervalMinutes * 60 * 1000;
-        const lastBackup = device.lastBackupAt
-          ? new Date(device.lastBackupAt).getTime()
-          : 0;
-        const timeSinceLastBackup = now.getTime() - lastBackup;
+      for (const device of autoEnabled) {
+        if (!device.hasCredentials) continue;
 
-        // Verifica se já passou o tempo desde o último backup
-        if (timeSinceLastBackup >= intervalMs) {
+        if (isBackupDue(device)) {
           console.log(
-            `📦 Iniciando backup de ${device.name} (${device.ipAddress})...`
+            `📦 [Agendador] Iniciando backup de ${device.name} (${device.ipAddress})...`
           );
 
           const result = await backupDevice(device.id);
 
           if (result.success) {
-            console.log(`✅ Backup concluído: ${result.filePath}`);
+            console.log(`✅ [Agendador] Backup concluído: ${result.filePath}`);
+            backupCount++;
           } else {
-            console.error(`❌ Erro no backup: ${result.error}`);
+            console.error(`❌ [Agendador] Erro no backup: ${result.error}`);
           }
         }
+      }
+
+      if (backupCount > 0) {
+        console.log(`📊 [Agendador] ${backupCount} backup(s) realizado(s) nesta execução`);
       }
     } catch (error) {
       console.error("❌ Erro no agendador de backup:", error);
@@ -57,7 +116,7 @@ export async function startBackupScheduler(): Promise<void> {
   });
 
   schedulerRunning = true;
-  console.log("✅ Agendador de backups iniciado (verificação a cada 5 minutos)");
+  console.log("✅ Agendador de backups iniciado (verificação a cada 2 minutos, fuso America/Cuiaba)");
 }
 
 /**

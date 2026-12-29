@@ -2946,19 +2946,55 @@ export const appRouter = router({
       }),
 
     /**
-     * Define o intervalo de backup de um dispositivo (em minutos, 0 = desabilitado)
+     * Define o intervalo de backup de um dispositivo (em minutos, 0 = desabilitado).
+     * Mantido para compatibilidade; prefira setSchedule.
      */
     setInterval: localAdminProcedure
       .use(auditMiddleware)
       .input(
         z.object({
           deviceId: z.number().int().positive(),
-          intervalMinutes: z.number().int().min(0).max(10080), // Máximo: 7 dias
+          intervalMinutes: z.number().int().min(0).max(10080),
         })
       )
       .mutation(async ({ input }) => {
-        const { setBackupInterval } = await import("./backup");
-        await setBackupInterval(input.deviceId, input.intervalMinutes);
+        const { setBackupSchedule } = await import("./backup");
+        await setBackupSchedule(input.deviceId, {
+          autoEnabled: input.intervalMinutes > 0,
+          frequency: "hourly",
+          hourlyInterval: Math.max(1, Math.round(input.intervalMinutes / 60)),
+        });
+        return { success: true };
+      }),
+
+    /**
+     * Configura o agendamento automático de backup de um dispositivo
+     */
+    setSchedule: localAdminProcedure
+      .use(auditMiddleware)
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          autoEnabled: z.boolean(),
+          frequency: z.enum(["daily", "weekly", "hourly"]),
+          hourlyInterval: z.number().int().min(1).max(168).optional(),
+          scheduleTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+          weeklyWeekday: z.number().int().min(0).max(6).optional(),
+          retentionCount: z.number().int().min(0).max(999).optional(),
+          retentionDays: z.number().int().min(0).max(3650).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { setBackupSchedule } = await import("./backup");
+        await setBackupSchedule(input.deviceId, {
+          autoEnabled: input.autoEnabled,
+          frequency: input.frequency,
+          hourlyInterval: input.hourlyInterval,
+          scheduleTime: input.scheduleTime,
+          weeklyWeekday: input.weeklyWeekday,
+          retentionCount: input.retentionCount,
+          retentionDays: input.retentionDays,
+        });
         return { success: true };
       }),
 
@@ -2981,7 +3017,17 @@ export const appRouter = router({
       }),
 
     /**
-     * Lista todos os dispositivos com backup habilitado
+     * Realiza backup em todos os switches com credenciais configuradas
+     */
+    backupAll: localAdminProcedure
+      .use(auditMiddleware)
+      .mutation(async () => {
+        const { backupAllSwitches } = await import("./backup");
+        return await backupAllSwitches();
+      }),
+
+    /**
+     * Lista todos os switches com suas configurações de backup
      */
     list: localProcedure.query(async () => {
       const { listBackupDevices } = await import("./backup");
@@ -2996,6 +3042,73 @@ export const appRouter = router({
       .query(async ({ input }) => {
         const { getBackupConfig } = await import("./backup");
         return await getBackupConfig(input.deviceId);
+      }),
+
+    /**
+     * Lista os arquivos de backup disponíveis de um dispositivo
+     */
+    listFiles: localProcedure
+      .input(z.object({ deviceId: z.number().int().positive() }))
+      .query(async ({ input }) => {
+        const { getDeviceById } = await import("./db");
+        const fs = await import("node:fs/promises");
+        const path = await import("node:path");
+
+        const device = await getDeviceById(input.deviceId);
+        if (!device) throw new TRPCError({ code: "NOT_FOUND", message: "Dispositivo não encontrado" });
+
+        const deviceFolderName = device.name.replace(/[^a-zA-Z0-9-_]/g, "_").substring(0, 50);
+        const deviceBackupDir = path.join(process.cwd(), "backup", deviceFolderName);
+
+        try {
+          const files = await fs.readdir(deviceBackupDir);
+          const backupFiles = files
+            .filter(f => f.startsWith("backup_") && f.endsWith(".cfg"))
+            .sort()
+            .reverse();
+
+          const results = await Promise.all(
+            backupFiles.map(async (f) => {
+              const filePath = path.join(deviceBackupDir, f);
+              const stat = await fs.stat(filePath);
+              return { name: f, size: stat.size, modifiedAt: stat.mtimeMs };
+            })
+          );
+
+          return results;
+        } catch {
+          return [];
+        }
+      }),
+
+    /**
+     * Baixa o conteúdo de um arquivo de backup
+     */
+    downloadFile: localProcedure
+      .input(z.object({ deviceId: z.number().int().positive(), fileName: z.string().trim().min(1).max(200) }))
+      .query(async ({ input }) => {
+        const { getDeviceById } = await import("./db");
+        const fs = await import("node:fs/promises");
+        const path = await import("node:path");
+
+        const device = await getDeviceById(input.deviceId);
+        if (!device) throw new TRPCError({ code: "NOT_FOUND", message: "Dispositivo não encontrado" });
+
+        // Previne path traversal
+        const safeName = path.basename(input.fileName);
+        if (!safeName.startsWith("backup_") || !safeName.endsWith(".cfg")) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Nome de arquivo inválido" });
+        }
+
+        const deviceFolderName = device.name.replace(/[^a-zA-Z0-9-_]/g, "_").substring(0, 50);
+        const filePath = path.join(process.cwd(), "backup", deviceFolderName, safeName);
+
+        try {
+          const content = await fs.readFile(filePath, "utf-8");
+          return { fileName: safeName, content };
+        } catch {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo de backup não encontrado" });
+        }
       }),
   }),
 });

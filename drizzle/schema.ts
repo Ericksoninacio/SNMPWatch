@@ -86,12 +86,32 @@ export const devices = sqliteTable("devices", {
   /** Credenciais SSH para backup de configuração (cifradas). */
   sshUsername: text("sshUsername"),
   sshPasswordEncrypted: text("sshPasswordEncrypted"),
-  /** Intervalo de backup em minutos (0 = desabilitado). */
+  /** Intervalo de backup em minutos (0 = desabilitado). Mantido para compatibilidade. */
   backupIntervalMinutes: integer("backupIntervalMinutes").default(0),
+  /** Backup automático habilitado. */
+  backupAutoEnabled: integer("backupAutoEnabled", { mode: "boolean" }).default(false),
+  /** Frequência do agendamento: "daily", "weekly" ou "hourly". */
+  backupFrequency: text("backupFrequency", { enum: ["daily", "weekly", "hourly"] }).default("daily"),
+  /** Intervalo em horas para frequência "hourly" (1-168). */
+  backupHourlyInterval: integer("backupHourlyInterval").default(24),
+  /** Horário de execução para daily/weekly no formato "HH:MM" (fuso America/Cuiaba). */
+  backupScheduleTime: text("backupScheduleTime").default("02:00"),
+  /** Dia da semana para frequência "weekly" (0=Dom … 6=Sáb). */
+  backupWeeklyWeekday: integer("backupWeeklyWeekday").default(1),
+  /** Retenção: manter os últimos N backups (0 = sem limite por quantidade). */
+  backupRetentionCount: integer("backupRetentionCount").default(10),
+  /** Retenção: manter backups dos últimos X dias (0 = sem limite por idade). */
+  backupRetentionDays: integer("backupRetentionDays").default(0),
   /** Timestamp do último backup realizado. */
   lastBackupAt: timestamp("lastBackupAt"),
   /** Caminho do último arquivo de backup. */
   lastBackupPath: text("lastBackupPath"),
+  /** Status da última execução agendada: "success" | "error" | null. */
+  lastBackupStatus: text("lastBackupStatus"),
+  /** Mensagem de erro da última execução (quando status = "error"). */
+  lastBackupError: text("lastBackupError"),
+  /** Próxima execução agendada (timestamp). */
+  nextBackupAt: timestamp("nextBackupAt"),
   deviceType: text("deviceType", {
     enum: [
       "printer",
