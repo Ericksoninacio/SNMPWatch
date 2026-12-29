@@ -552,23 +552,88 @@ function EnvironmentAlertSettingsCard() {
   );
 }
 
+/**
+ * Endereços de rede do servidor (IP público + interfaces privadas). Os dados
+ * vêm das rotas REST `/api/server-network`, que consultam o IP externo no
+ * backend com cache e timeout curtos. O card é carregado de forma
+ * independente: enquanto a primeira resposta não chega, exibe apenas um
+ * placeholder leve dentro do próprio card, sem bloquear o resto da tela.
+ */
+type ServerNetworkInfo = {
+  publicIp: string | null;
+  publicIpSource: string | null;
+  publicIpCheckedAt: number | null;
+  updating: boolean;
+  localAddresses: Array<{
+    interface: string;
+    address: string;
+    netmask: string;
+    mac: string;
+  }>;
+};
+
 function ServerNetworkInfoCard() {
-  const [refreshPublicIp, setRefreshPublicIp] = useState(false);
-  const networkQuery = trpc.system.networkInfo.useQuery(
-    { refresh: refreshPublicIp },
-    {
-      refetchOnWindowFocus: false,
-      placeholderData: previousData => previousData,
-      // Não bloqueia o carregamento da página
-      enabled: true,
-      suspense: false,
-      // Considera os dados "stale" após 30s e tenta apenas 1 vez em caso de erro
-      staleTime: 30_000,
-      retry: 1,
+  const [info, setInfo] = useState<ServerNetworkInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const response = await fetch("/api/server-network", {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (!response.ok)
+          throw new Error(
+            `Falha ao carregar os endereços (HTTP ${response.status})`
+          );
+        const data = (await response.json()) as ServerNetworkInfo;
+        setInfo(data);
+        setError(null);
+      } catch (fetchError) {
+        if (controller.signal.aborted) return;
+        setError(
+          fetchError instanceof Error
+            ? fetchError.message
+            : "Não foi possível carregar os endereços de rede"
+        );
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, []);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      const response = await fetch("/api/server-network/refresh", {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok)
+        throw new Error(
+          `Falha ao atualizar o IP público (HTTP ${response.status})`
+        );
+      const data = (await response.json()) as ServerNetworkInfo;
+      setInfo(data);
+      setError(null);
+    } catch (fetchError) {
+      setError(
+        fetchError instanceof Error
+          ? fetchError.message
+          : "Não foi possível atualizar o IP público"
+      );
+    } finally {
+      setRefreshing(false);
     }
-  );
-  const info = networkQuery.data;
+  };
+
   const localAddresses = info?.localAddresses ?? [];
+  const busy = loading || refreshing;
   return (
     <Card className="rounded-2xl border-border bg-card">
       <CardHeader className="flex-row items-start justify-between gap-4 border-b border-muted px-6 py-5">
@@ -589,17 +654,10 @@ function ServerNetworkInfoCard() {
           variant="outline"
           size="sm"
           className="shrink-0 rounded-xl"
-          disabled={networkQuery.isFetching}
-          onClick={() => {
-            // Primeira mudança de input já força a consulta; cliques
-            // seguintes refazem a requisição (o servidor ignora o cache).
-            if (refreshPublicIp) void networkQuery.refetch();
-            else setRefreshPublicIp(true);
-          }}
+          disabled={busy}
+          onClick={() => void refresh()}
         >
-          <RefreshCw
-            className={`mr-2 h-4 w-4 ${networkQuery.isFetching ? "animate-spin" : ""}`}
-          />
+          <RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />
           Atualizar
         </Button>
       </CardHeader>
@@ -608,7 +666,7 @@ function ServerNetworkInfoCard() {
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             IP público
           </p>
-          {networkQuery.isLoading ? (
+          {loading && !info ? (
             <p className="mt-2 text-sm text-muted-foreground">Consultando…</p>
           ) : info?.publicIp ? (
             <>
@@ -617,16 +675,18 @@ function ServerNetworkInfoCard() {
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Fonte: {info.publicIpSource} · consultado às{" "}
-                {new Date(info.checkedAt).toLocaleTimeString("pt-BR", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {info.publicIpCheckedAt
+                  ? new Date(info.publicIpCheckedAt).toLocaleTimeString(
+                      "pt-BR",
+                      { hour: "2-digit", minute: "2-digit" }
+                    )
+                  : "—"}
               </p>
             </>
           ) : (
             <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
-              Indisponível: {info?.publicIpError ?? "sem resposta"} — verifique
-              a saída à Internet do servidor.
+              Indisponível: {error ?? "sem resposta"} — verifique a saída à
+              Internet do servidor.
             </p>
           )}
         </div>
@@ -634,7 +694,7 @@ function ServerNetworkInfoCard() {
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             IPs privados (rede local)
           </p>
-          {networkQuery.isLoading ? (
+          {loading && !info ? (
             <p className="mt-2 text-sm text-muted-foreground">Carregando…</p>
           ) : localAddresses.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">
@@ -700,9 +760,8 @@ function AiProvidersSettingsCard() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState<AiProviderFormState>(emptyAiProviderForm);
   const [addOpen, setAddOpen] = useState(false);
-  const [newForm, setNewForm] = useState<AiProviderFormState>(
-    emptyAiProviderForm
-  );
+  const [newForm, setNewForm] =
+    useState<AiProviderFormState>(emptyAiProviderForm);
   const [testResult, setTestResult] = useState<{
     provider: string;
     model: string;
@@ -866,8 +925,7 @@ function AiProvidersSettingsCard() {
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
           Cadastre provedores de IA para explicar alertas e diagnósticos já
           coletados pelo SNMPWatch. O monitoramento SNMP continua funcionando
-          sem IA. Você pode alternar qual provedor está ativo e qual é o
-          padrão.
+          sem IA. Você pode alternar qual provedor está ativo e qual é o padrão.
         </p>
       </CardHeader>
       <CardContent className="space-y-6 p-6">
@@ -915,10 +973,7 @@ function AiProvidersSettingsCard() {
                   Personalizado
                 </Button>
               </div>
-              <form
-                className="grid gap-4 md:grid-cols-2"
-                onSubmit={submitNew}
-              >
+              <form className="grid gap-4 md:grid-cols-2" onSubmit={submitNew}>
                 <div className="space-y-2 md:col-span-2">
                   <Label>Nome</Label>
                   <Input
@@ -1058,9 +1113,7 @@ function AiProvidersSettingsCard() {
                     disabled={createMutation.isPending}
                     className="rounded-xl"
                   >
-                    {createMutation.isPending
-                      ? "Salvando…"
-                      : "Salvar provedor"}
+                    {createMutation.isPending ? "Salvando…" : "Salvar provedor"}
                   </Button>
                 </DialogFooter>
               </form>
@@ -1157,7 +1210,10 @@ function AiProvidersSettingsCard() {
               <Input
                 value={form.model}
                 onChange={event =>
-                  setForm(current => ({ ...current, model: event.target.value }))
+                  setForm(current => ({
+                    ...current,
+                    model: event.target.value,
+                  }))
                 }
                 required
               />
@@ -1165,20 +1221,19 @@ function AiProvidersSettingsCard() {
             <div className="space-y-2">
               <Label>
                 Token de autenticação{" "}
-                {selected.hasToken
-                  ? "(deixe em branco para manter)"
-                  : "*"}
+                {selected.hasToken ? "(deixe em branco para manter)" : "*"}
               </Label>
               <Input
                 type="password"
                 value={form.token}
                 onChange={event =>
-                  setForm(current => ({ ...current, token: event.target.value }))
+                  setForm(current => ({
+                    ...current,
+                    token: event.target.value,
+                  }))
                 }
                 placeholder={
-                  selected.hasToken
-                    ? "Token armazenado com segurança"
-                    : "gsk_…"
+                  selected.hasToken ? "Token armazenado com segurança" : "gsk_…"
                 }
                 autoComplete="new-password"
               />
@@ -1281,7 +1336,9 @@ function AiProvidersSettingsCard() {
               <Button
                 type="button"
                 variant="outline"
-                disabled={testMutation.isPending || (!form.token && !selected.hasToken)}
+                disabled={
+                  testMutation.isPending || (!form.token && !selected.hasToken)
+                }
                 onClick={() =>
                   testMutation.mutate({
                     providerId: selected.id,
@@ -1344,7 +1401,9 @@ function AiProvidersSettingsCard() {
               {selected.lastRequestAt
                 ? ` · última: ${new Date(selected.lastRequestAt).toLocaleString("pt-BR")}`
                 : ""}
-              {selected.lastError ? ` · último erro: ${selected.lastError}` : ""}
+              {selected.lastError
+                ? ` · último erro: ${selected.lastError}`
+                : ""}
             </div>
           </form>
         )}
@@ -2408,13 +2467,7 @@ function presetOf(kind: AiProviderKind | "custom") {
   return AI_PRESETS[kind as keyof typeof AI_PRESETS] ?? AI_PRESETS.custom;
 }
 
-function ProviderRow({
-  p,
-  onEdit,
-}: {
-  p: AiProviderRow;
-  onEdit: () => void;
-}) {
+function ProviderRow({ p, onEdit }: { p: AiProviderRow; onEdit: () => void }) {
   const isActive = p.isActive && p.isDefault;
   return (
     <div
@@ -2428,18 +2481,20 @@ function ProviderRow({
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         <Bot className="h-5 w-5" />
       </div>
-      
+
       {/* Informações principais */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm text-foreground">{p.name}</span>
+          <span className="font-semibold text-sm text-foreground">
+            {p.name}
+          </span>
           {p.isDefault && (
             <Badge variant="outline" className="text-[9px] px-1.5 py-0.5">
               Padrão
             </Badge>
           )}
           {p.isActive && (
-            <Badge 
+            <Badge
               variant={isActive ? "default" : "secondary"}
               className={`text-[9px] px-1.5 py-0.5 ${
                 isActive ? "bg-emerald-600 hover:bg-emerald-700" : ""
@@ -2450,17 +2505,21 @@ function ProviderRow({
           )}
         </div>
         <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="uppercase tracking-wide font-medium">{p.provider}</span>
+          <span className="uppercase tracking-wide font-medium">
+            {p.provider}
+          </span>
           <span className="truncate max-w-[300px]">{p.apiBaseUrl}</span>
         </div>
       </div>
-      
+
       {/* Status e ações */}
       <div className="flex items-center gap-4">
         <div className="text-right">
           <div
             className={`text-xs font-semibold ${
-              p.hasToken ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
+              p.hasToken
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-muted-foreground"
             }`}
           >
             {p.hasToken ? "✓ Token" : "○ Sem token"}
@@ -2516,19 +2575,23 @@ function AddProviderButton({
 function AiSettingsPanel() {
   const aiList = trpc.ai.providers.useQuery();
   const utils = trpc.useUtils();
-  
-  const [editingProvider, setEditingProvider] = useState<AiProviderRow | null>(null);
+
+  const [editingProvider, setEditingProvider] = useState<AiProviderRow | null>(
+    null
+  );
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-  const [availableModels, setAvailableModels] = useState<Array<{
-    id: string;
-    name: string;
-    suggestedConfig?: {
-      temperature: number;
-      topP: number;
-      maxCompletionTokens: number;
-      extraPayloadJson: string | null;
-    };
-  }>>([]);
+  const [availableModels, setAvailableModels] = useState<
+    Array<{
+      id: string;
+      name: string;
+      suggestedConfig?: {
+        temperature: number;
+        topP: number;
+        maxCompletionTokens: number;
+        extraPayloadJson: string | null;
+      };
+    }>
+  >([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
 
   const saveAi = trpc.ai.save.useMutation({
@@ -2615,51 +2678,64 @@ function AiSettingsPanel() {
     : presetOf(form.provider as AiProviderKind);
   const defaultProvider = providers.find(p => p.isDefault);
 
-  const fetchModels = async (apiBaseUrl: string, token?: string, hasStoredToken?: boolean) => {
+  const fetchModels = async (
+    apiBaseUrl: string,
+    token?: string,
+    hasStoredToken?: boolean
+  ) => {
     if (!apiBaseUrl.trim()) {
       setAvailableModels([]);
       return;
     }
-    
+
     console.log("Buscando modelos para:", apiBaseUrl);
     setIsLoadingModels(true);
     try {
       const url = new URL("/api/trpc/ai.listModels", window.location.origin);
-      url.searchParams.set("input", JSON.stringify({ 
-        apiBaseUrl: apiBaseUrl.trim(), 
-        token: token?.trim(),
-        hasStoredToken 
-      }));
-      
+      url.searchParams.set(
+        "input",
+        JSON.stringify({
+          apiBaseUrl: apiBaseUrl.trim(),
+          token: token?.trim(),
+          hasStoredToken,
+        })
+      );
+
       const response = await fetch(url.toString(), {
-        headers: { "Accept": "application/json" },
+        headers: { Accept: "application/json" },
         credentials: "include",
       });
-      
+
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      
-      const data = await response.json() as { 
-        result?: { 
-          data?: { 
-            json?: { 
-              models?: Array<{ id: string; name: string; suggestedConfig?: any }>;
+
+      const data = (await response.json()) as {
+        result?: {
+          data?: {
+            json?: {
+              models?: Array<{
+                id: string;
+                name: string;
+                suggestedConfig?: any;
+              }>;
               requiresToken?: boolean;
-            } 
-          } 
-        } 
+            };
+          };
+        };
       };
-      
+
       const result = data.result?.data?.json;
       console.log("Resultado da busca de modelos:", result);
-      
+
       if (result?.requiresToken) {
         setAvailableModels([]);
-        toast.info("Este provedor requer um token de autenticação para listar os modelos");
+        toast.info(
+          "Este provedor requer um token de autenticação para listar os modelos"
+        );
         return;
       }
-      
+
       const models = result?.models || [];
       console.log("Modelos encontrados:", models.length);
       setAvailableModels(models);
@@ -2844,7 +2920,7 @@ function AiSettingsPanel() {
               Adicionar provedor
             </Button>
           </div>
-          
+
           {providers.length > 0 && (
             <div className="space-y-2">
               {providers.map(p => (
@@ -2867,7 +2943,8 @@ function AiSettingsPanel() {
             <DialogHeader>
               <DialogTitle>Adicionar novo provedor de IA</DialogTitle>
               <DialogDescription>
-                Configure um novo provedor de inteligência artificial para o SNMPWatch
+                Configure um novo provedor de inteligência artificial para o
+                SNMPWatch
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -2908,424 +2985,492 @@ function AiSettingsPanel() {
         </Dialog>
 
         {/* Dialog de edição */}
-        <Dialog open={Boolean(editingProvider)} onOpenChange={(open) => {
-          if (!open) {
-            setEditingProvider(null);
-            setSelectedId(null);
-          }
-        }}>
+        <Dialog
+          open={Boolean(editingProvider)}
+          onOpenChange={open => {
+            if (!open) {
+              setEditingProvider(null);
+              setSelectedId(null);
+            }
+          }}
+        >
           <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[700px]">
             {editingProvider && selected && (
               <>
                 <DialogHeader>
-                  <DialogTitle>Editar provedor: {editingProvider.name}</DialogTitle>
+                  <DialogTitle>
+                    Editar provedor: {editingProvider.name}
+                  </DialogTitle>
                   <DialogDescription>
-                    Configure as credenciais e parâmetros de inferência deste provedor
+                    Configure as credenciais e parâmetros de inferência deste
+                    provedor
                   </DialogDescription>
                 </DialogHeader>
-                
-                <div className="space-y-6 py-4">
-            {/* Status badges */}
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Badge variant={selected.isDefault ? "default" : "outline"}>
-                {selected.isDefault ? "Padrão" : "Configurado"}
-              </Badge>
-              <Badge variant={selected.isActive ? "default" : "secondary"}>
-                {selected.isActive ? "Ativo" : "Inativo"}
-              </Badge>
-              <Badge variant="outline">
-                {selected.hasToken ? "Com token" : "Sem token"}
-              </Badge>
-            </div>
 
-            <form
-              id="ai-form"
-              className="space-y-6"
-              onSubmit={handleSave}
-            >
-              {/* Seção 1: Conexão e credenciais */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground border-b border-border pb-2">
-                  Conexão e credenciais
-                </h3>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Provedor</Label>
-                    <Input
-                      value={form.provider}
-                      onChange={event =>
-                        setForm({ ...form, provider: event.target.value })
-                      }
-                      required
-                    />
-                    <p className="text-[10px] text-muted-foreground">
-                      groq · nvidia · custom
-                    </p>
+                <div className="space-y-6 py-4">
+                  {/* Status badges */}
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <Badge variant={selected.isDefault ? "default" : "outline"}>
+                      {selected.isDefault ? "Padrão" : "Configurado"}
+                    </Badge>
+                    <Badge
+                      variant={selected.isActive ? "default" : "secondary"}
+                    >
+                      {selected.isActive ? "Ativo" : "Inativo"}
+                    </Badge>
+                    <Badge variant="outline">
+                      {selected.hasToken ? "Com token" : "Sem token"}
+                    </Badge>
                   </div>
-                  <div className="space-y-2">
-                    <Label>Nome de exibição</Label>
-                    <Input
-                      value={form.name}
-                      onChange={event =>
-                        setForm({ ...form, name: event.target.value })
-                      }
-                      placeholder="ex.: Groq ou NVIDIA Qwen"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label>Endereço da API</Label>
-                    <Input
-                      value={form.apiBaseUrl}
-                      onChange={event =>
-                        setForm({ ...form, apiBaseUrl: event.target.value })
-                      }
-                      placeholder={preset.apiBaseUrl}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <div className="flex items-center justify-between">
-                      <Label>Modelo</Label>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isLoadingModels || !form.apiBaseUrl.trim()}
-                        onClick={() => fetchModels(form.apiBaseUrl, form.token.trim() || undefined, selected?.hasToken)}
-                      >
-                        {isLoadingModels ? (
-                          <>
-                            <div className="mr-2 h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                            Carregando...
-                          </>
-                        ) : (
-                          "Buscar modelos"
-                        )}
-                      </Button>
-                    </div>
-                    {isLoadingModels ? (
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                        Carregando modelos...
-                      </div>
-                    ) : availableModels.length > 0 ? (
-                      <>
-                        <div className="relative">
-                          <select
-                            value={form.model}
-                            onChange={event => {
-                              const selectedModelId = event.target.value;
-                              const selectedModel = availableModels.find(m => m.id === selectedModelId);
-                              
-                              // Atualiza o modelo e aplica sugestões se disponíveis
-                              setForm(prev => ({
-                                ...prev,
-                                model: selectedModelId,
-                                ...(selectedModel?.suggestedConfig && {
-                                  temperature: String(selectedModel.suggestedConfig.temperature),
-                                  topP: String(selectedModel.suggestedConfig.topP),
-                                  maxTokens: String(selectedModel.suggestedConfig.maxCompletionTokens),
-                                  extraPayloadJson: selectedModel.suggestedConfig.extraPayloadJson || "",
-                                }),
-                              }));
-                            }}
-                            className="flex h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+
+                  <form
+                    id="ai-form"
+                    className="space-y-6"
+                    onSubmit={handleSave}
+                  >
+                    {/* Seção 1: Conexão e credenciais */}
+                    <div className="space-y-4">
+                      <h3 className="text-sm font-semibold text-foreground border-b border-border pb-2">
+                        Conexão e credenciais
+                      </h3>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label>Provedor</Label>
+                          <Input
+                            value={form.provider}
+                            onChange={event =>
+                              setForm({ ...form, provider: event.target.value })
+                            }
                             required
-                            multiple={false}
-                            size={8}
-                          >
-                            <option value="">Selecione um modelo...</option>
-                            {availableModels.map(model => (
-                              <option key={model.id} value={model.id}>
-                                {model.name}
-                              </option>
-                            ))}
-                          </select>
+                          />
+                          <p className="text-[10px] text-muted-foreground">
+                            groq · nvidia · custom
+                          </p>
                         </div>
-                        <p className="text-[10px] text-muted-foreground">
-                          {availableModels.length} modelos disponíveis · Sugestões de configuração aplicadas automaticamente
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <Input
-                          value={form.model}
-                          onChange={event =>
-                            setForm({ ...form, model: event.target.value })
-                          }
-                          placeholder={preset.model}
-                          required
-                        />
-                        <p className="text-[10px] text-muted-foreground">
-                          Digite o nome do modelo ou clique em "Buscar modelos" para ver a lista
-                        </p>
-                      </>
-                    )}
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label>
-                      Token de autenticação{" "}
-                      {selected.hasToken ? "(deixe em branco para manter)" : "*"}
-                    </Label>
-                    <div className="flex gap-2">
-                      <Input
-                        type="password"
-                        value={form.token}
-                        onChange={event =>
-                          setForm({ ...form, token: event.target.value })
-                        }
-                        placeholder={
-                          selected.hasToken
-                            ? "Token armazenado com segurança"
-                            : preset.tokenPlaceholder
-                        }
-                        autoComplete="new-password"
-                        className="flex-1"
-                      />
-                      {form.token.trim() && (
+                        <div className="space-y-2">
+                          <Label>Nome de exibição</Label>
+                          <Input
+                            value={form.name}
+                            onChange={event =>
+                              setForm({ ...form, name: event.target.value })
+                            }
+                            placeholder="ex.: Groq ou NVIDIA Qwen"
+                            required
+                          />
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                          <Label>Endereço da API</Label>
+                          <Input
+                            value={form.apiBaseUrl}
+                            onChange={event =>
+                              setForm({
+                                ...form,
+                                apiBaseUrl: event.target.value,
+                              })
+                            }
+                            placeholder={preset.apiBaseUrl}
+                            required
+                          />
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                          <div className="flex items-center justify-between">
+                            <Label>Modelo</Label>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={
+                                isLoadingModels || !form.apiBaseUrl.trim()
+                              }
+                              onClick={() =>
+                                fetchModels(
+                                  form.apiBaseUrl,
+                                  form.token.trim() || undefined,
+                                  selected?.hasToken
+                                )
+                              }
+                            >
+                              {isLoadingModels ? (
+                                <>
+                                  <div className="mr-2 h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                  Carregando...
+                                </>
+                              ) : (
+                                "Buscar modelos"
+                              )}
+                            </Button>
+                          </div>
+                          {isLoadingModels ? (
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                              <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                              Carregando modelos...
+                            </div>
+                          ) : availableModels.length > 0 ? (
+                            <>
+                              <div className="relative">
+                                <select
+                                  value={form.model}
+                                  onChange={event => {
+                                    const selectedModelId = event.target.value;
+                                    const selectedModel = availableModels.find(
+                                      m => m.id === selectedModelId
+                                    );
+
+                                    // Atualiza o modelo e aplica sugestões se disponíveis
+                                    setForm(prev => ({
+                                      ...prev,
+                                      model: selectedModelId,
+                                      ...(selectedModel?.suggestedConfig && {
+                                        temperature: String(
+                                          selectedModel.suggestedConfig
+                                            .temperature
+                                        ),
+                                        topP: String(
+                                          selectedModel.suggestedConfig.topP
+                                        ),
+                                        maxTokens: String(
+                                          selectedModel.suggestedConfig
+                                            .maxCompletionTokens
+                                        ),
+                                        extraPayloadJson:
+                                          selectedModel.suggestedConfig
+                                            .extraPayloadJson || "",
+                                      }),
+                                    }));
+                                  }}
+                                  className="flex h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                  required
+                                  multiple={false}
+                                  size={8}
+                                >
+                                  <option value="">
+                                    Selecione um modelo...
+                                  </option>
+                                  {availableModels.map(model => (
+                                    <option key={model.id} value={model.id}>
+                                      {model.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <p className="text-[10px] text-muted-foreground">
+                                {availableModels.length} modelos disponíveis ·
+                                Sugestões de configuração aplicadas
+                                automaticamente
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <Input
+                                value={form.model}
+                                onChange={event =>
+                                  setForm({
+                                    ...form,
+                                    model: event.target.value,
+                                  })
+                                }
+                                placeholder={preset.model}
+                                required
+                              />
+                              <p className="text-[10px] text-muted-foreground">
+                                Digite o nome do modelo ou clique em "Buscar
+                                modelos" para ver a lista
+                              </p>
+                            </>
+                          )}
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                          <Label>
+                            Token de autenticação{" "}
+                            {selected.hasToken
+                              ? "(deixe em branco para manter)"
+                              : "*"}
+                          </Label>
+                          <div className="flex gap-2">
+                            <Input
+                              type="password"
+                              value={form.token}
+                              onChange={event =>
+                                setForm({ ...form, token: event.target.value })
+                              }
+                              placeholder={
+                                selected.hasToken
+                                  ? "Token armazenado com segurança"
+                                  : preset.tokenPlaceholder
+                              }
+                              autoComplete="new-password"
+                              className="flex-1"
+                            />
+                            {form.token.trim() && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isLoadingModels}
+                                onClick={() =>
+                                  fetchModels(
+                                    form.apiBaseUrl,
+                                    form.token.trim(),
+                                    selected?.hasToken
+                                  )
+                                }
+                              >
+                                {isLoadingModels ? "..." : "Buscar modelos"}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Seção 2: Parâmetros de inferência */}
+                    <div className="space-y-4">
+                      <h3 className="text-sm font-semibold text-foreground border-b border-border pb-2">
+                        Parâmetros de inferência
+                      </h3>
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label>Temperatura</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="2"
+                            step="0.1"
+                            value={form.temperature}
+                            onChange={event =>
+                              setForm({
+                                ...form,
+                                temperature: event.target.value,
+                              })
+                            }
+                          />
+                          <p className="text-[10px] text-muted-foreground">
+                            0 a 2 (maior = mais criativo)
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>top_p</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="1"
+                            step="0.01"
+                            value={form.topP}
+                            onChange={event =>
+                              setForm({ ...form, topP: event.target.value })
+                            }
+                            placeholder="1"
+                          />
+                          <p className="text-[10px] text-muted-foreground">
+                            0 a 1 (sampling nucleus)
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Limite de tokens</Label>
+                          <Input
+                            type="number"
+                            min="128"
+                            max="8192"
+                            step="1"
+                            value={form.maxTokens}
+                            onChange={event =>
+                              setForm({
+                                ...form,
+                                maxTokens: event.target.value,
+                              })
+                            }
+                          />
+                          <p className="text-[10px] text-muted-foreground">
+                            128 a 8192 tokens
+                          </p>
+                        </div>
+                        <div className="space-y-2 md:col-span-3">
+                          <Label>Parâmetros extras (JSON)</Label>
+                          <Textarea
+                            value={form.extraPayloadJson}
+                            onChange={event =>
+                              setForm({
+                                ...form,
+                                extraPayloadJson: event.target.value,
+                              })
+                            }
+                            placeholder='ex.: { "chat_template_kwargs": { "enable_thinking": true } }'
+                            className="h-24 font-mono text-xs"
+                          />
+                          <p className="text-[10px] text-muted-foreground">
+                            Enviado no payload da requisição (ex.:
+                            chat_template_kwargs da NVIDIA).
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Seção 3: Status e ações */}
+                    <div className="space-y-4">
+                      <h3 className="text-sm font-semibold text-foreground border-b border-border pb-2">
+                        Status e ações
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={form.isActive}
+                            onCheckedChange={checked =>
+                              setForm({ ...form, isActive: checked })
+                            }
+                            aria-label="Habilitar provedor de IA"
+                          />
+                          <Label htmlFor="ai-active" className="cursor-pointer">
+                            Provedor ativo
+                          </Label>
+                        </div>
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={isLoadingModels}
-                          onClick={() => fetchModels(form.apiBaseUrl, form.token.trim(), selected?.hasToken)}
+                          onClick={() =>
+                            setDefaultAi.mutate({ providerId: selected.id })
+                          }
+                          disabled={
+                            setDefaultAi.isPending || selected.isDefault
+                          }
                         >
-                          {isLoadingModels ? "..." : "Buscar modelos"}
+                          {setDefaultAi.isPending
+                            ? "Definindo…"
+                            : "Definir como padrão"}
                         </Button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Barra de ações */}
+                  <div className="space-y-4 border-t border-border pt-4">
+                    {/* Ações principais */}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        type="submit"
+                        disabled={saveAi.isPending}
+                        className="rounded-xl"
+                        form="ai-form"
+                      >
+                        {saveAi.isPending ? "Salvando…" : "Salvar configuração"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={
+                          testAi.isPending ||
+                          (!form.token && !selected.hasToken)
+                        }
+                        onClick={handleTest}
+                      >
+                        {testAi.isPending ? "Testando…" : "Testar conexão"}
+                      </Button>
+                    </div>
+
+                    {/* Ações destrutivas */}
+                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={removeTokenAi.isPending || !selected.hasToken}
+                        onClick={handleRemoveToken}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        {removeTokenAi.isPending
+                          ? "Removendo…"
+                          : "Remover credencial"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={deleteAi.isPending}
+                        onClick={handleDelete}
+                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                      >
+                        {deleteAi.isPending ? "Excluindo…" : "Excluir provedor"}
+                      </Button>
+                    </div>
+
+                    {/* Nota de segurança */}
+                    <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                      <strong>Segurança:</strong> O token nunca é exibido,
+                      enviado ao navegador após salvar ou registrado nos logs.
+                    </div>
+                  </div>
+
+                  {/* Resultados do teste de conexão */}
+                  {(testResult || testError) && (
+                    <div className="space-y-3">
+                      {testResult && (
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-100">
+                          <div className="flex items-center gap-2 mb-2">
+                            <div className="h-2 w-2 rounded-full bg-emerald-600 animate-pulse" />
+                            <p className="font-semibold">
+                              Conexão estabelecida
+                            </p>
+                          </div>
+                          <div className="space-y-1 text-xs">
+                            <p>
+                              <strong>Provedor:</strong> {testResult.provider}
+                            </p>
+                            <p>
+                              <strong>Modelo:</strong> {testResult.model}
+                            </p>
+                            <p>
+                              <strong>Tempo:</strong> {testResult.durationMs} ms
+                            </p>
+                          </div>
+                          <div className="mt-3 rounded-lg bg-white/50 p-3 dark:bg-black/20">
+                            <p className="text-xs font-semibold mb-1">
+                              Resposta recebida:
+                            </p>
+                            <p className="whitespace-pre-line text-xs leading-relaxed">
+                              {testResult.response}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {testError && (
+                        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-950 dark:border-red-800 dark:bg-red-950/20 dark:text-red-100">
+                          <div className="flex items-center gap-2 mb-2">
+                            <div className="h-2 w-2 rounded-full bg-red-600" />
+                            <p className="font-semibold">Falha na conexão</p>
+                          </div>
+                          <p className="whitespace-pre-line text-xs leading-relaxed">
+                            {testError}
+                          </p>
+                        </div>
                       )}
                     </div>
-                  </div>
-                </div>
-              </div>
+                  )}
 
-              {/* Seção 2: Parâmetros de inferência */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground border-b border-border pb-2">
-                  Parâmetros de inferência
-                </h3>
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="space-y-2">
-                    <Label>Temperatura</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="2"
-                      step="0.1"
-                      value={form.temperature}
-                      onChange={event =>
-                        setForm({ ...form, temperature: event.target.value })
-                      }
-                    />
-                    <p className="text-[10px] text-muted-foreground">
-                      0 a 2 (maior = mais criativo)
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>top_p</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="1"
-                      step="0.01"
-                      value={form.topP}
-                      onChange={event =>
-                        setForm({ ...form, topP: event.target.value })
-                      }
-                      placeholder="1"
-                    />
-                    <p className="text-[10px] text-muted-foreground">
-                      0 a 1 (sampling nucleus)
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Limite de tokens</Label>
-                    <Input
-                      type="number"
-                      min="128"
-                      max="8192"
-                      step="1"
-                      value={form.maxTokens}
-                      onChange={event =>
-                        setForm({ ...form, maxTokens: event.target.value })
-                      }
-                    />
-                    <p className="text-[10px] text-muted-foreground">
-                      128 a 8192 tokens
-                    </p>
-                  </div>
-                  <div className="space-y-2 md:col-span-3">
-                    <Label>Parâmetros extras (JSON)</Label>
-                    <Textarea
-                      value={form.extraPayloadJson}
-                      onChange={event =>
-                        setForm({ ...form, extraPayloadJson: event.target.value })
-                      }
-                      placeholder='ex.: { "chat_template_kwargs": { "enable_thinking": true } }'
-                      className="h-24 font-mono text-xs"
-                    />
-                    <p className="text-[10px] text-muted-foreground">
-                      Enviado no payload da requisição (ex.: chat_template_kwargs da
-                      NVIDIA).
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Seção 3: Status e ações */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground border-b border-border pb-2">
-                  Status e ações
-                </h3>
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      checked={form.isActive}
-                      onCheckedChange={checked =>
-                        setForm({ ...form, isActive: checked })
-                      }
-                      aria-label="Habilitar provedor de IA"
-                    />
-                    <Label htmlFor="ai-active" className="cursor-pointer">
-                      Provedor ativo
-                    </Label>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setDefaultAi.mutate({ providerId: selected.id })
-                    }
-                    disabled={setDefaultAi.isPending || selected.isDefault}
-                  >
-                    {setDefaultAi.isPending
-                      ? "Definindo…"
-                      : "Definir como padrão"}
-                  </Button>
-                </div>
-              </div>
-            </form>
-
-            {/* Barra de ações */}
-            <div className="space-y-4 border-t border-border pt-4">
-              {/* Ações principais */}
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="submit"
-                  disabled={saveAi.isPending}
-                  className="rounded-xl"
-                  form="ai-form"
-                >
-                  {saveAi.isPending ? "Salvando…" : "Salvar configuração"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={
-                    testAi.isPending || (!form.token && !selected.hasToken)
-                  }
-                  onClick={handleTest}
-                >
-                  {testAi.isPending ? "Testando…" : "Testar conexão"}
-                </Button>
-              </div>
-
-              {/* Ações destrutivas */}
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={removeTokenAi.isPending || !selected.hasToken}
-                  onClick={handleRemoveToken}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  {removeTokenAi.isPending ? "Removendo…" : "Remover credencial"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={deleteAi.isPending}
-                  onClick={handleDelete}
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                >
-                  {deleteAi.isPending ? "Excluindo…" : "Excluir provedor"}
-                </Button>
-              </div>
-
-              {/* Nota de segurança */}
-              <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                <strong>Segurança:</strong> O token nunca é exibido, enviado ao
-                navegador após salvar ou registrado nos logs.
-              </div>
-            </div>
-
-            {/* Resultados do teste de conexão */}
-            {(testResult || testError) && (
-              <div className="space-y-3">
-                {testResult && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-100">
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className="h-2 w-2 rounded-full bg-emerald-600 animate-pulse" />
-                      <p className="font-semibold">Conexão estabelecida</p>
+                  {/* Histórico de uso */}
+                  <div className="rounded-xl border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between">
+                      <span>
+                        {selected.requestCount
+                          ? `${selected.requestCount} requisição(ões) registrada(s)`
+                          : "Nenhuma requisição de IA registrada ainda."}
+                      </span>
+                      {selected.lastRequestAt && (
+                        <span className="text-[10px]">
+                          Última:{" "}
+                          {new Date(selected.lastRequestAt).toLocaleString(
+                            "pt-BR"
+                          )}
+                        </span>
+                      )}
                     </div>
-                    <div className="space-y-1 text-xs">
-                      <p>
-                        <strong>Provedor:</strong> {testResult.provider}
-                      </p>
-                      <p>
-                        <strong>Modelo:</strong> {testResult.model}
-                      </p>
-                      <p>
-                        <strong>Tempo:</strong> {testResult.durationMs} ms
-                      </p>
-                    </div>
-                    <div className="mt-3 rounded-lg bg-white/50 p-3 dark:bg-black/20">
-                      <p className="text-xs font-semibold mb-1">Resposta recebida:</p>
-                      <p className="whitespace-pre-line text-xs leading-relaxed">
-                        {testResult.response}
-                      </p>
-                    </div>
+                    {selected.lastError && (
+                      <div className="mt-2 text-[10px] text-red-600 dark:text-red-400">
+                        Último erro: {selected.lastError}
+                      </div>
+                    )}
                   </div>
-                )}
-                {testError && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-950 dark:border-red-800 dark:bg-red-950/20 dark:text-red-100">
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className="h-2 w-2 rounded-full bg-red-600" />
-                      <p className="font-semibold">Falha na conexão</p>
-                    </div>
-                    <p className="whitespace-pre-line text-xs leading-relaxed">
-                      {testError}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+                </div>
 
-            {/* Histórico de uso */}
-            <div className="rounded-xl border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
-              <div className="flex items-center justify-between">
-                <span>
-                  {selected.requestCount
-                    ? `${selected.requestCount} requisição(ões) registrada(s)`
-                    : "Nenhuma requisição de IA registrada ainda."}
-                </span>
-                {selected.lastRequestAt && (
-                  <span className="text-[10px]">
-                    Última: {new Date(selected.lastRequestAt).toLocaleString("pt-BR")}
-                  </span>
-                )}
-              </div>
-              {selected.lastError && (
-                <div className="mt-2 text-[10px] text-red-600 dark:text-red-400">
-                  Último erro: {selected.lastError}
-                </div>
-              )}
-            </div>
-                </div>
-                
                 <DialogFooter>
                   <Button
                     type="button"

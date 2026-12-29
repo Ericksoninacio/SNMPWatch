@@ -4,9 +4,18 @@ import os from "node:os";
  * Informações de rede do próprio servidor SNMPWatch: IP público (visto pela
  * internet, consultado em serviço externo) e IPs privados das interfaces de
  * rede. Usado na tela de Configurações para consulta rápida.
+ *
+ * Toda a consulta é feita no servidor, de forma assíncrona e não-bloqueante:
+ * o cache em memória devolve o último IP conhecido imediatamente e dispara a
+ * reconsulta em background quando o TTL expira, sem travar a resposta.
  */
 
 const IPV4_REGEX = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+/** Timeout curto da chamada externa ao serviço de IP público. */
+const PUBLIC_IP_TIMEOUT_MS = 3_000;
+/** TTL do cache do IP público (5 minutos). */
+const PUBLIC_IP_CACHE_TTL_MS = 5 * 60_000;
 
 export type LocalAddressInfo = {
   /** Nome da interface no sistema (ex.: Ethernet, Wi-Fi, vEthernet). */
@@ -79,7 +88,7 @@ export async function fetchPublicIpv4(
     url: string,
     init?: { signal?: AbortSignal }
   ) => Promise<ResponseLike>,
-  timeoutMs = 8000
+  timeoutMs = PUBLIC_IP_TIMEOUT_MS
 ): Promise<PublicIpResult> {
   let lastError = "serviço indisponível";
   for (const service of PUBLIC_IP_SERVICES) {
@@ -107,28 +116,118 @@ export async function fetchPublicIpv4(
   return { ip: null, error: lastError };
 }
 
-const PUBLIC_IP_CACHE_TTL_MS = 5 * 60_000;
-let cachedPublicIp: { result: PublicIpResult; at: number } | null = null;
+/**
+ * Estado do cache do IP público:
+ * - `result`: último resultado conhecido (mantido mesmo após falhas, para
+ *   não perder o IP válido já consultado);
+ * - `at`: data/hora da última consulta bem-sucedida;
+ * - `inFlight`: promise da atualização em andamento (evita disparar consultas
+ *   simultâneas ao serviço externo).
+ */
+type PublicIpCache = {
+  result: PublicIpResult | null;
+  at: number | null;
+  inFlight: Promise<void> | null;
+};
+
+const publicIpCache: PublicIpCache = {
+  result: null,
+  at: null,
+  inFlight: null,
+};
+
+function isCacheValid(): boolean {
+  return (
+    publicIpCache.at !== null &&
+    Date.now() - publicIpCache.at < PUBLIC_IP_CACHE_TTL_MS
+  );
+}
 
 /**
- * IP público com cache de 5 minutos (evita martelar o serviço externo a cada
- * abertura da tela). `refresh: true` força uma nova consulta.
+ * Dispara (ou reaproveita) a atualização em background do IP público. Nunca
+ * rejeita: falhas de rede/timeout mantêm o último resultado válido em cache.
  */
-export async function getPublicIpv4(options?: {
-  refresh?: boolean;
-}): Promise<PublicIpResult> {
-  if (
-    !options?.refresh &&
-    cachedPublicIp &&
-    Date.now() - cachedPublicIp.at < PUBLIC_IP_CACHE_TTL_MS
-  )
-    return cachedPublicIp.result;
-  const result = await fetchPublicIpv4(fetch);
-  cachedPublicIp = { result, at: Date.now() };
-  return result;
+export function ensurePublicIpRefresh(
+  fetcher?: (
+    url: string,
+    init?: { signal?: AbortSignal }
+  ) => Promise<ResponseLike>
+): Promise<void> {
+  if (publicIpCache.inFlight) return publicIpCache.inFlight;
+  const refresh = (async () => {
+    try {
+      const result = await fetchPublicIpv4(fetcher ?? fetch);
+      if (result.ip !== null) {
+        // Sucesso: armazena e renova o TTL.
+        publicIpCache.result = result;
+        publicIpCache.at = Date.now();
+      } else if (publicIpCache.result === null) {
+        // Sem cache ainda: registra o motivo da falha (o IP permanece null).
+        publicIpCache.result = result;
+      }
+      // Falha com cache anterior presente: mantém o último IP válido.
+    } catch (error) {
+      console.warn("[NetworkInfo] Falha ao atualizar o IP público:", error);
+    } finally {
+      publicIpCache.inFlight = null;
+    }
+  })();
+  publicIpCache.inFlight = refresh;
+  return refresh;
+}
+
+export type ServerNetworkInfo = {
+  /** Último IP público conhecido (null enquanto a primeira consulta não conclui). */
+  publicIp: string | null;
+  /** Fonte da última consulta bem-sucedida (ex.: "api.ipify.org"). */
+  publicIpSource: string | null;
+  /** Data/hora (epoch ms) da última consulta bem-sucedida. */
+  publicIpCheckedAt: number | null;
+  /** Indica se uma atualização está em andamento. */
+  updating: boolean;
+  /** IPs privados (não-loopback, sem link-local) das interfaces locais. */
+  localAddresses: LocalAddressInfo[];
+};
+
+/**
+ * Retorna imediatamente o estado atual do cache (IP, fonte, horário, `updating`
+ * e IPs privados) sem efetuar nenhuma chamada externa. Se o cache estiver
+ * ausente ou expirado (TTL > 5 min), dispara a atualização em background SEM
+ * bloquear a resposta.
+ */
+export function getServerNetworkInfo(): ServerNetworkInfo {
+  if (!isCacheValid()) void ensurePublicIpRefresh();
+  const result = publicIpCache.result;
+  return {
+    publicIp: result?.ip ?? null,
+    publicIpSource: result && "source" in result ? result.source : null,
+    publicIpCheckedAt: publicIpCache.at,
+    updating: publicIpCache.inFlight !== null,
+    localAddresses: listLocalIpv4Addresses(),
+  };
+}
+
+/**
+ * Força uma reconsulta imediata do IP público (com o mesmo timeout curto) e
+ * devolve os dados atualizados. Falhas mantêm o último IP válido em cache e
+ * não quebram a resposta.
+ */
+export async function refreshServerNetworkInfo(): Promise<ServerNetworkInfo> {
+  await ensurePublicIpRefresh();
+  return getServerNetworkInfo();
+}
+
+/**
+ * Pré-aquece o cache do IP público ao iniciar o servidor (não bloqueante).
+ */
+export function warmUpPublicIpCache(): void {
+  if (isCacheValid() || publicIpCache.inFlight) return;
+  void ensurePublicIpRefresh();
 }
 
 /** Testes: limpa o cache do IP público. */
 export function resetPublicIpCache() {
-  cachedPublicIp = null;
+  publicIpCache.result = null;
+  publicIpCache.at = null;
+  publicIpCache.inFlight = null;
 }

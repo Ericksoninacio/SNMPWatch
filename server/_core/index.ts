@@ -9,12 +9,18 @@ import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { ensureLocalAdmin, getDb, migrateGroqAiSettingsToProviders } from "../db";
+import {
+  ensureLocalAdmin,
+  getDb,
+  migrateGroqAiSettingsToProviders,
+} from "../db";
 import { startPollingWorker } from "../polling";
 import { startGlpiSyncWorker } from "../glpiSync";
 import { startEnvironmentAlertWorker } from "../environmentAlerts";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../agent";
+import { registerServerNetworkRoutes } from "../serverNetworkRoutes";
+import { warmUpPublicIpCache } from "../networkInfo";
 import { sdk } from "./sdk";
 import {
   resolveSafeWhatsAppMediaFile,
@@ -61,6 +67,7 @@ async function startServer() {
       .send(publicPlatformScript());
   });
   registerAgentRoutes(app);
+  registerServerNetworkRoutes(app);
   registerOAuthRoutes(app);
   app.get("/api/whatsapp/media/:id", async (req, res) => {
     try {
@@ -114,6 +121,8 @@ async function startServer() {
   });
   server.listen(port, "0.0.0.0", () => {
     console.log(`Server listening on port ${port}`);
+    // Pré-aquece o cache do IP público (consulta em background, sem bloquear).
+    warmUpPublicIpCache();
     startPollingWorker();
     startGlpiSyncWorker();
     startEnvironmentAlertWorker();
