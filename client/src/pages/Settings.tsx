@@ -32,6 +32,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import WhatsAppSettingsPanel from "@/components/WhatsAppSettingsPanel";
+import { BackupSettingsPanel } from "@/components/BackupSettingsPanel";
 import { useTheme } from "@/contexts/ThemeContext";
 import { trpc } from "@/lib/trpc";
 import {
@@ -42,6 +43,7 @@ import { AI_PRESETS, type AiProviderKind } from "@shared/aiPresets";
 import { QRCodeSVG } from "qrcode.react";
 import {
   AlertTriangle,
+  Archive,
   ArchiveRestore,
   Bot,
   BrainCircuit,
@@ -1634,6 +1636,10 @@ export default function Settings() {
           <TabsTrigger value="whatsapp" className="rounded-lg shrink-0">
             WhatsApp
           </TabsTrigger>
+          <TabsTrigger value="backup" className="rounded-lg shrink-0">
+            <Archive className="mr-2 h-4 w-4" />
+            Backup de Switches
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="general">
           <div className="space-y-6">
@@ -2357,6 +2363,9 @@ export default function Settings() {
         </TabsContent>
         <TabsContent value="whatsapp">
           <WhatsAppSettingsPanel />
+        </TabsContent>
+        <TabsContent value="backup">
+          <BackupSettingsPanel />
         </TabsContent>
       </Tabs>
     </DashboardLayout>
