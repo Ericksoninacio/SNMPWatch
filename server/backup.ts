@@ -75,7 +75,144 @@ async function ensureBackupDirectory(): Promise<string> {
   }
 }
 
+/**
+ * Comandos conhecidos para obter a configuração em diferentes fabricantes.
+ * Tenta em ordem até obter resposta não-vazia.
+ */
+const CONFIG_COMMANDS = [
+  // Cisco / genérico
+  "show running-config",
+  "show startup-config",
+  // Huawei / 3Com
+  "display current-configuration",
+  "display saved-configuration",
+  // Intelbras / switches gerenciáveisbras
+  "show configuration",
+  "show running",
+  "show config",
+  // HP / 3Com
+  "display rom",
+  // Juniper
+  "show configuration | display set",
+  // Arista
+  "more system:running-config",
+  // Genérico curto
+  "get config",
+];
+
+/**
+ * Executa uma sequência de comandos interativos via shell SSH (não exec channel).
+ * Necessário para switches que exigem "enable" antes de "show running-config".
+ */
+async function fetchRunningConfigInteractive(
+  ip: string,
+  username: string,
+  password: string,
+  enablePassword?: string
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const conn = new SSHClient();
+    let output = "";
+    let timeout: ReturnType<typeof setTimeout>;
+    let step = 0;
+    const steps = ["enable", "show running-config"];
+
+    conn.on("ready", () => {
+      console.log(`[SSH ${ip}] Conectado. Abrindo shell interativo...`);
+      conn.shell((err, stream) => {
+        if (err) {
+          clearTimeout(timeout);
+          conn.end();
+          reject(new Error(`Erro ao abrir shell SSH: ${err.message}`));
+          return;
+        }
+
+        stream.on("data", (data: Buffer) => {
+          const chunk = data.toString("utf8");
+          output += chunk;
+
+          // Detecta prompts e envia comandos
+          // Prompts comuns: ">", "#", "switch>", "Switch#"
+          if (chunk.includes(">") && step === 0) {
+            // Modo usuário — envia "enable"
+            step = 1;
+            setTimeout(() => {
+              stream.write((enablePassword || password) + "\n");
+            }, 500);
+          } else if (chunk.includes("#") && step === 1) {
+            // Modo privilegiado — envia "show running-config"
+            step = 2;
+            setTimeout(() => {
+              stream.write("show running-config\n");
+            }, 500);
+          } else if (chunk.includes("#") && step === 2) {
+            // Já estamos no modo privilegiado — envia diretamente
+            step = 2;
+          }
+        });
+
+        stream.on("close", () => {
+          clearTimeout(timeout);
+          conn.end();
+          // Extrai apenas a configuração (remove prompts)
+          const lines = output.split("\n").filter(line => {
+            const trimmed = line.trim();
+            return !trimmed.match(/^(Switch>?#?|>|#|Password:|enable$)/i) && trimmed.length > 0;
+          });
+          const configText = lines.join("\n");
+          if (configText.length > 50) {
+            resolve(configText);
+          } else {
+            reject(new Error(`Shell interativo não retornou configuração suficiente (${configText.length} chars)`));
+          }
+        });
+
+        // Inicia o processo
+        setTimeout(() => {
+          stream.write(password + "\n");
+        }, 1000);
+      });
+    });
+
+    conn
+      .on("error", (err: Error) => {
+        clearTimeout(timeout);
+        reject(new Error(`Erro SSH: ${err.message}`));
+      })
+      .connect({
+        host: ip,
+        port: 22,
+        username,
+        password,
+        readyTimeout: 10000,
+        keepaliveInterval: 5000,
+      });
+
+    timeout = setTimeout(() => {
+      conn.end();
+      reject(new Error("Timeout no shell SSH (20s)"));
+    }, 20000);
+  });
+}
+
 async function fetchRunningConfig(
+  ip: string,
+  username: string,
+  password: string
+): Promise<string> {
+  // Tenta primeiro via exec channel (funciona em switches Cisco e similares)
+  try {
+    const result = await fetchRunningConfigExec(ip, username, password);
+    if (result.trim().length > 50) return result;
+  } catch {
+    // Se falhar, tenta via shell interativo (Intelbras, etc.)
+  }
+
+  // Fallback: shell interativo com "enable"
+  return fetchRunningConfigInteractive(ip, username, password);
+}
+
+async function fetchRunningConfigExec(
   ip: string,
   username: string,
   password: string
@@ -83,33 +220,53 @@ async function fetchRunningConfig(
   return new Promise((resolve, reject) => {
     const conn = new SSHClient();
     let config = "";
+    let commandIndex = 0;
     let timeout: ReturnType<typeof setTimeout>;
+    let stderrOutput = "";
 
-    conn
-      .on("ready", () => {
-        conn.exec("show running-config", (err, stream) => {
-          if (err) {
-            conn.end();
-            reject(err);
-            return;
-          }
-          if (!stream) {
-            conn.end();
-            reject(new Error("Stream SSH não retornado"));
-            return;
-          }
-          stream.on("close", () => {
+    function tryNextCommand() {
+      if (commandIndex >= CONFIG_COMMANDS.length) {
+        clearTimeout(timeout);
+        conn.end();
+        reject(new Error(
+          `Comandos exec testados não retornaram configuração. Stderr: ${stderrOutput.slice(0, 200) || "vazio"}`
+        ));
+        return;
+      }
+
+      const cmd = CONFIG_COMMANDS[commandIndex];
+      console.log(`[SSH ${ip}] Exec: ${cmd}`);
+      commandIndex++;
+
+      conn.exec(cmd, (err, s) => {
+        if (err || !s) {
+          tryNextCommand();
+          return;
+        }
+
+        let cmdOutput = "";
+        s.on("data", (data: Buffer) => {
+          cmdOutput += data.toString("utf8");
+          config += data.toString("utf8");
+        });
+        s.stderr?.on("data", (data: Buffer) => {
+          stderrOutput += data.toString("utf8");
+        });
+        s.on("close", () => {
+          if (cmdOutput.trim().length > 50 && !cmdOutput.includes("not found")) {
             clearTimeout(timeout);
             conn.end();
             resolve(config);
-          });
-          stream.on("data", (data: Buffer) => {
-            config += data.toString("utf8");
-          });
-          stream.stderr?.on("data", (data: Buffer) => {
-            console.error("SSH stderr:", data.toString());
-          });
+          } else {
+            tryNextCommand();
+          }
         });
+      });
+    }
+
+    conn
+      .on("ready", () => {
+        tryNextCommand();
       })
       .on("error", (err: Error) => {
         clearTimeout(timeout);
@@ -125,7 +282,7 @@ async function fetchRunningConfig(
 
     timeout = setTimeout(() => {
       conn.end();
-      reject(new Error("Timeout ao conectar via SSH"));
+      reject(new Error("Timeout (exec)"));
     }, 15000);
   });
 }
