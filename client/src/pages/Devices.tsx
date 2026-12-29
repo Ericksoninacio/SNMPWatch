@@ -3393,7 +3393,7 @@ type TrayData = {
 };
 
 function normalizeTrays(metrics: MetricTileData[]): TrayData[] {
-  const traysMap = new Map<number, TrayData>();
+  const traysMap = new Map<number, TrayData & { levels: Array<{ value: number; max: number | null }>; medias: string[] }>();
   
   for (const metric of metrics) {
     const match = metric.metricKey.match(/^tray_(\d+)_(level|media)$/);
@@ -3408,25 +3408,51 @@ function normalizeTrays(metrics: MetricTileData[]): TrayData[] {
         name: metric.label.split(' · ')[0] || `Bandeja ${index}`,
         level: null,
         media: null,
+        levels: [],
+        medias: [],
       });
     }
     
     const tray = traysMap.get(index)!;
     
     if (field === 'level') {
-      tray.level = {
-        value: metric.valueNumeric,
-        max: metric.valueText?.includes('máx.') 
-          ? parseInt(metric.valueText.replace(/[^\d]/g, ''), 10) || null
-          : null,
-        unit: metric.unit,
-      };
+      const level = metric.valueNumeric;
+      const max = metric.valueText?.includes('máx.') 
+        ? parseInt(metric.valueText.replace(/[^\d]/g, ''), 10) || null
+        : null;
+      if (level !== null) {
+        tray.levels.push({ value: level, max });
+      }
     } else if (field === 'media') {
-      tray.media = metric.valueText;
+      if (metric.valueText) {
+        tray.medias.push(metric.valueText);
+      }
     }
   }
   
-  return Array.from(traysMap.values()).sort((a, b) => a.index - b.index);
+  // Para cada bandeja, aggrega os níveis
+  const result: TrayData[] = [];
+  for (const tray of traysMap.values()) {
+    if (tray.levels.length > 0) {
+      // Usa o primeiro nível como principal (ou o maior se preferir)
+      const primary = tray.levels[0];
+      const totalValue = tray.levels.reduce((sum, l) => sum + l.value, 0);
+      const totalMax = tray.levels.reduce((sum, l) => sum + (l.max || 0), 0);
+      
+      result.push({
+        index: tray.index,
+        name: tray.name,
+        level: {
+          value: totalValue || primary.value,
+          max: totalMax > 0 ? totalMax : primary.max,
+          unit: 'folhas',
+        },
+        media: tray.medias.length > 0 ? tray.medias.join(', ') : null,
+      });
+    }
+  }
+  
+  return result.sort((a, b) => a.index - b.index);
 }
 
 function metricDisplayValue(metric: MetricTileData) {
