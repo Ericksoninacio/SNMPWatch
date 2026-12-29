@@ -101,8 +101,14 @@ const CONFIG_COMMANDS = [
 ];
 
 /**
- * Executa uma sequência de comandos interativos via shell SSH (não exec channel).
- * Necessário para switches que exigem "enable" antes de "show running-config".
+ * Executa comandos interativos via shell SSH.
+ * Trata o fluxo de switches Intelbras:
+ *   1. Login SSH (senha automática via ssh2)
+ *   2. "Press <Enter> to continue..." → envia Enter
+ *   3. Prompt "SW-XXXXX>" → envia "enable"
+ *   4. "Password:" → envia senha de enable
+ *   5. Prompt "SW-XXXXX#" → envia "show running-config"
+ *   6. Captura a saída e extrai a configuração
  */
 async function fetchRunningConfigInteractive(
   ip: string,
@@ -113,9 +119,13 @@ async function fetchRunningConfigInteractive(
   return new Promise((resolve, reject) => {
     const conn = new SSHClient();
     let output = "";
+    let configStarted = false;
+    let configLines: string[] = [];
     let timeout: ReturnType<typeof setTimeout>;
-    let step = 0;
-    const steps = ["enable", "show running-config"];
+
+    // Estados: 0=aguardando prompt ">", 1=aguardando senha enable, 2=aguardando config
+    let state = 0;
+    let enterSent = false;
 
     conn.on("ready", () => {
       console.log(`[SSH ${ip}] Conectado. Abrindo shell interativo...`);
@@ -129,48 +139,84 @@ async function fetchRunningConfigInteractive(
 
         stream.on("data", (data: Buffer) => {
           const chunk = data.toString("utf8");
+
+          if (configStarted) {
+            // Capturando configuração — para no prompt final
+            const lines = output.slice(output.indexOf("SW-") >= 0 ? 0 : 0);
+            configLines.push(chunk);
+            output += chunk;
+            // Detecta o prompt final "SW-XXXXX#"
+            if (chunk.match(/#\s*$/)) {
+              console.log(`[SSH ${ip}] Prompt final detectado, encerrando...`);
+              clearTimeout(timeout);
+              setTimeout(() => {
+                stream.write("exit\n");
+              }, 300);
+            }
+            return;
+          }
+
           output += chunk;
 
-          // Detecta prompts e envia comandos
-          // Prompts comuns: ">", "#", "switch>", "Switch#"
-          if (chunk.includes(">") && step === 0) {
-            // Modo usuário — envia "enable"
-            step = 1;
-            setTimeout(() => {
-              stream.write((enablePassword || password) + "\n");
-            }, 500);
-          } else if (chunk.includes("#") && step === 1) {
-            // Modo privilegiado — envia "show running-config"
-            step = 2;
-            setTimeout(() => {
-              stream.write("show running-config\n");
-            }, 500);
-          } else if (chunk.includes("#") && step === 2) {
-            // Já estamos no modo privilegiado — envia diretamente
-            step = 2;
+          // "Press <Enter> to continue..."
+          if (output.includes("Press <Enter>") || output.includes("press <enter>")) {
+            if (!enterSent) {
+              enterSent = true;
+              console.log(`[SSH ${ip}] 'Press <Enter>' detectado, enviando Enter...`);
+              setTimeout(() => stream.write("\n"), 400);
+            }
+            return;
+          }
+
+          // Prompt ">" → enviar "enable"
+          if (state === 0 && output.match(/>\s*$/)) {
+            state = 1;
+            console.log(`[SSH ${ip}] Prompt '>' detectado, enviando 'enable'...`);
+            setTimeout(() => stream.write("enable\n"), 500);
+            return;
+          }
+
+          // "Password:" → enviar senha de enable
+          if (state === 1 && output.includes("Password:")) {
+            state = 2;
+            console.log(`[SSH ${ip}] Senha de enable solicitada, enviando...`);
+            setTimeout(() => stream.write((enablePassword || password) + "\n"), 500);
+            return;
+          }
+
+          // Prompt "#" → enviar "show running-config"
+          if (state === 2 && output.match(/#\s*$/)) {
+            console.log(`[SSH ${ip}] Prompt '#' detectado, enviando 'show running-config'...`);
+            configStarted = true;
+            configLines = [];
+            setTimeout(() => stream.write("show running-config\n"), 500);
+            return;
           }
         });
 
         stream.on("close", () => {
           clearTimeout(timeout);
           conn.end();
-          // Extrai apenas a configuração (remove prompts)
-          const lines = output.split("\n").filter(line => {
-            const trimmed = line.trim();
-            return !trimmed.match(/^(Switch>?#?|>|#|Password:|enable$)/i) && trimmed.length > 0;
-          });
-          const configText = lines.join("\n");
-          if (configText.length > 50) {
-            resolve(configText);
+
+          const configText = configLines.join("");
+          const cleaned = configText
+            .split("\n")
+            .filter(line => {
+              const t = line.trim();
+              return !t.match(/^[A-Za-z0-9_-]+[>#]\s*$/) &&
+                     !t.match(/^Password:\s*$/) &&
+                     t.length > 0;
+            })
+            .join("\n");
+
+          if (cleaned.length > 50) {
+            resolve(cleaned);
           } else {
-            reject(new Error(`Shell interativo não retornou configuração suficiente (${configText.length} chars)`));
+            reject(new Error(
+              `Shell interativo não retornou config. Total output: ${output.length} chars, config: ${cleaned.length} chars`
+            ));
           }
         });
-
-        // Inicia o processo
-        setTimeout(() => {
-          stream.write(password + "\n");
-        }, 1000);
       });
     });
 
