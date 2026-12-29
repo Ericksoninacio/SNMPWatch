@@ -186,6 +186,34 @@ async function fetchRunningConfigInteractive(
         password,
         readyTimeout: 10000,
         keepaliveInterval: 5000,
+        // Switches Intelbras e outros switches gerenciáveis usam algoritmos mais antigos
+        hostVerifier: () => true,
+        algorithms: {
+          kex: [
+            "diffie-hellman-group14-sha1",
+            "diffie-hellman-group1-sha1",
+            "ecdh-sha2-nistp256",
+            "ecdh-sha2-nistp384",
+            "ecdh-sha2-nistp521",
+            "diffie-hellman-group-exchange-sha256",
+            "curve25519-sha256",
+          ],
+          serverHostKey: [
+            "ssh-rsa",
+            "ssh-ed25519",
+            "ecdsa-sha2-nistp256",
+            "ssh-dss",
+          ],
+          cipher: [
+            "aes128-ctr",
+            "aes192-ctr",
+            "aes256-ctr",
+            "aes128-cbc",
+            "aes192-cbc",
+            "aes256-cbc",
+            "3des-cbc",
+          ],
+        },
       });
 
     timeout = setTimeout(() => {
@@ -278,6 +306,33 @@ async function fetchRunningConfigExec(
         username,
         password,
         readyTimeout: 10000,
+        hostVerifier: () => true,
+        algorithms: {
+          kex: [
+            "diffie-hellman-group14-sha1",
+            "diffie-hellman-group1-sha1",
+            "ecdh-sha2-nistp256",
+            "ecdh-sha2-nistp384",
+            "ecdh-sha2-nistp521",
+            "diffie-hellman-group-exchange-sha256",
+            "curve25519-sha256",
+          ],
+          serverHostKey: [
+            "ssh-rsa",
+            "ssh-ed25519",
+            "ecdsa-sha2-nistp256",
+            "ssh-dss",
+          ],
+          cipher: [
+            "aes128-ctr",
+            "aes192-ctr",
+            "aes256-ctr",
+            "aes128-cbc",
+            "aes192-cbc",
+            "aes256-cbc",
+            "3des-cbc",
+          ],
+        },
       });
 
     timeout = setTimeout(() => {
