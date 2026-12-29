@@ -1816,9 +1816,9 @@ function DeviceRow({
                       </MetricGroup>
                     </div>
                     {trays.length > 0 && (
-                      <MetricGroup title="Bandejas" columns="three">
-                        {trays.map(item => (
-                          <MetricTile key={item.metricKey} metric={item} />
+                      <MetricGroup title="Bandejas" columns="two">
+                        {normalizeTrays(trays).map(tray => (
+                          <TrayCard key={tray.index} tray={tray} />
                         ))}
                       </MetricGroup>
                     )}
@@ -3385,6 +3385,50 @@ type MetricTileData = {
   unit: string | null;
 };
 
+type TrayData = {
+  index: number;
+  name: string;
+  level: { value: number | null; max: number | null; unit: string | null } | null;
+  media: string | null;
+};
+
+function normalizeTrays(metrics: MetricTileData[]): TrayData[] {
+  const traysMap = new Map<number, TrayData>();
+  
+  for (const metric of metrics) {
+    const match = metric.metricKey.match(/^tray_(\d+)_(level|media)$/);
+    if (!match) continue;
+    
+    const index = parseInt(match[1], 10);
+    const field = match[2];
+    
+    if (!traysMap.has(index)) {
+      traysMap.set(index, {
+        index,
+        name: metric.label.split(' · ')[0] || `Bandeja ${index}`,
+        level: null,
+        media: null,
+      });
+    }
+    
+    const tray = traysMap.get(index)!;
+    
+    if (field === 'level') {
+      tray.level = {
+        value: metric.valueNumeric,
+        max: metric.valueText?.includes('máx.') 
+          ? parseInt(metric.valueText.replace(/[^\d]/g, ''), 10) || null
+          : null,
+        unit: metric.unit,
+      };
+    } else if (field === 'media') {
+      tray.media = metric.valueText;
+    }
+  }
+  
+  return Array.from(traysMap.values()).sort((a, b) => a.index - b.index);
+}
+
 function metricDisplayValue(metric: MetricTileData) {
   return (
     metric.valueText ||
@@ -3473,6 +3517,78 @@ function MetricEntityGroup({
           {metrics.map(item => (
             <MetricTile key={item.metricKey} metric={item} />
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TrayCard({ tray }: { tray: TrayData }) {
+  const level = tray.level?.value;
+  const max = tray.level?.max;
+  const unit = tray.level?.unit || 'folhas';
+  const isEmpty = level === 0;
+  const isUnknown = level === null || level === undefined;
+  
+  const percentage = level !== null && max !== null && max > 0
+    ? Math.round((level / max) * 100)
+    : null;
+  
+  const statusColor = isUnknown
+    ? 'text-muted-foreground'
+    : isEmpty
+      ? 'text-destructive'
+      : percentage !== null && percentage <= 20
+        ? 'text-[#a46b00]'
+        : 'text-[#2d7a45]';
+  
+  return (
+    <div className="rounded-lg border border-muted bg-card px-3 py-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[11px] font-medium text-foreground">
+            {tray.name}
+          </p>
+          <div className="mt-1.5 space-y-1">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[10px] text-muted-foreground">Quantidade:</span>
+              <span className={`font-mono text-[13px] font-semibold ${statusColor}`}>
+                {isUnknown ? '—' : `${level} ${unit}`}
+              </span>
+              {max !== null && max > 0 && (
+                <span className="text-[10px] text-muted-foreground">
+                  / {max}
+                </span>
+              )}
+            </div>
+            {tray.media && (
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-[10px] text-muted-foreground">Mídia:</span>
+                <span className="text-[11px] text-foreground">{tray.media}</span>
+              </div>
+            )}
+          </div>
+        </div>
+        {percentage !== null && (
+          <div className="shrink-0">
+            <span className={`font-mono text-[11px] font-bold ${statusColor}`}>
+              {percentage}%
+            </span>
+          </div>
+        )}
+      </div>
+      {percentage !== null && (
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div
+            className={`h-full rounded-full transition-all ${
+              isEmpty
+                ? 'bg-destructive'
+                : percentage <= 20
+                  ? 'bg-[#d6a126]'
+                  : 'bg-[#4c9a62]'
+            }`}
+            style={{ width: `${percentage}%` }}
+          />
         </div>
       )}
     </div>
