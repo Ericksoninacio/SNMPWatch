@@ -27,6 +27,7 @@ export type TvAlert = {
   description: string;
   status: string;
   occurrenceCount: number;
+  firstSeenAt: Date | null;
   lastSeenAt: Date | null;
   location: string | null;
   department: string | null;
@@ -42,6 +43,7 @@ export type RawAlert = {
   description: string;
   status: string;
   occurrenceCount: number;
+  firstSeenAt: Date | null;
   lastSeenAt: Date | null;
   location: string | null;
   department: string | null;
@@ -93,6 +95,7 @@ export function selectActiveAlertsForTv(alerts: RawAlert[]): TvAlert[] {
       description: alert.description,
       status: alert.status,
       occurrenceCount: alert.occurrenceCount,
+      firstSeenAt: alert.firstSeenAt,
       lastSeenAt: alert.lastSeenAt,
       location: alert.location,
       department: alert.department,
@@ -280,6 +283,8 @@ export type TvEnvironment = {
   temperature: number | null;
   /** Maior umidade lida entre os sensores (%); null sem leitura. */
   humidity: number | null;
+  /** Maior ponto de orvalho lido entre os sensores (°C); null sem leitura. */
+  dewPoint: number | null;
   /** Limiares configurados para alerta ambiental. */
   temperatureHigh: number;
   humidityHigh: number;
@@ -291,11 +296,16 @@ export type TvEnvironment = {
 
 /**
  * Agrega as leituras dos termostatos em um retrato do ambiente: mostra o
- * pior caso (maior temperatura e maior umidade) e indica alerta quando
- * algum valor atinge o limite configurado. Função pura e testável.
+ * pior caso (maior temperatura, maior umidade e maior ponto de orvalho) e
+ * indica alerta quando algum valor atinge o limite configurado. Função pura
+ * e testável.
  */
 export function buildTvEnvironment(
-  readings: Array<{ temperature: number | null; humidity: number | null }>,
+  readings: Array<{
+    temperature: number | null;
+    humidity: number | null;
+    dewPoint?: number | null;
+  }>,
   settings: { temperatureHigh: number; humidityHigh: number } | undefined
 ): TvEnvironment {
   const temperatureHigh = settings?.temperatureHigh ?? 29;
@@ -306,8 +316,12 @@ export function buildTvEnvironment(
   const humidities = readings
     .map(read => read.humidity)
     .filter((value): value is number => value !== null);
+  const dewPoints = readings
+    .map(read => read.dewPoint)
+    .filter((value): value is number => value !== null && value !== undefined);
   const temperature = temperatures.length ? Math.max(...temperatures) : null;
   const humidity = humidities.length ? Math.max(...humidities) : null;
+  const dewPoint = dewPoints.length ? Math.max(...dewPoints) : null;
   const sensorCount = readings.filter(
     read => read.temperature !== null || read.humidity !== null
   ).length;
@@ -317,6 +331,7 @@ export function buildTvEnvironment(
   return {
     temperature,
     humidity,
+    dewPoint,
     temperatureHigh,
     humidityHigh,
     sensorCount,

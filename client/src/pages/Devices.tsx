@@ -1922,6 +1922,9 @@ function ThermostatSummaryRow({
   const humidity = environment.find(item =>
     /humidity|umidade/i.test(`${item.metricKey} ${item.label}`)
   );
+  const dewPoint = environment.find(item =>
+    /dew.*point|orvalho/i.test(`${item.metricKey} ${item.label}`)
+  );
   const formatValue = (metric: typeof temperature) => {
     if (!metric) return "Aguardando leitura";
     if (metric.valueNumeric !== null)
@@ -1962,7 +1965,7 @@ function ThermostatSummaryRow({
           <OfflineSinceLabel device={device} now={now} />
         </div>
       </div>
-      <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-1">
+      <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-1 md:grid-cols-3">
         <div className="rounded-xl border border-border bg-[#fbfcfa] px-3 py-2">
           <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Temperatura
@@ -1979,6 +1982,15 @@ function ThermostatSummaryRow({
           <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-foreground">
             <Droplets className="h-3.5 w-3.5 text-primary" />
             {loading ? "…" : formatValue(humidity)}
+          </p>
+        </div>
+        <div className="col-span-2 rounded-xl border border-border bg-[#fbfcfa] px-3 py-2 md:col-span-1">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+            Ponto de orvalho
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-foreground">
+            <Droplets className="h-3.5 w-3.5 text-primary" />
+            {loading ? "…" : formatValue(dewPoint)}
           </p>
         </div>
       </div>

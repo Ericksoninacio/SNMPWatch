@@ -10,6 +10,7 @@ import {
   BatteryCharging,
   BatteryWarning,
   Bus,
+  CalendarDays,
   CheckCircle2,
   CircleDashed,
   Droplets,
@@ -24,6 +25,7 @@ import {
   ServerCog,
   ShieldAlert,
   Thermometer,
+  UsersRound,
   Volume2,
   VolumeX,
   Wifi,
@@ -44,6 +46,7 @@ type TvAlert = {
   description: string;
   status: string;
   occurrenceCount: number;
+  firstSeenAt: Date | string | null;
   lastSeenAt: Date | string | null;
   location: string | null;
   interfaces?: Array<{ label: string; value: number | null }>;
@@ -78,6 +81,7 @@ type TvUps = {
 type TvEnvironment = {
   temperature: number | null;
   humidity: number | null;
+  dewPoint: number | null;
   temperatureHigh: number;
   humidityHigh: number;
   sensorCount: number;
@@ -164,6 +168,14 @@ function activityPill(state: ShiftActivityState) {
   return null;
 }
 
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => part[0]?.toUpperCase() || "")
+    .join("");
+}
+
 function formatAlertTime(value: Date | string | null) {
   if (!value) return "—";
   const date = value instanceof Date ? value : new Date(value);
@@ -172,6 +184,34 @@ function formatAlertTime(value: Date | string | null) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatAlertDate(value: Date | string | null) {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+}
+
+function formatTimeSince(value: Date | string | null, now: number): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const ms = now - date.getTime();
+  if (ms < 60_000) return null;
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const mins = minutes % 60;
+    return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  const remainHours = hours % 24;
+  return remainHours > 0 ? `${days}d ${remainHours}h` : `${days}d`;
 }
 
 function MetricTile({
@@ -504,6 +544,10 @@ export default function TvScreen() {
   const shiftTimes = new Map(
     (shift?.shifts ?? []).map(item => [item.id, item])
   );
+  const currentShiftNames =
+    shift?.shifts
+      .filter(item => (shift?.currentShiftIds ?? []).includes(item.id))
+      .map(item => item.name) ?? [];
   // Quem está de férias não aparece na lista individual — fica resumido no
   // rodapé, no mesmo formato usado no card "Quem trabalha hoje" do dashboard.
   const workingEntries = (shift?.entries ?? []).filter(
@@ -552,7 +596,7 @@ export default function TvScreen() {
           </span>
         </div>
 
-        {/* Ambiente do datacenter (temperatura + umidade) */}
+        {/* Ambiente do datacenter (temperatura + umidade + ponto de orvalho) */}
         {environment && environment.sensorCount > 0 && (
           <div className="flex items-center gap-2 sm:gap-2.5">
             <div
@@ -603,6 +647,22 @@ export default function TvScreen() {
                 </p>
               </div>
             </div>
+            <div
+              className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 sm:px-3.5 sm:py-2"
+              title="Ponto de orvalho"
+            >
+              <Droplets className="h-5 w-5 shrink-0 text-blue-300 sm:h-6 sm:w-6" />
+              <div className="leading-tight">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  Ponto de orvalho
+                </p>
+                <p className="font-mono text-base font-bold tabular-nums text-white sm:text-xl">
+                  {environment.dewPoint === null
+                    ? "—"
+                    : `${environment.dewPoint.toFixed(1)}°C`}
+                </p>
+              </div>
+            </div>
             {environment.sensorCount > 1 && (
               <span className="hidden text-[11px] text-slate-500 xl:inline">
                 {environment.sensorCount} sensores
@@ -621,6 +681,15 @@ export default function TvScreen() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <span
+              className={`hidden whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium sm:inline ${
+                muted
+                  ? "bg-slate-700/50 text-slate-400"
+                  : "bg-emerald-500/10 text-emerald-300"
+              }`}
+            >
+              {muted ? "Som off" : "Som on"}
+            </span>
             <button
               type="button"
               onClick={toggleMute}
@@ -808,6 +877,10 @@ export default function TvScreen() {
                     {alerts.map(alert => {
                       const meta = severityMeta(alert.severity);
                       const Icon = meta.icon;
+                      const openSince = formatTimeSince(
+                        alert.firstSeenAt,
+                        now
+                      );
                       return (
                         <li
                           key={alert.id}
@@ -873,10 +946,19 @@ export default function TvScreen() {
                               </p>
                             </div>
                             <div className="shrink-0 text-right">
-                              <p className="font-mono text-sm text-slate-400 tabular-nums">
-                                {formatAlertTime(alert.lastSeenAt)}
+                              <p className="font-mono text-sm font-semibold text-white tabular-nums">
+                                {formatAlertDate(alert.firstSeenAt)}{" "}
+                                {formatAlertTime(alert.firstSeenAt)}
                               </p>
-                              <p className="text-[10px] uppercase tracking-wide text-slate-600">
+                              <p className="text-[10px] uppercase tracking-wide text-slate-500">
+                                aberto desde
+                              </p>
+                              {openSince && (
+                                <p className="mt-0.5 font-mono text-xs font-bold text-amber-300 tabular-nums">
+                                  {openSince}
+                                </p>
+                              )}
+                              <p className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-600">
                                 {alert.status === "acknowledged"
                                   ? "reconhecido"
                                   : "aberto"}
@@ -893,24 +975,41 @@ export default function TvScreen() {
 
             {/* Escala do dia */}
             <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] xl:min-h-0">
-              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
-                <h2 className="text-lg font-semibold text-white">
-                  Escala de hoje
-                </h2>
-                <span className="text-xs capitalize text-slate-400">
-                  {shift?.dateLabel ?? ""}
-                </span>
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-300">
+                    <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                    Escala da equipe
+                  </span>
+                  <h2 className="text-base font-semibold text-white">
+                    Quem trabalha hoje
+                  </h2>
+                  <span className="inline-flex min-w-0 items-center gap-1 text-xs capitalize text-slate-400">
+                    <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />
+                    <span className="truncate">{shift?.dateLabel ?? ""}</span>
+                  </span>
+                </div>
+                {currentShiftNames.length > 0 && (
+                  <span
+                    className="shrink-0 rounded-full bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-emerald-300"
+                    title="Turno em horário de trabalho neste momento"
+                  >
+                    Agora: {currentShiftNames.join(" · ")}
+                  </span>
+                )}
               </div>
               <div className="min-h-[240px] p-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
                 {workingEntries.length === 0 ? (
                   <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 text-center xl:h-full">
-                    <MoonStar className="h-10 w-10 text-slate-500" />
-                    <p className="text-base font-semibold text-slate-300">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-800 text-slate-500">
+                      <UsersRound className="h-5 w-5" />
+                    </div>
+                    <p className="text-sm font-semibold text-slate-300">
                       Ninguém escalado hoje
                     </p>
                   </div>
                 ) : (
-                  <ul className="space-y-2.5">
+                  <div className="divide-y divide-white/10">
                     {workingEntries.map(entry => {
                       const meta = shiftStatusMeta(entry.status);
                       const StatusIcon = meta.icon;
@@ -918,90 +1017,92 @@ export default function TvScreen() {
                         entry.shiftId !== null
                           ? shiftTimes.get(entry.shiftId)
                           : undefined;
-                      // Em férias não há deslocamento (van/casa) a exibir.
-                      const activity =
-                        entry.status === "vacation"
-                          ? null
-                          : activityPill(
-                              getShiftActivityState({
-                                status: entry.status,
-                                startTime: times?.startTime ?? null,
-                                endTime: times?.endTime ?? null,
-                                now: nowDate,
-                              })
-                            );
-                      const ActivityIcon = activity?.icon;
-                      const isCurrent =
-                        !entry.onVacation &&
+                      const isCurrentShift =
                         entry.shiftId !== null &&
                         (shift?.currentShiftIds ?? []).includes(entry.shiftId);
-                      const note =
-                        entry.status === "vacation"
-                          ? [
-                              entry.vacationReturn
-                                ? `Retorno em ${entry.vacationReturn}`
-                                : null,
-                              entry.coveredBy.length > 0
-                                ? `Coberto por ${entry.coveredBy.join(" e ")}`
-                                : entry.coverageNeeded
-                                  ? "Sem cobertura configurada"
-                                  : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || null
-                          : entry.covering.length > 0
-                            ? `Cobrindo ${entry.covering.join(" e ")}`
-                            : entry.coveredBy.length > 0
-                              ? `Coberto por ${entry.coveredBy.join(" e ")}`
-                              : null;
+                      // workingEntries já contém apenas status "work" | "home".
+                      const activity = getShiftActivityState({
+                        status: entry.status as "work" | "home",
+                        startTime: times?.startTime ?? null,
+                        endTime: times?.endTime ?? null,
+                        now: nowDate,
+                      });
+                      const hasFixedHours = Boolean(
+                        times?.startTime && times?.endTime
+                      );
+                      const outsideHours =
+                        hasFixedHours &&
+                        !isCurrentShift &&
+                        activity !== "coming" &&
+                        activity !== "going-home";
+                      const activityInfo =
+                        activity === "coming" || activity === "going-home"
+                          ? activityPill(activity)
+                          : null;
+                      const ActivityIcon = activityInfo?.icon;
+                      const coverageNote =
+                        entry.covering.length > 0
+                          ? `Cobrindo ${entry.covering.join(" e ")}`
+                          : entry.coveredBy.length > 0
+                            ? `Coberto por ${entry.coveredBy.join(" e ")}`
+                            : null;
                       return (
-                        <li
+                        <div
                           key={entry.userId}
-                          className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3"
+                          className={`flex items-center justify-between gap-3 py-2.5 ${
+                            outsideHours ? "opacity-60" : ""
+                          }`}
                         >
-                          <div className="min-w-0 flex-1">
-                            <p className="flex items-center gap-2 truncate text-base font-semibold text-white">
-                              {entry.name}
-                              {isCurrent && (
-                                <span className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-200">
-                                  Agora
-                                </span>
-                              )}
-                              {activity && ActivityIcon && (
-                                <span
-                                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${activity.className}`}
-                                  title={activity.title}
-                                >
-                                  <ActivityIcon className="h-3 w-3" />
-                                  {activity.label}
-                                </span>
-                              )}
-                            </p>
-                            <p className="mt-0.5 truncate font-mono text-xs text-slate-400">
-                              {entry.shiftName} · {entry.shiftHours}
-                            </p>
-                            {note && (
-                              <p
-                                className={`mt-0.5 truncate text-xs ${
-                                  entry.status === "vacation"
-                                    ? "text-cyan-300"
-                                    : "text-violet-300"
-                                }`}
-                              >
-                                {note}
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-xs font-semibold text-emerald-300">
+                              {initials(entry.name)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-white">
+                                {outsideHours && (
+                                  <span
+                                    className="inline-flex shrink-0 text-slate-500"
+                                    title="Fora do horário de trabalho — já em casa"
+                                  >
+                                    <HomeIcon className="h-3.5 w-3.5" />
+                                  </span>
+                                )}
+                                {entry.name}
+                                {isCurrentShift && (
+                                  <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-300">
+                                    Agora
+                                  </span>
+                                )}
+                                {activityInfo && ActivityIcon && (
+                                  <span
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide ${activityInfo.className}`}
+                                    title={activityInfo.title}
+                                  >
+                                    <ActivityIcon className="h-3 w-3" />
+                                    {activityInfo.label}
+                                  </span>
+                                )}
                               </p>
-                            )}
+                              <p className="truncate font-mono text-[10px] text-slate-400">
+                                {entry.shiftName} · {entry.shiftHours}
+                              </p>
+                              {coverageNote && (
+                                <p className="truncate text-[11px] text-violet-300">
+                                  {coverageNote}
+                                </p>
+                              )}
+                            </div>
                           </div>
                           <span
-                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${meta.className}`}
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
                           >
-                            <StatusIcon className="h-3.5 w-3.5" />
+                            <StatusIcon className="h-3 w-3" />
                             {meta.label}
                           </span>
-                        </li>
+                        </div>
                       );
                     })}
-                  </ul>
+                  </div>
                 )}
                 {onVacationToday.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-3 text-[11px] text-cyan-300">
@@ -1017,12 +1118,15 @@ export default function TvScreen() {
                   </div>
                 )}
                 {offEntries.length > 0 && (
-                  <p className="mt-3 border-t border-white/10 pt-3 text-xs text-slate-500">
-                    <span className="font-semibold text-slate-400">
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-3 text-[11px] text-slate-500">
+                    <MoonStar className="h-3.5 w-3.5 shrink-0" />
+                    <span className="font-medium text-slate-400">
                       Folga hoje:
-                    </span>{" "}
-                    {offEntries.map(entry => entry.name).join(" · ")}
-                  </p>
+                    </span>
+                    <span className="truncate">
+                      {offEntries.map(entry => entry.name).join(" · ")}
+                    </span>
+                  </div>
                 )}
               </div>
             </div>

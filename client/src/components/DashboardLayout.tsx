@@ -524,6 +524,9 @@ function DashboardLayoutContent({
   const humidityMetric = environmentMetrics.find(metric =>
     /humidity|umidade/i.test(`${metric.metricKey} ${metric.label}`)
   );
+  const dewPointMetric = environmentMetrics.find(metric =>
+    /dew.*point|orvalho/i.test(`${metric.metricKey} ${metric.label}`)
+  );
   const environmentLoading =
     environmentDevicesQuery.isLoading ||
     environmentQueries.some(query => query.isLoading);
@@ -832,6 +835,7 @@ function DashboardLayoutContent({
           loading={environmentLoading}
           temperature={temperatureMetric}
           humidity={humidityMetric}
+          dewPoint={dewPointMetric}
           alertsMuted={alertsMuted}
           audioBlocked={audioBlocked}
           hiddenOnMobile={isWhatsAppRoute}
@@ -910,6 +914,7 @@ function EnvironmentTopbar({
   loading,
   temperature,
   humidity,
+  dewPoint,
   alertsMuted,
   audioBlocked,
   onToggleAlerts,
@@ -920,6 +925,7 @@ function EnvironmentTopbar({
   loading: boolean;
   temperature?: { valueNumeric: number | null; valueText: string | null };
   humidity?: { valueNumeric: number | null; valueText: string | null };
+  dewPoint?: { valueNumeric: number | null; valueText: string | null };
   alertsMuted: boolean;
   audioBlocked: boolean;
   onToggleAlerts: () => void;
@@ -989,6 +995,7 @@ function EnvironmentTopbar({
   };
   const temperatureValue = loading ? "…" : formatValue(temperature);
   const humidityValue = loading ? "…" : formatValue(humidity);
+  const dewPointValue = loading ? "…" : formatValue(dewPoint);
   return (
     <div
       className={`sticky top-0 z-40 shrink-0 ${
@@ -1128,6 +1135,19 @@ function EnvironmentTopbar({
                   }
                 >
                   {humidityValue}
+                </span>
+              </span>
+              <span
+                className="text-foreground"
+                role="img"
+                aria-label={`Ponto de orvalho: ${dewPointValue}`}
+                title={`Ponto de orvalho: ${dewPointValue}`}
+              >
+                <Droplets className="mr-1 inline h-3.5 w-3.5 text-primary" />
+                <span
+                  className={dewPointValue === "Sem leitura" ? "max-sm:hidden" : ""}
+                >
+                  {dewPointValue}
                 </span>
               </span>
             </div>

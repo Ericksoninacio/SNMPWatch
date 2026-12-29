@@ -557,6 +557,12 @@ function ServerNetworkInfoCard() {
     {
       refetchOnWindowFocus: false,
       placeholderData: previousData => previousData,
+      // Não bloqueia o carregamento da página
+      enabled: true,
+      suspense: false,
+      // Considera os dados "stale" após 30s e tenta apenas 1 vez em caso de erro
+      staleTime: 30_000,
+      retry: 1,
     }
   );
   const info = networkQuery.data;

@@ -1672,6 +1672,7 @@ export type EnvironmentReadingSnapshot = {
   deviceName: string | null;
   temperature: number | null;
   humidity: number | null;
+  dewPoint: number | null;
   observedAt: Date | null;
 };
 
@@ -1774,6 +1775,12 @@ export async function listEnvironmentReadings(): Promise<
           /humidity|umidade/i.test(`${metric.metricKey} ${metric.label}`) &&
           metric.valueNumeric !== null
       )?.valueNumeric ?? null;
+    const dewPoint =
+      metrics.find(
+        metric =>
+          /dew.*point|orvalho/i.test(`${metric.metricKey} ${metric.label}`) &&
+          metric.valueNumeric !== null
+      )?.valueNumeric ?? null;
     if (temperature === null && humidity === null) continue;
     const observedAt = metrics.reduce<Date | null>((latest, metric) => {
       if (!latest || metric.observedAt > latest) return metric.observedAt;
@@ -1783,6 +1790,7 @@ export async function listEnvironmentReadings(): Promise<
       deviceName: device.name,
       temperature,
       humidity,
+      dewPoint,
       observedAt,
     });
   }

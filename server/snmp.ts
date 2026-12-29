@@ -187,6 +187,7 @@ const MIKROTIK_INTERFACE_STATS_COLUMNS: MikrotikTableColumn[] = [
 const DCM_SE10_OIDS = {
   temperature: "1.3.6.1.4.1.49542.1.1.0",
   humidity: "1.3.6.1.4.1.49542.1.2.0",
+  dewPoint: "1.3.6.1.4.1.49542.1.6.0",
 };
 
 const INTELBRAS_SG1002_OIDS = {
@@ -2393,6 +2394,7 @@ export async function collectEnvironmentMetrics(input: {
   const dcmMetrics: Omit<InsertDeviceMetric, "deviceId">[] = [];
   const dcmTemperature = numericValue(dcmValues.get(DCM_SE10_OIDS.temperature));
   const dcmHumidity = numericValue(dcmValues.get(DCM_SE10_OIDS.humidity));
+  const dcmDewPoint = numericValue(dcmValues.get(DCM_SE10_OIDS.dewPoint));
   if (dcmTemperature !== null)
     dcmMetrics.push(
       metric("environment", "dcm_se10_temperature", "Temperatura", {
@@ -2407,6 +2409,14 @@ export async function collectEnvironmentMetrics(input: {
         valueNumeric: dcmHumidity,
         valueText: `${formatSensorValue(dcmHumidity)} %`,
         unit: " %",
+      })
+    );
+  if (dcmDewPoint !== null)
+    dcmMetrics.push(
+      metric("environment", "dcm_se10_dew_point", "Ponto de orvalho", {
+        valueNumeric: dcmDewPoint,
+        valueText: `${formatSensorValue(dcmDewPoint)} °C`,
+        unit: " °C",
       })
     );
   if (dcmMetrics.length > 0) return dcmMetrics;
