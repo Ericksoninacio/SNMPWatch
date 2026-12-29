@@ -49,7 +49,7 @@ import {
   Route,
   Thermometer,
   Trash2,
-  Backup,
+  Archive,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -355,7 +355,7 @@ function CompactActionColumn({
           aria-label={`Fazer backup de ${device.name}`}
           title="Fazer backup da configuração"
         >
-          <Backup className="mr-2 h-3.5 w-3.5" /> Backup
+          <Archive className="mr-2 h-3.5 w-3.5" /> Backup
         </Button>
       )}
       {isFacial && (
@@ -1399,6 +1399,7 @@ function DeviceRow({
   onEdit,
   onDelete,
   onRefresh,
+  onBackup,
   onOpenDoor,
   opening,
   refreshing,
@@ -1430,6 +1431,7 @@ function DeviceRow({
   onEdit: () => void;
   onDelete: () => void;
   onRefresh: () => void;
+  onBackup?: () => void;
   onOpenDoor: () => void;
   opening: boolean;
   refreshing: boolean;

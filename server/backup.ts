@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { devices } from "../drizzle/schema";
 import { getDb } from "./db";
-import { decrypt, encrypt } from "./crypto";
+import { createDecipheriv, createCipheriv, randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as net from "node:net";
@@ -13,6 +13,8 @@ export type BackupConfig = {
   sshUsername: string;
   sshPassword: string;
   backupIntervalMinutes: number;
+  lastBackupAt: Date | null;
+  lastBackupPath: string | null;
 };
 
 export type BackupResult = {
@@ -20,6 +22,31 @@ export type BackupResult = {
   filePath?: string;
   error?: string;
 };
+
+const ENCRYPTION_KEY = process.env.SNMPWATCH_SMTP_ENCRYPTION_KEY || "default-key-change-in-production";
+const ENCRYPTION_ALGORITHM = "aes-256-gcm";
+
+function encrypt(text: string): string {
+  const iv = randomBytes(16);
+  const key = Buffer.from(ENCRYPTION_KEY.padEnd(32, "0").slice(0, 32));
+  const cipher = createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
+  let encrypted = cipher.update(text, "utf8", "hex");
+  encrypted += cipher.final("hex");
+  const authTag = cipher.getAuthTag();
+  return `${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted}`;
+}
+
+function decrypt(encrypted: string): string {
+  const [ivHex, authTagHex, encryptedText] = encrypted.split(":");
+  const iv = Buffer.from(ivHex, "hex");
+  const authTag = Buffer.from(authTagHex, "hex");
+  const key = Buffer.from(ENCRYPTION_KEY.padEnd(32, "0").slice(0, 32));
+  const decipher = createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
+  decipher.setAuthTag(authTag);
+  let decrypted = decipher.update(encryptedText, "hex", "utf8");
+  decrypted += decipher.final("utf8");
+  return decrypted;
+}
 
 /**
  * Cria o diretório de backup se não existir
@@ -51,7 +78,7 @@ async function fetchRunningConfig(
 
     conn
       .on("ready", () => {
-        conn.exec("show running-config", (err, stream) => {
+        conn.exec("show running-config", (err: Error | undefined, stream: any) => {
           if (err) {
             conn.end();
             reject(err);
@@ -202,6 +229,8 @@ export async function getBackupConfig(
     sshUsername: dev.sshUsername,
     sshPassword: decrypt(dev.sshPasswordEncrypted),
     backupIntervalMinutes: dev.backupIntervalMinutes || 0,
+    lastBackupAt: dev.lastBackupAt,
+    lastBackupPath: dev.lastBackupPath,
   };
 }
 
@@ -280,5 +309,14 @@ export async function listBackupDevices(): Promise<
     .where(eq(devices.backupIntervalMinutes, 0));
 
   // Filtra apenas os que têm intervalo > 0
-  return results.filter((r) => (r.backupIntervalMinutes || 0) > 0);
+  return results
+    .filter((r) => (r.backupIntervalMinutes || 0) > 0)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      ipAddress: r.ipAddress,
+      backupIntervalMinutes: r.backupIntervalMinutes || 0,
+      lastBackupAt: r.lastBackupAt,
+      lastBackupPath: r.lastBackupPath,
+    }));
 }

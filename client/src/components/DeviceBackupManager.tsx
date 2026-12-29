@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Backup, Download, Settings, Clock } from "lucide-react";
+import { Archive, Download, Settings, Clock } from "lucide-react";
 
 interface DeviceBackupManagerProps {
   deviceId: number;
@@ -89,7 +89,7 @@ export function DeviceBackupManager({
   }
 
   const hasCredentials = !!backupConfig;
-  const backupEnabled = backupConfig?.backupIntervalMinutes > 0;
+  const backupEnabled = (backupConfig?.backupIntervalMinutes ?? 0) > 0;
   const lastBackup = backupConfig?.lastBackupAt
     ? new Date(backupConfig.lastBackupAt).toLocaleString("pt-BR")
     : "Nunca";
@@ -133,13 +133,13 @@ export function DeviceBackupManager({
       <div className="rounded-lg border border-border bg-muted/20 p-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Backup className="h-4 w-4 text-primary" />
+            <Archive className="h-4 w-4 text-primary" />
             <span className="text-sm font-medium">Backup de Configuração</span>
           </div>
           <div className="flex items-center gap-2">
             {backupEnabled ? (
               <span className="text-xs text-green-600 dark:text-green-400">
-                ✓ Ativo ({backupConfig?.backupIntervalMinutes} min)
+                ✓ Ativo ({backupConfig?.backupIntervalMinutes || 0} min)
               </span>
             ) : (
               <span className="text-xs text-muted-foreground">
