@@ -226,6 +226,8 @@ export type ShiftCoverageRule = {
   coveredUserId: number;
   coverName: string;
   coveredName: string;
+  /** Tipo de cobertura: "replace" (substitui) ou "accompany" (trabalha junto). */
+  coverageType: "replace" | "accompany";
 };
 
 export type ShiftOverviewEmployee = {
@@ -266,6 +268,8 @@ export type ShiftTodayEntry = {
   covering: string[];
   /** Nomes de quem cobre este funcionário neste dia da semana. */
   coveredBy: string[];
+  /** true quando o funcionário herdou o turno de quem está cobrindo. */
+  inheritedShift: boolean;
 };
 
 export type ShiftOverview = {
@@ -341,6 +345,7 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
         coveredUserId: coverage.coveredUserId,
         coverName: shiftEmployeeName(cover),
         coveredName: shiftEmployeeName(covered),
+        coverageType: (coverage.coverageType ?? "replace") as "replace" | "accompany",
       } satisfies ShiftCoverageRule;
     })
     .filter((rule): rule is ShiftCoverageRule => rule !== null)
@@ -391,20 +396,45 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
       // depois que o turno efetivamente terminar.
       const employeeShift =
         employee.shiftId !== null ? shiftById.get(employee.shiftId) : undefined;
+      
+      // Verifica se o funcionário tem turno variável (Folguista) e está cobrindo/acompanhando alguém
+      const hasVariableShift = !employeeShift?.startTime || !employeeShift?.endTime;
+      const coveringToday = onVacation
+        ? []
+        : rules.filter(
+            rule =>
+              rule.weekday === effectiveWeekdayForShift(employeeShift, weekday, now) &&
+              rule.coverUserId === employee.id
+          );
+      
+      // Se tem turno variável e está cobrindo/acompanhando alguém, herda o turno da pessoa coberta
+      let effectiveShiftId = employee.shiftId;
+      let effectiveShift = employeeShift;
+      let inheritedShift = false;
+      
+      if (hasVariableShift && coveringToday.length > 0) {
+        const coveredUser = employeeById.get(coveringToday[0].coveredUserId);
+        if (coveredUser?.shiftId) {
+          const coveredShift = shiftById.get(coveredUser.shiftId);
+          if (coveredShift) {
+            effectiveShiftId = coveredUser.shiftId;
+            effectiveShift = coveredShift;
+            inheritedShift = true;
+          }
+        }
+      }
+      
+      // Verifica se é do tipo "accompany" (trabalha junto em home office)
+      const isAccompanying = coveringToday.some(rule => rule.coverageType === "accompany");
+      
       const employeeWeekday = effectiveWeekdayForShift(
-        employeeShift,
+        effectiveShift,
         weekday,
         now
       );
       const baseStatus = employee.days[employeeWeekday];
       // Quem está de férias não cobre ninguém durante o período.
-      const covering = onVacation
-        ? []
-        : rules.filter(
-            rule =>
-              rule.weekday === employeeWeekday &&
-              rule.coverUserId === employee.id
-          );
+      const covering = coveringToday;
       // A cobertura de um funcionário de férias só vale se quem cobre também
       // não estiver de férias na data.
       const coveredBy = rules
@@ -420,19 +450,37 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
               dateStr
             ) === null
         );
-      // Prioridade do dia: férias > cobertura recorrente > grade pessoal.
-      const status: ShiftTodayStatus = onVacation
-        ? "vacation"
-        : covering.length > 0
-          ? "work"
-          : baseStatus;
+      
+      // Prioridade do dia: 
+      // - férias: sempre vacation
+      // - "replace" (substitui): sempre work quando tem cobertura
+      // - "accompany" (acompanha): home office no mesmo horário da pessoa coberta
+      // - senão: segue a grade pessoal
+      let status: ShiftTodayStatus;
+      if (onVacation) {
+        status = "vacation";
+      } else if (covering.length > 0) {
+        // Verifica se há pelo menos uma regra do tipo "replace"
+        const hasReplaceRule = covering.some(rule => rule.coverageType === "replace");
+        if (hasReplaceRule) {
+          // Substitui: trabalha presencial no posto da pessoa coberta
+          status = "work";
+        } else if (isAccompanying) {
+          // Acompanha: trabalha em home office no mesmo horário
+          status = "home";
+        } else {
+          status = baseStatus;
+        }
+      } else {
+        status = baseStatus;
+      }
       return {
         userId: employee.id,
         name: shiftEmployeeName(employee),
         username: employee.username,
-        shiftId: employee.shiftId,
-        shiftName: employee.shiftName ?? "Sem turno",
-        shiftHours: employee.shiftHours ?? "—",
+        shiftId: effectiveShiftId,
+        shiftName: effectiveShift?.name ?? employee.shiftName ?? "Sem turno",
+        shiftHours: effectiveShift ? shiftHoursLabel(effectiveShift) : employee.shiftHours ?? "—",
         status,
         onVacation,
         vacationReturn: activeVacation
@@ -442,6 +490,7 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
           onVacation && coveredBy.length === 0 && baseStatus !== "off",
         covering: covering.map(rule => rule.coveredName),
         coveredBy: coveredBy.map(rule => rule.coverName),
+        inheritedShift,
       } satisfies ShiftTodayEntry;
     })
     .sort((left, right) => {
@@ -648,14 +697,17 @@ export async function addShiftCoverage(input: {
   coverUserId: number;
   coveredUserId: number;
   weekday: number;
+  coverageType?: "replace" | "accompany";
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const { coverUserId, coveredUserId, weekday } = input;
+  const { coverUserId, coveredUserId, weekday, coverageType = "replace" } = input;
   if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6)
     throw new Error("Dia da semana inválido");
   if (coverUserId === coveredUserId)
     throw new Error("Um funcionário não pode cobrir a si mesmo");
+  if (!["replace", "accompany"].includes(coverageType))
+    throw new Error("Tipo de cobertura inválido");
   await ensureUserExists(coverUserId);
   await ensureUserExists(coveredUserId);
   const duplicates = await db
@@ -673,7 +725,7 @@ export async function addShiftCoverage(input: {
     throw new Error("Essa cobertura já está cadastrada");
   await db
     .insert(shiftCoverages)
-    .values({ coverUserId, coveredUserId, weekday })
+    .values({ coverUserId, coveredUserId, weekday, coverageType })
     .run();
   return { success: true as const };
 }

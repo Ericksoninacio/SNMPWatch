@@ -1,6 +1,7 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { TemperatureHistoryModal } from "@/components/TemperatureHistoryModal";
+import { DeviceBackupManager } from "@/components/DeviceBackupManager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,6 +49,7 @@ import {
   Route,
   Thermometer,
   Trash2,
+  Backup,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -313,6 +315,7 @@ function CompactActionColumn({
   onDelete,
   onOpenDoor,
   onTemperatureHistory,
+  onBackup,
   opening = false,
   refreshing,
 }: {
@@ -324,11 +327,13 @@ function CompactActionColumn({
   onDelete: () => void;
   onOpenDoor?: () => void;
   onTemperatureHistory?: () => void;
+  onBackup?: () => void;
   opening?: boolean;
   refreshing: boolean;
 }) {
   const isFacial = device.deviceType === "facial";
   const isThermostat = device.deviceType === "thermostat";
+  const isNetwork = device.deviceType === "network";
   return (
     <div className="col-span-2 grid w-full grid-cols-4 gap-2 md:col-span-1 md:w-44 md:flex md:flex-col md:justify-self-end">
       <Button
@@ -341,6 +346,18 @@ function CompactActionColumn({
       >
         <Activity className="mr-2 h-3.5 w-3.5" /> Diagnóstico
       </Button>
+      {isNetwork && onBackup && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onBackup}
+          className="col-span-2 h-10 w-full justify-center rounded-lg border-[#bcd2cf] text-primary md:col-span-1"
+          aria-label={`Fazer backup de ${device.name}`}
+          title="Fazer backup da configuração"
+        >
+          <Backup className="mr-2 h-3.5 w-3.5" /> Backup
+        </Button>
+      )}
       {isFacial && (
         <Button
           variant="outline"
@@ -540,6 +557,7 @@ export default function Devices({
     onError: error =>
       toast.error(error.message || "Não foi possível remover o dispositivo"),
   });
+  const [backupDialog, setBackupDialog] = useState<{ id: number; name: string; type: string } | null>(null);
   const allDevices = query.data ?? [];
   const moduleDevices =
     deviceTypeFilter === "all"
@@ -1108,6 +1126,11 @@ export default function Devices({
                     onRefresh={() =>
                       refreshDevice.mutate({ deviceId: device.id })
                     }
+                    onBackup={() => {
+                      if (device.deviceType === "network") {
+                        setBackupDialog({ id: device.id, name: device.name, type: device.deviceType });
+                      }
+                    }}
                     onOpenDoor={() => {
                       if (
                         window.confirm(

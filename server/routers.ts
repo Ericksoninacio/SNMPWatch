@@ -11,6 +11,7 @@ import {
   t,
 } from "./_core/trpc";
 import { auditInfo } from "./auditTrail";
+import { startBackupScheduler } from "./backupScheduler";
 import {
   createDevice,
   deleteDevice,
@@ -1082,6 +1083,7 @@ export const appRouter = router({
           coverUserId: z.number().int().positive(),
           coveredUserId: z.number().int().positive(),
           weekday: z.number().int().min(0).max(6),
+          coverageType: z.enum(["replace", "accompany"]).optional().default("replace"),
         })
       )
       .mutation(async ({ input }) => {
@@ -2921,6 +2923,79 @@ export const appRouter = router({
           count += 1;
         }
         return { count, skipped };
+      }),
+  }),
+
+  deviceBackup: router({
+    /**
+     * Configura as credenciais SSH de um dispositivo para backup
+     */
+    setCredentials: localAdminProcedure
+      .use(auditMiddleware)
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          username: z.string().trim().min(1).max(100),
+          password: z.string().trim().min(1).max(200),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { setDeviceSSHCredentials } = await import("./backup");
+        await setDeviceSSHCredentials(input.deviceId, input.username, input.password);
+        return { success: true };
+      }),
+
+    /**
+     * Define o intervalo de backup de um dispositivo (em minutos, 0 = desabilitado)
+     */
+    setInterval: localAdminProcedure
+      .use(auditMiddleware)
+      .input(
+        z.object({
+          deviceId: z.number().int().positive(),
+          intervalMinutes: z.number().int().min(0).max(10080), // Máximo: 7 dias
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { setBackupInterval } = await import("./backup");
+        await setBackupInterval(input.deviceId, input.intervalMinutes);
+        return { success: true };
+      }),
+
+    /**
+     * Realiza o backup imediato de um dispositivo
+     */
+    backupNow: localAdminProcedure
+      .use(auditMiddleware)
+      .input(z.object({ deviceId: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        const { backupDevice } = await import("./backup");
+        const result = await backupDevice(input.deviceId);
+        if (!result.success) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: result.error || "Erro ao realizar backup",
+          });
+        }
+        return { success: true, filePath: result.filePath };
+      }),
+
+    /**
+     * Lista todos os dispositivos com backup habilitado
+     */
+    list: localProcedure.query(async () => {
+      const { listBackupDevices } = await import("./backup");
+      return await listBackupDevices();
+    }),
+
+    /**
+     * Retorna a configuração de backup de um dispositivo
+     */
+    getConfig: localProcedure
+      .input(z.object({ deviceId: z.number().int().positive() }))
+      .query(async ({ input }) => {
+        const { getBackupConfig } = await import("./backup");
+        return await getBackupConfig(input.deviceId);
       }),
   }),
 });

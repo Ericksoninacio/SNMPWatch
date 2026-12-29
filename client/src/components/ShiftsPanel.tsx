@@ -70,6 +70,8 @@ type ShiftsCoverageRule = {
   coveredUserId: number;
   coverName: string;
   coveredName: string;
+  /** Tipo de cobertura: "replace" (substitui) ou "accompany" (trabalha junto). */
+  coverageType: "replace" | "accompany";
 };
 
 type ShiftsEmployee = {
@@ -100,6 +102,8 @@ type ShiftsTodayEntry = {
   coverageNeeded: boolean;
   covering: string[];
   coveredBy: string[];
+  /** true quando o funcionário herdou o turno de quem está cobrindo. */
+  inheritedShift: boolean;
 };
 
 const WEEKDAYS = [
@@ -250,6 +254,7 @@ export function ShiftsPanel() {
   const [coverageWeekday, setCoverageWeekday] = useState(3);
   const [coverageCoverUserId, setCoverageCoverUserId] = useState("");
   const [coverageCoveredUserId, setCoverageCoveredUserId] = useState("");
+  const [coverageType, setCoverageType] = useState<"replace" | "accompany">("replace");
 
   const now = useNowTick(30_000);
   const data = overview.data;
@@ -302,6 +307,7 @@ export function ShiftsPanel() {
       toast.success("Regra de cobertura adicionada");
       setCoverageCoverUserId("");
       setCoverageCoveredUserId("");
+      setCoverageType("replace");
       await refresh();
     },
     onError: error => toast.error(error.message),
@@ -434,6 +440,7 @@ export function ShiftsPanel() {
       coverUserId: Number(coverageCoverUserId),
       coveredUserId: Number(coverageCoveredUserId),
       weekday: coverageWeekday,
+      coverageType: coverageType,
     });
   };
 
@@ -758,10 +765,16 @@ export function ShiftsPanel() {
                       <span className="font-semibold text-foreground">
                         {rule.coverName}
                       </span>{" "}
-                      cobre{" "}
+                      {rule.coverageType === "replace" ? "cobre" : "acompanha"}{" "}
                       <span className="font-semibold text-foreground">
                         {rule.coveredName}
                       </span>
+                      <Badge
+                        variant="outline"
+                        className="ml-2 text-[10px] font-medium"
+                      >
+                        {rule.coverageType === "replace" ? "Substitui" : "Acompanha"}
+                      </Badge>
                     </p>
                     <Button
                       variant="ghost"
@@ -806,11 +819,17 @@ export function ShiftsPanel() {
                   onChange={event => setCoverageCoverUserId(event.target.value)}
                 >
                   <option value="">Selecione…</option>
-                  {employees.map(employee => (
-                    <option key={employee.id} value={employee.id}>
-                      {employeeDisplayName(employee)}
-                    </option>
-                  ))}
+                  {employees
+                    .filter(employee => {
+                      // Apenas funcionários com turno variável (Folguista) podem cobrir
+                      const shift = employee.shiftId !== null ? shiftById.get(employee.shiftId) : undefined;
+                      return shift && (!shift.startTime || !shift.endTime);
+                    })
+                    .map(employee => (
+                      <option key={employee.id} value={employee.id}>
+                        {employeeDisplayName(employee)}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label className={`${labelClass} min-w-[150px] flex-1`}>
@@ -828,6 +847,19 @@ export function ShiftsPanel() {
                       {employeeDisplayName(employee)}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className={`${labelClass} min-w-[140px]`}>
+                Tipo
+                <select
+                  className={selectClass}
+                  value={coverageType}
+                  onChange={event =>
+                    setCoverageType(event.target.value as "replace" | "accompany")
+                  }
+                >
+                  <option value="replace">Substitui</option>
+                  <option value="accompany">Acompanha</option>
                 </select>
               </label>
               <Button

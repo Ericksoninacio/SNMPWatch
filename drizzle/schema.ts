@@ -83,6 +83,15 @@ export const devices = sqliteTable("devices", {
   agentTokenHash: text("agentTokenHash"),
   agentLastSeenAt: timestamp("agentLastSeenAt"),
   port: integer("port").default(161).notNull(),
+  /** Credenciais SSH para backup de configuração (cifradas). */
+  sshUsername: text("sshUsername"),
+  sshPasswordEncrypted: text("sshPasswordEncrypted"),
+  /** Intervalo de backup em minutos (0 = desabilitado). */
+  backupIntervalMinutes: integer("backupIntervalMinutes").default(0),
+  /** Timestamp do último backup realizado. */
+  lastBackupAt: timestamp("lastBackupAt"),
+  /** Caminho do último arquivo de backup. */
+  lastBackupPath: text("lastBackupPath"),
   deviceType: text("deviceType", {
     enum: [
       "printer",
@@ -177,6 +186,10 @@ export const userShiftDays = sqliteTable(
 /**
  * Cobertura recorrente por dia da semana: `coverUserId` cobre o posto de
  * `coveredUserId`. Exemplo: Diego cobre Erickson às quartas.
+ * 
+ * Tipos de cobertura:
+ * - "replace": substitui a pessoa que está folgando (comportamento padrão atual)
+ * - "accompany": trabalha junto no mesmo turno quando os turnos coincidem
  */
 export const shiftCoverages = sqliteTable(
   "shiftCoverages",
@@ -189,6 +202,10 @@ export const shiftCoverages = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     weekday: integer("weekday").notNull(),
+    /** Tipo de cobertura: "replace" (substitui) ou "accompany" (trabalha junto). */
+    coverageType: text("coverageType", { enum: ["replace", "accompany"] })
+      .default("replace")
+      .notNull(),
     createdAt: timestamp("createdAt").default(now).notNull(),
   },
   table => ({

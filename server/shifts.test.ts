@@ -184,13 +184,46 @@ describe("buildShiftOverview", () => {
     expect(erickson?.status).toBe("home");
   });
 
+  it("folguista herda turno de quem cobre (Tipo: Substitui)", () => {
+    const overview = build({ now: new Date(2026, 11, 23, 10, 0) }); // quarta-feira
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    const erickson = overview.today.entries.find(entry => entry.userId === 3);
+    // Diego herda o turno de Erickson quando cobre
+    expect(diego?.shiftName).toBe("Turno C");
+    expect(diego?.inheritedShift).toBe(true);
+    // Diego aparece presencial porque está cobrindo
+    expect(diego?.status).toBe("work");
+    expect(diego?.covering).toContain("Erickson");
+  });
+
+  it("folguista acompanha quem cobre (Tipo: Acompanha) - home office", () => {
+    // Quinta-feira: Diego acompanha Erickson (trabalha em home office no mesmo horário)
+    const overview = build({
+      now: new Date(2026, 11, 24, 23, 45), // quinta-feira às 23:45 (Turno C ativo)
+      coverages: [
+        { id: 1, coverUserId: 4, coveredUserId: 3, weekday: 3 }, // qua: Substitui
+        { id: 2, coverUserId: 4, coveredUserId: 3, weekday: 4, coverageType: "accompany" }, // qui: Acompanha
+      ],
+    });
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    const erickson = overview.today.entries.find(entry => entry.userId === 3);
+    
+    // Diego herda o turno de Erickson
+    expect(diego?.shiftName).toBe("Turno C");
+    expect(diego?.inheritedShift).toBe(true);
+    // Diego aparece em home office porque está acompanhando
+    expect(diego?.status).toBe("home");
+    expect(diego?.covering).toContain("Erickson");
+  });
+
   it("ordena as entradas pelo turno e depois pelo nome", () => {
     const overview = build();
+    // Diego herda o turno de Erickson (Turno C), então aparece antes na ordenação
     expect(overview.today.entries.map(entry => entry.name)).toEqual([
       "Alan",
       "Lucas",
-      "Erickson",
       "Diego",
+      "Erickson",
     ]);
   });
 

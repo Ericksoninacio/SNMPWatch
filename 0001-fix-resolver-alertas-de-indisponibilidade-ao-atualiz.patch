@@ -1,0 +1,214 @@
+From 5286f67d82273942d68238fdf5b5250cd662fd01 Mon Sep 17 00:00:00 2001
+From: Claude <claude@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 09:03:56 +0000
+Subject: [PATCH] fix: resolver alertas de indisponibilidade ao atualizar
+ manualmente
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A mutation devices.refresh virava o status do dispositivo para
+'online' sem chamar resolveOperationalAlert, diferente do ciclo de
+polling automático. Isso deixava alertas device_offline/device_flapping
+/device_snmp_unreachable órfãos quando a recuperação era detectada por
+um teste manual (botão 'Testar') em vez do polling em background.
+
+Também corrige um conflito de merge não resolvido (<<<<<<< HEAD) que
+ficou commitado em drizzle-sqlite/0032_ai_providers.sql, quebrando a
+execução de migrations do zero (e portanto os testes). Mantido o lado
+que corresponde ao schema atual (maxCompletionTokens).
+
+Adiciona teste de regressão para o cenário.
+---
+ drizzle-sqlite/0032_ai_providers.sql          |  24 ----
+ .../devices-refresh-alert-resolution.test.ts  | 112 ++++++++++++++++++
+ server/routers.ts                             |  10 ++
+ 3 files changed, 122 insertions(+), 24 deletions(-)
+ create mode 100644 server/devices-refresh-alert-resolution.test.ts
+
+diff --git a/drizzle-sqlite/0032_ai_providers.sql b/drizzle-sqlite/0032_ai_providers.sql
+index 60fd0bf..19bb5a9 100644
+--- a/drizzle-sqlite/0032_ai_providers.sql
++++ b/drizzle-sqlite/0032_ai_providers.sql
+@@ -1,5 +1,4 @@
+ CREATE TABLE `aiProviders` (
+-<<<<<<< HEAD
+ 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+ 	`name` text NOT NULL,
+ 	`provider` text NOT NULL,
+@@ -20,26 +19,3 @@ CREATE TABLE `aiProviders` (
+ );
+ --> statement-breakpoint
+ CREATE UNIQUE INDEX `aiProviders_name_unique` ON `aiProviders` (`name`);
+-=======
+-  `id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+-  `name` text DEFAULT 'Groq' NOT NULL,
+-  `provider` text DEFAULT 'groq' NOT NULL,
+-  `apiBaseUrl` text DEFAULT 'https://api.groq.com/openai/v1/chat/completions' NOT NULL,
+-  `model` text DEFAULT 'openai/gpt-oss-120b' NOT NULL,
+-  `apiTokenEncrypted` text,
+-  `temperature` real DEFAULT 0.3 NOT NULL,
+-  `topP` real,
+-  `maxTokens` integer DEFAULT 2048 NOT NULL,
+-  `extraPayloadJson` text,
+-  `isActive` integer DEFAULT false NOT NULL,
+-  `isDefault` integer DEFAULT false NOT NULL,
+-  `requestCount` integer DEFAULT 0 NOT NULL,
+-  `lastRequestAt` integer,
+-  `lastError` text,
+-  `createdAt` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+-  `updatedAt` integer DEFAULT (unixepoch() * 1000) NOT NULL
+-);--> statement-breakpoint
+-INSERT INTO `aiProviders` (`name`, `provider`, `apiBaseUrl`, `model`, `apiTokenEncrypted`, `temperature`, `topP`, `maxTokens`, `extraPayloadJson`, `isActive`, `isDefault`, `requestCount`, `lastRequestAt`, `lastError`, `createdAt`, `updatedAt`)
+-SELECT 'Groq', `provider`, `apiBaseUrl`, `model`, `apiTokenEncrypted`, `temperature`, 1, `maxCompletionTokens`, NULL, `enabled`, `enabled`, `requestCount`, `lastRequestAt`, `lastError`, `createdAt`, `updatedAt` FROM `groqAiSettings`;--> statement-breakpoint
+-DROP TABLE `groqAiSettings`;
+->>>>>>> 901316c1ec8ea3a31088f55c4fbed0d53c42bbfd
+diff --git a/server/devices-refresh-alert-resolution.test.ts b/server/devices-refresh-alert-resolution.test.ts
+new file mode 100644
+index 0000000..a70ce53
+--- /dev/null
++++ b/server/devices-refresh-alert-resolution.test.ts
+@@ -0,0 +1,112 @@
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
++import { rmSync } from "node:fs";
++import { resolve } from "node:path";
++import { migrate } from "drizzle-orm/better-sqlite3/migrator";
++import { eq } from "drizzle-orm";
++import { devices, type InsertDevice } from "../drizzle/schema";
++import type { TrpcContext } from "./_core/context";
++
++// A SNMPWatch não deve de fato falar com a rede nos testes: o módulo de
++// coleta é mockado para simular um dispositivo que volta a responder.
++vi.mock("./snmp", () => ({
++  pollDevice: vi.fn().mockResolvedValue({
++    sysDescr: "Printer test",
++    sysName: "printer-test",
++    printerCollectionStatus: "ok",
++    printerMetrics: [],
++  }),
++  discoverHost: vi.fn(),
++  expandIpv4Cidr: vi.fn(),
++  inferManufacturer: vi.fn().mockReturnValue(null),
++  testSnmpConnection: vi.fn(),
++}));
++
++const testDatabasePath = `/tmp/snmpwatch-refresh-alert-test-${process.pid}.sqlite`;
++const previousDatabasePath = process.env.SQLITE_DATABASE_PATH;
++
++let appRouter: typeof import("./routers").appRouter;
++let getDb: typeof import("./db").getDb;
++let openOperationalAlert: typeof import("./db").openOperationalAlert;
++let listAlerts: typeof import("./db").listAlerts;
++let closeDb: typeof import("./db").closeDb;
++
++beforeAll(async () => {
++  process.env.SQLITE_DATABASE_PATH = testDatabasePath;
++  ({ appRouter } = await import("./routers"));
++  ({ getDb, openOperationalAlert, listAlerts, closeDb } = await import(
++    "./db"
++  ));
++  const db = await getDb();
++  if (!db) throw new Error("Test database did not initialize");
++  migrate(db, { migrationsFolder: resolve(process.cwd(), "drizzle-sqlite") });
++});
++
++afterEach(() => {
++  vi.clearAllMocks();
++});
++
++afterAll(() => {
++  closeDb();
++  if (previousDatabasePath === undefined)
++    delete process.env.SQLITE_DATABASE_PATH;
++  else process.env.SQLITE_DATABASE_PATH = previousDatabasePath;
++  for (const suffix of ["", "-shm", "-wal"])
++    rmSync(`${testDatabasePath}${suffix}`, { force: true });
++});
++
++async function createOfflineDevice() {
++  const db = await getDb();
++  if (!db) throw new Error("Test database did not initialize");
++  const inserted = await db.insert(devices).values({
++    name: "Impressora GX7000",
++    ipAddress: "172.15.20.3",
++    deviceType: "printer",
++    status: "offline",
++    snmpVersion: "v2c",
++    snmpCommunity: "public",
++  } satisfies Partial<InsertDevice> as InsertDevice);
++  return Number(inserted.lastInsertRowid);
++}
++
++describe("devices.refresh · resolução de alertas ao recuperar manualmente", () => {
++  it("resolve o alerta device_offline quando um teste manual tem sucesso", async () => {
++    const deviceId = await createOfflineDevice();
++    await openOperationalAlert({
++      deviceId,
++      type: "device_offline",
++      severity: "critical",
++      description: "Equipamento sem resposta SNMP: Request timed out",
++    });
++
++    const ctx: TrpcContext = {
++      user: {
++        id: 1,
++        openId: "sample-user",
++        email: "sample@example.com",
++        name: "Sample User",
++        loginMethod: "manus",
++        role: "user",
++        createdAt: new Date(),
++        updatedAt: new Date(),
++        lastSignedIn: new Date(),
++      },
++      req: { protocol: "https", headers: {} } as TrpcContext["req"],
++      res: {} as TrpcContext["res"],
++    };
++    const caller = appRouter.createCaller(ctx);
++    await caller.devices.refresh({ deviceId });
++
++    const alerts = await listAlerts();
++    const alert = alerts.find(
++      item => item.deviceId === deviceId && item.type === "device_offline"
++    );
++    expect(alert?.status).toBe("resolved");
++
++    const db = await getDb();
++    const [device] = await db!
++      .select()
++      .from(devices)
++      .where(eq(devices.id, deviceId));
++    expect(device.status).toBe("online");
++  });
++});
+diff --git a/server/routers.ts b/server/routers.ts
+index 9581eda..12d3c03 100644
+--- a/server/routers.ts
++++ b/server/routers.ts
+@@ -36,6 +36,7 @@ import {
+   replaceDeviceMetrics,
+   replaceTopology,
+   resolveAlertById,
++  resolveOperationalAlert,
+   listTopologyGraph,
+   upsertPrinterCollectionState,
+   removeEmailNotificationRecipient,
+@@ -2176,6 +2177,15 @@ export const appRouter = router({
+           await replaceTopology(device.id, result.topology);
+         }
+         await recordDeviceCheck(device.id, { online: true });
++        // Mesma lógica do ciclo de polling automático (server/polling.ts):
++        // sem isso, um teste manual bem-sucedido vira o status do dispositivo
++        // para "online" mas deixa os alertas de indisponibilidade órfãos,
++        // porque o polling só os resolve na transição offline → online.
++        if (device.status === "offline") {
++          await resolveOperationalAlert(device.id, "device_offline");
++          await resolveOperationalAlert(device.id, "device_flapping");
++          await resolveOperationalAlert(device.id, "device_snmp_unreachable");
++        }
+         return { success: true, checkedAt: new Date() };
+       }),
+     config: localProcedure
+-- 
+2.43.0
+
