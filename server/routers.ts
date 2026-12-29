@@ -2976,8 +2976,9 @@ export const appRouter = router({
         z.object({
           deviceId: z.number().int().positive(),
           autoEnabled: z.boolean(),
-          frequency: z.enum(["daily", "weekly", "hourly"]),
+          frequency: z.enum(["daily", "weekly", "hourly", "days"]),
           hourlyInterval: z.number().int().min(1).max(168).optional(),
+          daysInterval: z.number().int().min(1).max(365).optional(),
           scheduleTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
           weeklyWeekday: z.number().int().min(0).max(6).optional(),
           retentionCount: z.number().int().min(0).max(999).optional(),
@@ -2990,6 +2991,7 @@ export const appRouter = router({
           autoEnabled: input.autoEnabled,
           frequency: input.frequency,
           hourlyInterval: input.hourlyInterval,
+          daysInterval: input.daysInterval,
           scheduleTime: input.scheduleTime,
           weeklyWeekday: input.weeklyWeekday,
           retentionCount: input.retentionCount,

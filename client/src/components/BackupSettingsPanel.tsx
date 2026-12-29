@@ -50,6 +50,7 @@ type SwitchBackupInfo = {
   backupFrequency: string;
   backupScheduleTime: string;
   backupHourlyInterval: number;
+  backupDaysInterval: number;
   backupWeeklyWeekday: number;
   backupRetentionCount: number;
   backupRetentionDays: number;
@@ -70,8 +71,9 @@ export function BackupSettingsPanel() {
 
   // Estado do agendamento
   const [autoEnabled, setAutoEnabled] = useState(false);
-  const [frequency, setFrequency] = useState<"daily" | "weekly" | "hourly">("daily");
+  const [frequency, setFrequency] = useState<"daily" | "weekly" | "hourly" | "days">("daily");
   const [hourlyInterval, setHourlyInterval] = useState("24");
+  const [daysInterval, setDaysInterval] = useState("30");
   const [scheduleTime, setScheduleTime] = useState("02:00");
   const [weeklyWeekday, setWeeklyWeekday] = useState("1");
   const [retentionCount, setRetentionCount] = useState("10");
@@ -240,8 +242,9 @@ export function BackupSettingsPanel() {
     setSelectedDevice(deviceId);
     const info = backupMap.get(deviceId);
     setAutoEnabled(info?.backupAutoEnabled ?? false);
-    setFrequency((info?.backupFrequency as "daily" | "weekly" | "hourly") ?? "daily");
+    setFrequency((info?.backupFrequency as "daily" | "weekly" | "hourly" | "days") ?? "daily");
     setHourlyInterval(String(info?.backupHourlyInterval ?? 24));
+    setDaysInterval(String(info?.backupDaysInterval ?? 30));
     setScheduleTime(info?.backupScheduleTime ?? "02:00");
     setWeeklyWeekday(String(info?.backupWeeklyWeekday ?? 1));
     setRetentionCount(String(info?.backupRetentionCount ?? 10));
@@ -268,6 +271,7 @@ export function BackupSettingsPanel() {
       autoEnabled,
       frequency,
       hourlyInterval: parseInt(hourlyInterval, 10) || 24,
+      daysInterval: parseInt(daysInterval, 10) || 30,
       scheduleTime,
       weeklyWeekday: parseInt(weeklyWeekday, 10),
       retentionCount: parseInt(retentionCount, 10) || 0,
@@ -307,10 +311,13 @@ export function BackupSettingsPanel() {
   const frequencyLabel = (info: SwitchBackupInfo) => {
     if (!info.backupAutoEnabled) return "Desabilitado";
     if (info.backupFrequency === "hourly") {
-      return `A cada ${info.backupHourlyInterval}h`;
+      return `A cada ${info.backupHourlyInterval}h às ${info.backupScheduleTime}`;
+    }
+    if (info.backupFrequency === "days") {
+      return `A cada ${info.backupDaysInterval} dias às ${info.backupScheduleTime}`;
     }
     if (info.backupFrequency === "weekly") {
-      return `Semanal · ${WEEKDAY_NAMES[info.backupWeeklyWeekday]} ${info.backupScheduleTime}`;
+      return `Semanal · ${WEEKDAY_NAMES[info.backupWeeklyWeekday]} às ${info.backupScheduleTime}`;
     }
     return `Diário às ${info.backupScheduleTime}`;
   };
@@ -602,6 +609,7 @@ export function BackupSettingsPanel() {
                       <SelectItem value="daily">Diário</SelectItem>
                       <SelectItem value="weekly">Semanal</SelectItem>
                       <SelectItem value="hourly">A cada X horas</SelectItem>
+                      <SelectItem value="days">A cada X dias</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -647,20 +655,58 @@ export function BackupSettingsPanel() {
                 )}
 
                 {frequency === "hourly" && (
-                  <div className="space-y-2">
-                    <Label>Intervalo (horas)</Label>
-                    <Select value={hourlyInterval} onValueChange={setHourlyInterval}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {[1, 2, 4, 6, 8, 12, 24, 48, 72, 168].map(h => (
-                          <SelectItem key={h} value={String(h)}>
-                            {h} {h === 1 ? "hora" : "horas"}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <Label>Intervalo (horas)</Label>
+                      <Select value={hourlyInterval} onValueChange={setHourlyInterval}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {[1, 2, 4, 6, 8, 12, 24, 48, 72, 168].map(h => (
+                            <SelectItem key={h} value={String(h)}>
+                              {h} {h === 1 ? "hora" : "horas"}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Iniciar às</Label>
+                      <Input
+                        type="time"
+                        value={scheduleTime}
+                        onChange={(e) => setScheduleTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {frequency === "days" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <Label>Intervalo (dias)</Label>
+                      <Select value={daysInterval} onValueChange={setDaysInterval}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {[15, 30, 60, 90].map(d => (
+                            <SelectItem key={d} value={String(d)}>
+                              A cada {d} dias
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Iniciar às</Label>
+                      <Input
+                        type="time"
+                        value={scheduleTime}
+                        onChange={(e) => setScheduleTime(e.target.value)}
+                      />
+                    </div>
                   </div>
                 )}
               </>

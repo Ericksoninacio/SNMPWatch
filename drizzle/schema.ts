@@ -90,10 +90,12 @@ export const devices = sqliteTable("devices", {
   backupIntervalMinutes: integer("backupIntervalMinutes").default(0),
   /** Backup automático habilitado. */
   backupAutoEnabled: integer("backupAutoEnabled", { mode: "boolean" }).default(false),
-  /** Frequência do agendamento: "daily", "weekly" ou "hourly". */
-  backupFrequency: text("backupFrequency", { enum: ["daily", "weekly", "hourly"] }).default("daily"),
+  /** Frequência do agendamento: "daily", "weekly", "hourly" ou "days". */
+  backupFrequency: text("backupFrequency", { enum: ["daily", "weekly", "hourly", "days"] }).default("daily"),
   /** Intervalo em horas para frequência "hourly" (1-168). */
   backupHourlyInterval: integer("backupHourlyInterval").default(24),
+  /** Intervalo em dias para frequência "days" (15, 30, 60, 90). */
+  backupDaysInterval: integer("backupDaysInterval").default(30),
   /** Horário de execução para daily/weekly no formato "HH:MM" (fuso America/Cuiaba). */
   backupScheduleTime: text("backupScheduleTime").default("02:00"),
   /** Dia da semana para frequência "weekly" (0=Dom … 6=Sáb). */

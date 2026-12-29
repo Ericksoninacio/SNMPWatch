@@ -196,29 +196,27 @@ export function computeNextBackupAt(config: {
   backupAutoEnabled: boolean | number | null;
   backupFrequency: string | null;
   backupHourlyInterval: number | null;
+  backupDaysInterval?: number | null;
   backupScheduleTime: string | null;
   backupWeeklyWeekday: number | null;
 }): Date | null {
   if (!config.backupAutoEnabled) return null;
 
   const now = new Date();
-  // America/Cuiaba = UTC-4
-  const TZ_OFFSET_MINUTES = -4 * 60;
 
   if (config.backupFrequency === "hourly") {
     const intervalMs = config.backupHourlyInterval * 60 * 60 * 1000;
     return new Date(now.getTime() + intervalMs);
   }
 
-  // daily / weekly: parse do horário "HH:MM"
+  // daily / weekly / days: parse do horário "HH:MM"
   const [hours, minutes] = (config.backupScheduleTime || "02:00").split(":").map(Number);
 
-  // Constrói a data alvo no fuso America/Cuiaba
+  // Constrói a data alvo
   const target = new Date(now);
   target.setHours(hours, minutes, 0, 0);
 
   if (config.backupFrequency === "weekly") {
-    // Encontra o próximo dia da semana
     const currentWeekday = now.getDay();
     const targetWeekday = config.backupWeeklyWeekday;
     let daysAhead = targetWeekday - currentWeekday;
@@ -226,6 +224,9 @@ export function computeNextBackupAt(config: {
       daysAhead += 7;
     }
     target.setDate(target.getDate() + daysAhead);
+  } else if (config.backupFrequency === "days") {
+    const daysInterval = config.backupDaysInterval ?? 30;
+    target.setDate(target.getDate() + daysInterval);
   } else {
     // daily: se já passou hoje, agenda para amanhã
     if (now >= target) {
@@ -426,8 +427,9 @@ export async function setBackupSchedule(
   deviceId: number,
   input: {
     autoEnabled: boolean;
-    frequency: "daily" | "weekly" | "hourly";
+    frequency: "daily" | "weekly" | "hourly" | "days";
     hourlyInterval?: number;
+    daysInterval?: number;
     scheduleTime?: string;
     weeklyWeekday?: number;
     retentionCount?: number;
@@ -450,17 +452,23 @@ export async function setBackupSchedule(
         backupAutoEnabled: true,
         backupFrequency: input.frequency,
         backupHourlyInterval: input.hourlyInterval ?? 24,
+        backupDaysInterval: input.daysInterval ?? 30,
         backupScheduleTime: input.scheduleTime ?? "02:00",
         backupWeeklyWeekday: input.weeklyWeekday ?? 1,
       })
     : null;
 
   // Mantém compatibilidade com o campo antigo
-  const intervalMinutes = input.autoEnabled
-    ? input.frequency === "hourly"
-      ? (input.hourlyInterval ?? 24) * 60
-      : 1440
-    : 0;
+  let intervalMinutes = 0;
+  if (input.autoEnabled) {
+    if (input.frequency === "hourly") {
+      intervalMinutes = (input.hourlyInterval ?? 24) * 60;
+    } else if (input.frequency === "days") {
+      intervalMinutes = (input.daysInterval ?? 30) * 24 * 60;
+    } else {
+      intervalMinutes = 1440; // daily ou weekly
+    }
+  }
 
   await db
     .update(devices)
@@ -468,6 +476,7 @@ export async function setBackupSchedule(
       backupAutoEnabled: input.autoEnabled,
       backupFrequency: input.frequency,
       backupHourlyInterval: input.hourlyInterval ?? 24,
+      backupDaysInterval: input.daysInterval ?? 30,
       backupScheduleTime: input.scheduleTime ?? "02:00",
       backupWeeklyWeekday: input.weeklyWeekday ?? 1,
       backupRetentionCount: input.retentionCount ?? 10,
@@ -512,6 +521,7 @@ export async function listBackupDevices(): Promise<
       backupAutoEnabled: devices.backupAutoEnabled,
       backupFrequency: devices.backupFrequency,
       backupHourlyInterval: devices.backupHourlyInterval,
+      backupDaysInterval: devices.backupDaysInterval,
       backupScheduleTime: devices.backupScheduleTime,
       backupWeeklyWeekday: devices.backupWeeklyWeekday,
       backupRetentionCount: devices.backupRetentionCount,
@@ -536,6 +546,7 @@ export async function listBackupDevices(): Promise<
     backupFrequency: r.backupFrequency || "daily",
     backupScheduleTime: r.backupScheduleTime || "02:00",
     backupHourlyInterval: r.backupHourlyInterval ?? 24,
+    backupDaysInterval: r.backupDaysInterval ?? 30,
     backupWeeklyWeekday: r.backupWeeklyWeekday ?? 1,
     backupRetentionCount: r.backupRetentionCount ?? 10,
     backupRetentionDays: r.backupRetentionDays ?? 0,
