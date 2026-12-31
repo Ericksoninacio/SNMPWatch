@@ -18,7 +18,7 @@ import { startGlpiSyncWorker } from "../infrastructure/integrations/glpi/glpiSyn
 import { startEnvironmentAlertWorker } from "../infrastructure/workers/environmentAlerts";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../infrastructure/integrations/agent/agent";
-import { registerServerNetworkRoutes } from "../serverNetworkRoutes";
+import { registerServerNetworkRoutes } from "../routes/serverNetworkRoutes";
 import { warmUpPublicIpCache } from "../infrastructure/integrations/networkInfo";
 import { sdk } from "./sdk";
 import {

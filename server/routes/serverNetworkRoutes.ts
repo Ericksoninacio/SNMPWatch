@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
-import { getServerNetworkInfo, refreshServerNetworkInfo } from "./infrastructure/integrations/networkInfo";
-import { sdk } from "./_core/sdk";
+import { getServerNetworkInfo, refreshServerNetworkInfo } from "../infrastructure/integrations/networkInfo";
+import { sdk } from "../_core/sdk";
 
 /**
  * Rotas REST para o card "Endereços de rede do servidor" da tela de
