@@ -127,6 +127,28 @@ function parseOperationalEvents(signature: string) {
   }
 }
 
+type ConversationFlags = {
+  pinned: boolean;
+  muted: boolean;
+  archived: boolean;
+};
+
+function readConversationFlags(
+  userId: number
+): Record<string, ConversationFlags> {
+  try {
+    const raw = localStorage.getItem(
+      `snmpwatch:whatsapp:conversation-flags:${userId}`
+    );
+    const value: unknown = raw ? JSON.parse(raw) : {};
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, ConversationFlags>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 function LocalLoginForm() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -470,8 +492,19 @@ function DashboardLayoutContent({
     () => readWhatsAppSeenMessageIds(user?.id),
     [user?.id, whatsappSeenRevision]
   );
+  const conversationFlags = useMemo(
+    () => readConversationFlags(user?.id ?? 0),
+    [user?.id, whatsappSeenRevision]
+  );
   const unreadWhatsAppMessages = (whatsappMessagesQuery.data ?? []).filter(
-    item => item.direction === "inbound" && !seenWhatsAppMessageIds.has(item.id)
+    item => {
+      if (item.direction !== "inbound") return false;
+      if (seenWhatsAppMessageIds.has(item.id)) return false;
+      // Não emite notificação para conversas silenciadas
+      const flags = conversationFlags[item.conversationId];
+      if (flags?.muted) return false;
+      return true;
+    }
   );
   const unreadWhatsAppCount = unreadWhatsAppMessages.length;
   const whatsappMessageEventSignature = JSON.stringify(
@@ -544,9 +577,10 @@ function DashboardLayoutContent({
   const operationalEventSignature = JSON.stringify(
     [
       ...allDevices
-        .filter(device => device.status === "offline")
+        .filter(device => device.status === "offline" && !device.ignoreAlerts)
         .map(device => `device-offline:${device.id}`),
       ...upsDevices.flatMap((device, index) => {
+        if (device.ignoreAlerts) return [];
         const metrics = upsQueries[index]?.data ?? [];
         const source = metrics.find(
           item => item.metricKey === "ups_output_source"

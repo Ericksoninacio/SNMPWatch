@@ -31,6 +31,7 @@ import {
   Square,
   Sticker,
   Trash2,
+  User,
   Users,
   Video,
   Volume2,
@@ -288,12 +289,18 @@ function getContactDisplayName(contact: {
   notify?: string | null;
   username?: string | null;
 }) {
-  return (
-    contact.name?.trim() ||
-    contact.notify?.trim() ||
-    contact.username?.replace(/^@/, "").trim() ||
-    formatPhone(contact.phone)
-  );
+  // Prioriza nome do contato, depois notify (nome do WhatsApp), depois username, e só então o telefone
+  const name = contact.name?.trim();
+  if (name) return name;
+  
+  const notify = contact.notify?.trim();
+  if (notify) return notify;
+  
+  const username = contact.username?.replace(/^@/, "").trim();
+  if (username) return username;
+  
+  // Fallback para telefone apenas se não houver nome
+  return formatPhone(contact.phone);
 }
 
 function conversationIdFromAddress(value: string) {
@@ -461,6 +468,7 @@ function WhatsAppInbox({
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [archivedView, setArchivedView] = useState(false);
+  const [groupsOnly, setGroupsOnly] = useState(false);
   const [openMenuPhone, setOpenMenuPhone] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -468,9 +476,9 @@ function WhatsAppInbox({
   const [menuOpen, setMenuOpen] = useState(false);
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  // Carrega contatos sempre para exibir nomes nas conversas, não apenas no modal de nova conversa
   const contactsQuery = trpc.whatsapp.listContacts.useQuery(undefined, {
-    enabled: newChatOpen,
-    refetchInterval: newChatOpen ? 10_000 : false,
+    refetchInterval: 30_000, // Atualiza a cada 30 segundos
     refetchOnWindowFocus: true,
     retry: 2,
     staleTime: 0,
@@ -624,9 +632,6 @@ function WhatsAppInbox({
           .reverse()
           .find(item => item.contactName)?.contactName;
         const contact = contactsByPhone.get(phone);
-        const addressBookName = contact
-          ? getContactDisplayName(contact)
-          : undefined;
         const unreadCount = sorted.filter(
           item => item.direction === "inbound" && !seenMessageIds.has(item.id)
         ).length;
@@ -635,9 +640,11 @@ function WhatsAppInbox({
           muted: false,
           archived: false,
         };
+        // Prioridade: nome das mensagens (mais recente) > nome do catálogo > telefone formatado
+        // O nome das mensagens é mais confiável porque vem do WhatsApp diretamente
         return {
           phone,
-          name: addressBookName || contactName || formatConversationName(phone),
+          name: contactName || (contact ? getContactDisplayName(contact) : undefined) || formatConversationName(phone),
           messages: sorted,
           lastMessage,
           unreadCount,
@@ -709,12 +716,13 @@ function WhatsAppInbox({
           item => item.phone === selectedPhone
         );
         const contact = contactsByPhone.get(selectedPhone);
+        // Prioridade: override manual > nome do resumo (que já prioriza mensagens) > nome do catálogo > telefone
         return {
           phone: selectedPhone,
           name:
-            (contact ? getContactDisplayName(contact) : undefined) ??
             conversationNameOverrides[selectedPhone] ??
             summary?.name ??
+            (contact ? getContactDisplayName(contact) : undefined) ??
             formatConversationName(selectedPhone),
           messages: selectedThreadMessages,
           lastMessage:
@@ -836,6 +844,16 @@ function WhatsAppInbox({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [messageMenu, profileOpen]);
+
+  useEffect(() => {
+    if (!selectedPhone) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      closeConversation();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedPhone]);
 
   useEffect(() => {
     if (!messageMenu) return;
@@ -1033,7 +1051,10 @@ function WhatsAppInbox({
     const matchesSearch = `${conversation.name} ${conversation.phone}`
       .toLocaleLowerCase("pt-BR")
       .includes(listSearch.trim().toLocaleLowerCase("pt-BR"));
-    return matchesSearch && (!unreadOnly || conversation.unreadCount > 0);
+    const matchesUnread = !unreadOnly || conversation.unreadCount > 0;
+    const matchesGroupsOnly =
+      !groupsOnly || isGroupConversationId(conversation.phone);
+    return matchesSearch && matchesUnread && matchesGroupsOnly;
   });
 
   const visibleMessages = selectedConversation
@@ -1636,6 +1657,15 @@ function WhatsAppInbox({
                 </button>
               ) : (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => setLocation("/")}
+                    className="flex items-center gap-2 rounded-full p-2 transition hover:bg-black/5 dark:hover:bg-white/10"
+                    aria-label="Voltar ao Dashboard"
+                    title="Voltar ao Dashboard"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </button>
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white">
                     <MessageCircle className="h-5 w-5" />
                   </div>
@@ -1716,6 +1746,13 @@ function WhatsAppInbox({
               >
                 Não lidas
               </button>
+              <button
+                type="button"
+                onClick={() => setGroupsOnly(value => !value)}
+                className={`rounded-full px-3 py-1.5 text-xs transition ${groupsOnly ? "bg-[#d9fdd3] text-[#176b56] dark:bg-[#005c4b] dark:text-[#d9fdd3]" : "bg-[#f0f2f5] text-[#54656f] hover:bg-[#e9edef] dark:bg-[#2a3942] dark:text-[#aebac1] dark:hover:bg-[#35464f]"}`}
+              >
+                Grupos
+              </button>
               <div className="ml-auto flex items-center gap-1.5 text-[11px] text-[#667781] dark:text-[#8696a0]">
                 {isConnected ? (
                   <Wifi className="h-3.5 w-3.5 text-[#00a884]" />
@@ -1730,7 +1767,10 @@ function WhatsAppInbox({
           {!archivedView && (
             <button
               type="button"
-              onClick={() => setArchivedView(true)}
+              onClick={() => {
+                setArchivedView(true);
+                setGroupsOnly(false);
+              }}
               className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition border border-transparent hover:border-[#e9edef] dark:hover:border-[#2a3942] hover:bg-[#f5f6f6] dark:hover:bg-[#2a3942]"
             >
               <div className="flex items-center gap-2">
@@ -2042,31 +2082,6 @@ function WhatsAppInbox({
               </div>
             )}
           </div>
-
-          <footer className="flex h-[58px] shrink-0 items-center gap-3 border-t border-[#e9edef] bg-[#f0f2f5] px-4 dark:border-[#2a3942] dark:bg-[#202c33]">
-            <div
-              className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold ${avatarTone(userName)}`}
-            >
-              {getInitials(userName)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-[#3b4a54] dark:text-[#d1d7db]">
-                {userName}
-              </p>
-              <p className="text-[11px] text-[#667781] dark:text-[#8696a0]">
-                Atendimento SNMPWatch
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setLocation("/")}
-              className="rounded-full p-2 text-[#54656f] hover:bg-black/5 dark:text-[#aebac1] dark:hover:bg-white/10"
-              title="Voltar ao Dashboard"
-              aria-label="Voltar ao Dashboard"
-            >
-              <LayoutDashboard className="h-5 w-5" />
-            </button>
-          </footer>
         </aside>
 
         <section
@@ -2891,7 +2906,7 @@ function WhatsAppInbox({
                       : "Digite uma mensagem"
                   }
                   aria-label="Mensagem"
-                  rows={1}
+                  rows={2}
                   maxLength={4000}
                   disabled={
                     !isConnected ||
@@ -2899,7 +2914,7 @@ function WhatsAppInbox({
                     isRecordingAudio ||
                     pendingAttachment?.kind === "audio"
                   }
-                  className={`max-h-32 min-h-11 min-w-0 flex-1 resize-y rounded-lg border border-transparent bg-white px-4 py-3 text-[14px] leading-5 text-[#111b21] outline-none placeholder:text-[#667781] focus:border-[#00a884]/40 disabled:opacity-60 dark:bg-[#2a3942] dark:text-[#e9edef] dark:placeholder:text-[#8696a0] ${isRecordingAudio ? "hidden" : ""}`}
+                  className={`max-h-64 min-h-20 min-w-0 flex-1 resize-y rounded-lg border border-transparent bg-white px-4 py-3 text-[14px] leading-5 text-[#111b21] outline-none placeholder:text-[#667781] focus:border-[#00a884]/40 disabled:opacity-60 dark:bg-[#2a3942] dark:text-[#e9edef] dark:placeholder:text-[#8696a0] ${isRecordingAudio ? "hidden" : ""}`}
                 />
                 {isRecordingAudio && (
                   <button
@@ -3159,11 +3174,27 @@ function WhatsAppInbox({
                 deleteMessage.isPending &&
                 deleteMessage.variables?.messageId === item.id
               }
+              isFromMe={item.direction === "outbound"}
+              senderPhone={
+                item.direction === "inbound"
+                  ? item.conversationId
+                  : null
+              }
               onReply={() => startReply(item)}
               onReaction={emoji =>
                 sendReaction.mutate({ messageId: item.id, emoji })
               }
               onDelete={() => deleteMessage.mutate({ messageId: item.id })}
+              onGoToContact={() => {
+                if (item.direction === "inbound" && item.conversationId) {
+                  openConversation(item.conversationId);
+                  setMessageMenu(null);
+                } else {
+                  toast.error(
+                    "Não foi possível abrir o contato desta mensagem"
+                  );
+                }
+              }}
             />
           );
         })()}
@@ -3618,9 +3649,12 @@ function MessageActionsMenu({
   myReaction,
   isReacting,
   isDeleting,
+  isFromMe,
+  senderPhone,
   onReply,
   onReaction,
   onDelete,
+  onGoToContact,
 }: {
   messageId: number;
   style: CSSProperties;
@@ -3630,9 +3664,12 @@ function MessageActionsMenu({
   myReaction: string | null;
   isReacting: boolean;
   isDeleting: boolean;
+  isFromMe: boolean;
+  senderPhone: string | null;
   onReply: () => void;
   onReaction: (emoji: string) => void;
   onDelete: () => void;
+  onGoToContact: () => void;
 }) {
   const [view, setView] = useState<"menu" | "reaction" | "confirm-delete">(
     "menu"
@@ -3791,6 +3828,17 @@ function MessageActionsMenu({
             <Smile className="h-4 w-4 text-[#d97706]" />
             Reagir
           </button>
+          {!isFromMe && senderPhone && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onGoToContact}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-[#111b21] transition hover:bg-[#f5f6f6] dark:text-[#e9edef] dark:hover:bg-[#2a3942]"
+            >
+              <User className="h-4 w-4 text-[#00a884]" />
+              Ir para contato
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"

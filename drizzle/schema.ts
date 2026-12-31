@@ -746,6 +746,35 @@ export const whatsappContactSyncState = sqliteTable(
   }
 );
 
+/**
+ * Configurações de conversa por usuário: permite silenciar (muted) ou arquivar
+ * (archived) conversas específicas. Usado para filtrar notificações popup.
+ */
+export const conversationParticipants = sqliteTable(
+  "conversation_participants",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    conversationId: text("conversationId").notNull(),
+    userId: integer("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    muted: integer("muted", { mode: "boolean" }).default(false).notNull(),
+    archived: integer("archived", { mode: "boolean" }).default(false).notNull(),
+    createdAt: timestamp("createdAt").default(now).notNull(),
+    updatedAt: timestamp("updatedAt").default(now).notNull(),
+  },
+  table => ({
+    convParticipantUnique: uniqueIndex("conversation_participants_conv_user").on(
+      table.conversationId,
+      table.userId
+    ),
+    convParticipantIdx: index("idx_conv_participants").on(
+      table.conversationId,
+      table.userId
+    ),
+  })
+);
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type WorkShift = typeof workShifts.$inferSelect;
@@ -788,6 +817,10 @@ export type WhatsAppMessage = typeof whatsappMessages.$inferSelect;
 export type InsertWhatsAppMessage = typeof whatsappMessages.$inferInsert;
 export type WhatsAppContact = typeof whatsappContacts.$inferSelect;
 export type InsertWhatsAppContact = typeof whatsappContacts.$inferInsert;
+export type ConversationParticipant =
+  typeof conversationParticipants.$inferSelect;
+export type InsertConversationParticipant =
+  typeof conversationParticipants.$inferInsert;
 export type WhatsAppContactSyncState =
   typeof whatsappContactSyncState.$inferSelect;
 

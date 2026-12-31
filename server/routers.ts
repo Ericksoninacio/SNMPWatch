@@ -2697,6 +2697,64 @@ export const appRouter = router({
           });
         }
       }),
+    checkNotifications: localProcedure.query(async ({ ctx }) => {
+      ctx.res.setHeader("Cache-Control", "no-store, private");
+      try {
+        // Buscar mensagens não lidas das últimas 24 horas
+        const { whatsappMessages, users } = await import("../drizzle/schema");
+        const { eq, and, gte, desc } = await import("drizzle-orm");
+        const { getDb } = await import("./db");
+        const db = await getDb();
+        if (!db) return { notifications: [] };
+
+        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const recentMessages = await db
+          .select({
+            id: whatsappMessages.id,
+            conversationId: whatsappMessages.conversationId,
+            contactName: whatsappMessages.contactName,
+            content: whatsappMessages.content,
+            mediaType: whatsappMessages.mediaType,
+            createdAt: whatsappMessages.createdAt,
+          })
+          .from(whatsappMessages)
+          .where(
+            and(
+              eq(whatsappMessages.direction, "inbound"),
+              gte(whatsappMessages.createdAt, oneDayAgo)
+            )
+          )
+          .orderBy(desc(whatsappMessages.createdAt))
+          .limit(50);
+
+        // Filtrar por conversas que o usuário pode notificar (não muted/archived)
+        const { canNotifyConversation } = await import("./db");
+        const notifications = [];
+        for (const message of recentMessages) {
+          const canNotify = await canNotifyConversation(
+            message.conversationId,
+            ctx.user.id
+          );
+          if (canNotify) {
+            notifications.push({
+              conversationId: message.conversationId,
+              senderName: message.contactName || "Contato desconhecido",
+              messagePreview:
+                message.mediaType && message.mediaType !== "text"
+                  ? `[${message.mediaType}]`
+                  : message.content.slice(0, 60),
+              senderAvatarUrl: null, // TODO: buscar avatar do contato
+              timestamp: message.createdAt.toISOString(),
+            });
+          }
+        }
+
+        return { notifications: notifications.slice(0, 5) }; // Máximo 5 notificações
+      } catch (error) {
+        console.error("Erro ao verificar notificações:", error);
+        return { notifications: [] };
+      }
+    }),
     disconnect: localAdminProcedure.mutation(async () => {
       try {
         await whatsappService.disconnectSession();

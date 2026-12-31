@@ -23,6 +23,8 @@ import { useAuth } from "./_core/hooks/useAuth";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
+import { useWakeLock } from "./hooks/useWakeLock";
+import { WhatsAppNotificationsProvider } from "./hooks/useWhatsAppNotifications";
 
 function ScrollToTop() {
   const [location] = useLocation();
@@ -111,14 +113,19 @@ function Router() {
 }
 
 function App() {
+  // Mantém a tela do celular ligada enquanto o sistema estiver aberto.
+  useWakeLock();
+
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="system" switchable>
-        <TooltipProvider>
-          <Toaster />
-          <ScrollToTop />
-          <Router />
-        </TooltipProvider>
+        <WhatsAppNotificationsProvider>
+          <TooltipProvider>
+            <Toaster />
+            <ScrollToTop />
+            <Router />
+          </TooltipProvider>
+        </WhatsAppNotificationsProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

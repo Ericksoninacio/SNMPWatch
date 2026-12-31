@@ -18,6 +18,7 @@ import {
   aiProviders,
   alerts,
   alertOccurrences,
+  conversationParticipants,
   devices,
   deviceIdentitySettings,
   deviceMetrics,
@@ -2845,4 +2846,91 @@ export async function recordWhatsAppContactSync(input: {
         lastError: next.lastError,
       },
     });
+}
+
+/**
+ * Verifica se o usuário pode receber notificações de uma conversa.
+ * Retorna false se a conversa estiver muted ou archived para o usuário.
+ */
+export async function canNotifyConversation(
+  conversationId: string,
+  userId: number
+): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return true; // Se não há banco, assume que pode notificar
+  const row = await db
+    .select({
+      muted: conversationParticipants.muted,
+      archived: conversationParticipants.archived,
+    })
+    .from(conversationParticipants)
+    .where(
+      and(
+        eq(conversationParticipants.conversationId, conversationId),
+        eq(conversationParticipants.userId, userId)
+      )
+    )
+    .limit(1);
+  if (!row[0]) return true; // Sem configuração, assume que pode notificar
+  return !row[0].muted && !row[0].archived;
+}
+
+/**
+ * Atualiza as configurações de uma conversa para um usuário (muted/archived).
+ */
+export async function upsertConversationParticipant(input: {
+  conversationId: string;
+  userId: number;
+  muted?: boolean;
+  archived?: boolean;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const now = new Date();
+  await db
+    .insert(conversationParticipants)
+    .values({
+      conversationId: input.conversationId,
+      userId: input.userId,
+      muted: input.muted ?? false,
+      archived: input.archived ?? false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [
+        conversationParticipants.conversationId,
+        conversationParticipants.userId,
+      ],
+      set: {
+        muted: input.muted,
+        archived: input.archived,
+        updatedAt: now,
+      },
+    });
+}
+
+/**
+ * Busca as configurações de uma conversa para um usuário específico.
+ */
+export async function getConversationParticipant(
+  conversationId: string,
+  userId: number
+): Promise<{ muted: boolean; archived: boolean } | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const row = await db
+    .select({
+      muted: conversationParticipants.muted,
+      archived: conversationParticipants.archived,
+    })
+    .from(conversationParticipants)
+    .where(
+      and(
+        eq(conversationParticipants.conversationId, conversationId),
+        eq(conversationParticipants.userId, userId)
+      )
+    )
+    .limit(1);
+  return row[0] ?? null;
 }
