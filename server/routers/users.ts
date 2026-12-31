@@ -2,7 +2,7 @@ import { adminProcedure, router } from "../_core/trpc";
 import { createLocalUser, getUserById, listUsers, updateLocalUser, updateUserRole } from "../db";
 import { encryptGlpiSecret } from "../glpi";
 import { hashPassword } from "../passwords";
-import { isValidBrazilianPhone, normalizeBrazilianAlertPhone, normalizeBrazilianPhone } from "../phone";
+import { isValidBrazilianPhone, normalizeBrazilianAlertPhone, normalizeBrazilianPhone } from "../domain/phone";
 import { createRecoveryCodes, decryptSecret, enableTwoFactor, generateTotpSecret, getTwoFactor, recordAudit, saveTwoFactorSecret, verifyTotp } from "../security";
 import { whatsappService } from "../whatsapp/service";
 import { TRPCError } from "@trpc/server";

@@ -1,4 +1,4 @@
-import { normalizeBrazilianAlertPhone, normalizeBrazilianPhone } from "./phone";
+import { normalizeBrazilianAlertPhone, normalizeBrazilianPhone } from "./domain/phone";
 import { toWhatsAppJid } from "./whatsapp/service";
 import { describe, expect, it } from "vitest";
 import {

@@ -4,8 +4,8 @@ import { createDevice, deleteDevice, getDeviceById, getPrinterCollectionState, g
 import { runDiagnostic } from "../diagnostics";
 import { inferManufacturer, pollDevice, testSnmpConnection } from "../snmp";
 import { collectNetworkLocator } from "../snmpLocator";
-import { BUILTIN_SNMP_PROFILES } from "../snmpProfiles";
-import { buildTemperaturePoints } from "../thermostatHistory";
+import { BUILTIN_SNMP_PROFILES } from "../domain/snmpProfiles";
+import { buildTemperaturePoints } from "../domain/thermostatHistory";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware, deviceTypeSchema, localProcedure, snmpProfileModeSchema, snmpVersionSchema } from "./shared";

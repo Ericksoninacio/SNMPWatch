@@ -1,6 +1,6 @@
 import { listUsers } from "../db";
 import { isLocalUserLoggedIn } from "../_core/localAuth";
-import { isValidBrazilianPhone, normalizeBrazilianAlertPhone } from "../phone";
+import { isValidBrazilianPhone, normalizeBrazilianAlertPhone } from "../domain/phone";
 import { whatsappService } from "./service";
 
 export type WhatsAppAlertRecipient = {

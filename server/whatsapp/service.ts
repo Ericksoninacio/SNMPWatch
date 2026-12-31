@@ -15,7 +15,7 @@ import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { convertWebmOpusToOgg } from "@shared/webmToOgg";
-import { maskPhone } from "../phone";
+import { maskPhone } from "../domain/phone";
 import {
   createIncomingWhatsAppMessage,
   createWhatsAppMessage,

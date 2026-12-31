@@ -9,7 +9,7 @@ import {
 } from "../drizzle/schema";
 import { getDb } from "./db";
 import { openOperationalAlert } from "./db";
-import { buildComputerAnalytics } from "./computerAnalytics";
+import { buildComputerAnalytics } from "./domain/computerAnalytics";
 
 export function hashAgentToken(token: string) {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");

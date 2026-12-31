@@ -13,7 +13,7 @@ import {
   InsertDevice,
   InsertDeviceMetric,
 } from "../../../drizzle/schema";
-import { inferReverseNeighbors, mergeLldpLinks } from "../../topologyInference";
+import { inferReverseNeighbors, mergeLldpLinks } from "../../domain/topologyInference";
 import { getDb } from "./core";
 import { deletingDeviceIds } from "./deletingDevices";
 

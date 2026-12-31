@@ -1,6 +1,6 @@
 import * as snmp from "net-snmp";
 import type { Device, InsertDeviceMetric } from "../drizzle/schema";
-import { resolveSnmpProfile } from "./snmpProfiles";
+import { resolveSnmpProfile } from "./domain/snmpProfiles";
 
 const SYS_OIDS = {
   sysDescr: "1.3.6.1.2.1.1.1.0",
