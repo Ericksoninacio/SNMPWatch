@@ -20,7 +20,7 @@ import {
   inferDeviceIdentity,
   pollDevice,
   type TopologyCollection,
-} from "./snmp";
+} from "./infrastructure/integrations/snmp/snmp";
 import { checkHostReachable, type HostReachability } from "./reachability";
 import { notifyWhatsAppUsers } from "./whatsapp/alerts";
 import {

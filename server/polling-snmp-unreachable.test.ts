@@ -71,7 +71,7 @@ async function loadPolling() {
     ),
     listUsers: vi.fn(async () => []),
   }));
-  vi.doMock("./snmp", () => ({
+  vi.doMock("./infrastructure/integrations/snmp/snmp", () => ({
     inferDeviceIdentity: vi.fn(() => ({
       manufacturer: "Dell",
       model: "Dell Switch",

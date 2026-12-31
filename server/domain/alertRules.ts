@@ -16,7 +16,7 @@ import {
   openOperationalAlert,
   resolveOperationalAlert,
 } from "../infrastructure/repositories/alerts";
-import type { TopologyCollection } from "../snmp";
+import type { TopologyCollection } from "../infrastructure/integrations/snmp/snmp";
 
 export type CollectedMetric = {
   category: string;

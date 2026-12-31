@@ -1,6 +1,6 @@
 import { router } from "../_core/trpc";
 import { createDevice, listDevices, listNetworkRanges, updateNetworkRangeDiscovery } from "../db";
-import { discoverHost, expandIpv4Cidr } from "../snmp";
+import { discoverHost, expandIpv4Cidr } from "../infrastructure/integrations/snmp/snmp";
 import { z } from "zod";
 import { auditMiddleware, deviceTypeSchema, localProcedure } from "./shared";
 

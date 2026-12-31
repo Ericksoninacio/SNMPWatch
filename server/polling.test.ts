@@ -205,7 +205,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
       resolveOperationalAlert: vi.fn(async () => undefined),
     }));
 
-    vi.doMock("./snmp", () => ({
+    vi.doMock("./infrastructure/integrations/snmp/snmp", () => ({
       inferDeviceIdentity: vi.fn(() => ({
         manufacturer: "Dell",
         model: "Dell Switch",

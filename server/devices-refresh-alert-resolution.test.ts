@@ -8,7 +8,7 @@ import type { TrpcContext } from "./_core/context";
 
 // A SNMPWatch não deve de fato falar com a rede nos testes: o módulo de
 // coleta é mockado para simular um dispositivo que volta a responder.
-vi.mock("./snmp", () => ({
+vi.mock("./infrastructure/integrations/snmp/snmp", () => ({
   pollDevice: vi.fn().mockResolvedValue({
     sysDescr: "Printer test",
     sysName: "printer-test",

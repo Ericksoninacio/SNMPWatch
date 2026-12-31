@@ -16,7 +16,7 @@ import {
   parseIntelbrasSg1002InterfaceNames,
   parseIntelbrasSg1002StpRows,
   parseMikrotikTableRows,
-} from "../snmp";
+} from "../infrastructure/integrations/snmp/snmp";
 
 describe("SNMP profiles", () => {
   it("detects Dell EMC Networking N2048 by sysObjectID", () => {
