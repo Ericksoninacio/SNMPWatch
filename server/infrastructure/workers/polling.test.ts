@@ -47,9 +47,9 @@ describe("polling concurrency helpers", () => {
 describe("replaceDeviceMetrics transaction", () => {
   let temporaryDirectory: string;
   let databasePath: string;
-  let replaceDeviceMetrics: typeof import("./db").replaceDeviceMetrics;
-  let listDeviceMetrics: typeof import("./db").listDeviceMetrics;
-  let closeDb: typeof import("./db").closeDb;
+  let replaceDeviceMetrics: typeof import("../../db").replaceDeviceMetrics;
+  let listDeviceMetrics: typeof import("../../db").listDeviceMetrics;
+  let closeDb: typeof import("../../db").closeDb;
 
   beforeAll(async () => {
     temporaryDirectory = mkdtempSync(join(tmpdir(), "snmpwatch-metrics-test-"));
@@ -75,7 +75,7 @@ describe("replaceDeviceMetrics transaction", () => {
     fixture.close();
 
     vi.resetModules();
-    ({ replaceDeviceMetrics, listDeviceMetrics, closeDb } = await import("./db"));
+    ({ replaceDeviceMetrics, listDeviceMetrics, closeDb } = await import("../../db"));
   });
 
   afterAll(() => {
@@ -189,7 +189,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
     const listDevicesForPollingMock = vi.fn(async () => mockDevices);
     const updateDeviceMock = vi.fn(async () => undefined);
 
-    vi.doMock("./db", () => ({
+    vi.doMock("../../db", () => ({
       countRecentAlerts: vi.fn(async () => 0),
       getDeviceIdentitySettings: vi.fn(async () => ({ autoUpdate: true })),
       expireStaleAgentDevices: vi.fn(async () => 0),
@@ -205,7 +205,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
       resolveOperationalAlert: vi.fn(async () => undefined),
     }));
 
-    vi.doMock("./infrastructure/integrations/snmp/snmp", () => ({
+    vi.doMock("../integrations/snmp/snmp", () => ({
       inferDeviceIdentity: vi.fn(() => ({
         manufacturer: "Dell",
         model: "Dell Switch",
@@ -236,7 +236,7 @@ describe("runPollingCycle concurrency and cycle guard", () => {
       }),
     }));
 
-    vi.doMock("./_core/notification", () => ({
+    vi.doMock("../../_core/notification", () => ({
       notifyOwner: vi.fn(async () => true),
     }));
 

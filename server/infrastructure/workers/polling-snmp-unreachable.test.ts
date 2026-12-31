@@ -45,7 +45,7 @@ function baseDevice() {
 
 async function loadPolling() {
   vi.resetModules();
-  vi.doMock("./db", () => ({
+  vi.doMock("../../db", () => ({
     countRecentAlerts: vi.fn(async () => 0),
     getDeviceIdentitySettings: vi.fn(async () => ({ autoUpdate: true })),
     expireStaleAgentDevices: vi.fn(async () => 0),
@@ -71,7 +71,7 @@ async function loadPolling() {
     ),
     listUsers: vi.fn(async () => []),
   }));
-  vi.doMock("./infrastructure/integrations/snmp/snmp", () => ({
+  vi.doMock("../integrations/snmp/snmp", () => ({
     inferDeviceIdentity: vi.fn(() => ({
       manufacturer: "Dell",
       model: "Dell Switch",
@@ -87,13 +87,13 @@ async function loadPolling() {
       };
     }),
   }));
-  vi.doMock("./_core/notification", () => ({
+  vi.doMock("../../_core/notification", () => ({
     notifyOwner: vi.fn(async (input: { title: string; content: string }) => {
       notifyOwnerCalls.push(input);
       return true;
     }),
   }));
-  vi.doMock("./reachability", () => ({
+  vi.doMock("../integrations/reachability", () => ({
     checkHostReachable: vi.fn(async () => reachability),
   }));
   return await import("./polling");

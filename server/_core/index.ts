@@ -13,9 +13,9 @@ import {
   migrateGroqAiSettingsToProviders,
 } from "../db";
 import { ensureSchemaCompatibility } from "../infrastructure/schemaCompatibility";
-import { startPollingWorker } from "../polling";
+import { startPollingWorker } from "../infrastructure/workers/polling";
 import { startGlpiSyncWorker } from "../infrastructure/integrations/glpi/glpiSync";
-import { startEnvironmentAlertWorker } from "../environmentAlerts";
+import { startEnvironmentAlertWorker } from "../infrastructure/workers/environmentAlerts";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../agent";
 import { registerServerNetworkRoutes } from "../serverNetworkRoutes";

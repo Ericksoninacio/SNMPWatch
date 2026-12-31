@@ -1,5 +1,5 @@
 import cron from "node-cron";
-import { listBackupDevices, backupDevice } from "./backup";
+import { listBackupDevices, backupDevice } from "../../backup";
 
 let schedulerRunning = false;
 let cronJob: ReturnType<typeof cron.schedule> | null = null;

@@ -4,11 +4,11 @@ import {
   listUsers,
   listWhatsAppGroupConversationIds,
   updateEnvironmentAlertDeliveryState,
-} from "./db";
+} from "../../db";
 import {
   normalizeWhatsAppConversationId,
   whatsappService,
-} from "./whatsapp/service";
+} from "../../whatsapp/service";
 
 export type EnvironmentReadingInput = {
   deviceName: string | null;

@@ -14,20 +14,20 @@ import {
   updateDevice,
   resolveOperationalAlert,
   setDeviceLastReachableAt,
-} from "./db";
-import { notifyOwner } from "./_core/notification";
+} from "../../db";
+import { notifyOwner } from "../../_core/notification";
 import {
   inferDeviceIdentity,
   pollDevice,
   type TopologyCollection,
-} from "./infrastructure/integrations/snmp/snmp";
-import { checkHostReachable, type HostReachability } from "./reachability";
-import { notifyWhatsAppUsers } from "./whatsapp/alerts";
+} from "../integrations/snmp/snmp";
+import { checkHostReachable, type HostReachability } from "../integrations/reachability";
+import { notifyWhatsAppUsers } from "../../whatsapp/alerts";
 import {
   evaluateMetricAlerts,
   evaluateTopologyAlert,
   type CollectedMetric,
-} from "./domain/alertRules";
+} from "../../domain/alertRules";
 
 const running = new Set<number>();
 const consecutiveFailures = new Map<number, number>();
