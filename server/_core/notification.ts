@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { sendConfiguredEmail } from "../emailNotifications";
+import { sendConfiguredEmail } from "../infrastructure/integrations/emailNotifications";
 
 export type NotificationPayload = {
   title: string;

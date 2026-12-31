@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
-import { listAiProviders, recordAiProviderRequest } from "./db";
-import { ENV } from "./_core/env";
+import { listAiProviders, recordAiProviderRequest } from "../../db";
+import { ENV } from "../../_core/env";
 import {
   AI_PRESETS,
   DEFAULT_AI_PRESET,
   type AiPreset,
-} from "../shared/aiPresets";
+} from "@shared/aiPresets";
 
 const CIPHER_ALGORITHM = "aes-256-gcm";
 const ENCRYPTED_PREFIX = "v1";

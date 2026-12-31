@@ -3,8 +3,8 @@ import nodemailer from "nodemailer";
 import {
   getEmailNotificationConfig,
   saveEmailNotificationSettings,
-} from "./db";
-import { ENV } from "./_core/env";
+} from "../../db";
+import { ENV } from "../../_core/env";
 
 const CIPHER_ALGORITHM = "aes-256-gcm";
 const ENCRYPTED_PREFIX = "v1";
