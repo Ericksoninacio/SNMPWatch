@@ -2,7 +2,7 @@ import cron from "node-cron";
 import { listBackupDevices, backupDevice } from "./backup";
 
 let schedulerRunning = false;
-let cronJob: cron.ScheduledTask | null = null;
+let cronJob: InstanceType<typeof cron> | null = null;
 
 /** America/Cuiaba = UTC-4, sem horário de verão. */
 const TZ = "America/Cuiaba";

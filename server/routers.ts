@@ -142,15 +142,6 @@ import {
   listAiProvidersForClient,
   testAiConnection,
 } from "./aiProviders";
-import {
-  deleteAiProvider,
-  getAiProvider,
-  listAiProviders,
-  removeAiProviderToken,
-  saveAiProvider,
-  setAiProviderActive,
-  setDefaultAiProvider,
-} from "./db";
 import { whatsappService } from "./whatsapp/service";
 import {
   listEnvironmentAlertTargets,
@@ -2739,10 +2730,9 @@ export const appRouter = router({
             notifications.push({
               conversationId: message.conversationId,
               senderName: message.contactName || "Contato desconhecido",
-              messagePreview:
-                message.mediaType && message.mediaType !== "text"
-                  ? `[${message.mediaType}]`
-                  : message.content.slice(0, 60),
+              messagePreview: message.mediaType
+                ? `[${message.mediaType}]`
+                : message.content.slice(0, 60),
               senderAvatarUrl: null, // TODO: buscar avatar do contato
               timestamp: message.createdAt.toISOString(),
             });

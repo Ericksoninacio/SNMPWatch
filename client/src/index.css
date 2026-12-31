@@ -3,11 +3,18 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ===================================
+   DESIGN TOKENS - OPERATIONAL CONSOLE
+   =================================== */
+
 @theme inline {
+  /* Radii */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  
+  /* Surfaces & Text */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -18,6 +25,8 @@
   --color-text-secondary: var(--text-secondary);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  
+  /* Semantic Colors */
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -26,11 +35,23 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  
+  /* Status Colors */
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  
+  /* Borders & Focus */
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  
+  /* Sidebar */
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -41,8 +62,108 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* ===================================
+   LIGHT THEME
+   =================================== */
+
 :root {
   color-scheme: light;
+  
+  /* Layout */
+  --page-padding-top: 24px;
+  --page-padding-x: 24px;
+  --page-padding-bottom: 32px;
+  --section-gap: 24px;
+  --card-gap: 16px;
+  --card-padding: 20px;
+  
+  /* ===================================
+     LIQUID GLASS - iOS-FAITHFUL TOKENS
+     =================================== */
+  --glass-level: 0.45; /* 0 = off, 1 = full glass */
+  --glass-blur: calc(var(--glass-level) * 24px);
+  --glass-saturate: calc(1 + var(--glass-level) * 0.75);
+  --glass-card-opacity: calc(100% - var(--glass-level) * 38%);
+  --glass-chrome-opacity: calc(100% - var(--glass-level) * 44%);
+  --glass-overlay-opacity: calc(100% - var(--glass-level) * 26%);
+  --glass-ambient-opacity: calc(var(--glass-level) * 0.34);
+  --glass-rim-alpha: calc(var(--glass-level) * 68%);
+  --glass-edge-alpha: calc(var(--glass-level) * 22%);
+  --glass-shadow-alpha: calc(var(--glass-level) * 14%);
+  --glass-refraction: calc(var(--glass-level) * 1.5px);
+  
+  /* Brand & Primary */
+  --primary: #0d9488;
+  --primary-foreground: #eff9f7;
+  
+  /* Surfaces - Neutral & Clean */
+  --background: #fafaf9;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  
+  /* Borders - Subtle */
+  --border: #e7e5e4;
+  --border-subtle: #f5f5f4;
+  --input: #e7e5e4;
+  
+  /* Text Hierarchy */
+  --text-secondary: #57534e;
+  --muted: #f5f5f4;
+  --muted-foreground: #78716c;
+  --secondary: #f5f5f4;
+  --secondary-foreground: #44403c;
+  --accent: #f0fdfa;
+  --accent-foreground: #134e4a;
+  
+  /* Semantic States */
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --success: #059669;
+  --success-foreground: #ffffff;
+  --warning: #d97706;
+  --warning-foreground: #ffffff;
+  --info: #0284c7;
+  --info-foreground: #ffffff;
+  
+  /* Focus & Ring */
+  --ring: #0d9488;
+  
+  /* Sidebar - Deep Teal */
+  --sidebar: #0c4a4f;
+  --sidebar-foreground: #e0f2f1;
+  --sidebar-primary: #0d9488;
+  --sidebar-primary-foreground: #eff9f7;
+  --sidebar-accent: #115e59;
+  --sidebar-accent-foreground: #ccfbf1;
+  --sidebar-border: #134e4a;
+  --sidebar-ring: #5eead4;
+  
+  /* Border Radius */
+  --radius: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --page-padding-x: 16px;
+    --section-gap: 16px;
+  }
+}
+
+/* ===================================
+   DARK THEME - DEEP & SOBER
+   =================================== */
+
+.dark {
+  color-scheme: dark;
+  
+  /* ===================================
+     LIQUID GLASS - iOS-FAITHFUL TOKENS (DARK)
+     =================================== */
   --glass-level: 0.45;
   --glass-blur: calc(var(--glass-level) * 24px);
   --glass-saturate: calc(1 + var(--glass-level) * 0.75);
@@ -53,86 +174,58 @@
   --glass-rim-alpha: calc(var(--glass-level) * 68%);
   --glass-edge-alpha: calc(var(--glass-level) * 22%);
   --glass-shadow-alpha: calc(var(--glass-level) * 14%);
-  --page-padding-top: 24px;
-  --page-padding-x: 24px;
-  --page-padding-bottom: 32px;
-  --section-gap: 24px;
-  --card-gap: 16px;
-  --card-padding: 20px;
-  --primary: #0d9488;
-  --primary-foreground: #eff9f7;
-  --sidebar-primary: #0d9488;
-  --sidebar-primary-foreground: #eff9f7;
-  --background: #f7f7f4;
-  --foreground: #17212b;
-  --card: #ffffff;
-  --card-foreground: #17212b;
-  --surface: #ffffff;
-  --surface-elevated: #ffffff;
-  --border-subtle: #e5e7eb;
-  --text-secondary: #667085;
-  --popover: #ffffff;
-  --popover-foreground: #17212b;
-  --secondary: #eef0ee;
-  --secondary-foreground: #55635e;
-  --muted: #f1f3f5;
-  --muted-foreground: #667085;
-  --accent: #e7f1ef;
-  --accent-foreground: #0d6b63;
-  --destructive: #b94b42;
-  --destructive-foreground: #fff7f5;
-  --border: #e5e7eb;
-  --input: #e5e7eb;
-  --ring: #0d9488;
-  --sidebar: #0b4b52;
-  --sidebar-foreground: #e7f3f2;
-  --sidebar-accent: #145c65;
-  --sidebar-accent-foreground: #e6fffb;
-  --sidebar-border: #23636a;
-  --sidebar-ring: #5eead4;
-  --radius: 0.75rem;
-}
-
-@media (max-width: 768px) {
-  :root {
-    --page-padding-x: 16px;
-    --section-gap: 16px;
-  }
-}
-
-.dark {
-  color-scheme: dark;
-  --primary: #2dd4bf;
-  --primary-foreground: #102527;
-  --sidebar-primary: #2dd4bf;
-  --sidebar-primary-foreground: #102527;
-  --background: #0f1720;
-  --foreground: #f3f6f8;
-  --card: #17232d;
-  --card-foreground: #f3f6f8;
-  --surface: #17232d;
-  --surface-elevated: #1c2d38;
-  --border-subtle: #2b3b46;
-  --text-secondary: #a8b5bf;
-  --popover: #1c2d38;
-  --popover-foreground: #f3f6f8;
-  --muted: #1c2d38;
-  --muted-foreground: #a8b5bf;
-  --secondary: #243542;
-  --secondary-foreground: #dce6eb;
-  --accent: #20434a;
+  --glass-refraction: calc(var(--glass-level) * 1.5px);
+  
+  /* Brand & Primary */
+  --primary: #14b8a6;
+  --primary-foreground: #042f2e;
+  
+  /* Surfaces - Deep Neutral */
+  --background: #0a0e14;
+  --foreground: #f5f5f4;
+  --card: #14181f;
+  --card-foreground: #f5f5f4;
+  --surface: #14181f;
+  --surface-elevated: #1a1f2e;
+  --popover: #1a1f2e;
+  --popover-foreground: #f5f5f4;
+  
+  /* Borders - Subtle on Dark */
+  --border: #27272a;
+  --border-subtle: #18181b;
+  --input: #27272a;
+  
+  /* Text Hierarchy */
+  --text-secondary: #a8a29e;
+  --muted: #1a1f2e;
+  --muted-foreground: #a8a29e;
+  --secondary: #1a1f2e;
+  --secondary-foreground: #e7e5e4;
+  --accent: #134e4a;
   --accent-foreground: #99f6e4;
-  --destructive: #f28b82;
-  --destructive-foreground: #2b1513;
-  --ring: #2dd4bf;
-  --border: #2b3b46;
-  --input: #2b3b46;
-  --sidebar: #071f26;
-  --sidebar-foreground: #dce6eb;
-  --sidebar-accent: #173d46;
+  
+  /* Semantic States - Brighter on Dark */
+  --destructive: #f87171;
+  --destructive-foreground: #450a0a;
+  --success: #34d399;
+  --success-foreground: #022c22;
+  --warning: #fbbf24;
+  --warning-foreground: #451a03;
+  --info: #38bdf8;
+  --info-foreground: #0c4a6e;
+  
+  /* Focus & Ring */
+  --ring: #14b8a6;
+  
+  /* Sidebar - Deep Slate */
+  --sidebar: #0f1419;
+  --sidebar-foreground: #e7e5e4;
+  --sidebar-primary: #14b8a6;
+  --sidebar-primary-foreground: #042f2e;
+  --sidebar-accent: #1a1f2e;
   --sidebar-accent-foreground: #99f6e4;
-  --sidebar-border: #263640;
-  --sidebar-ring: #2dd4bf;
+  --sidebar-border: #27272a;
+  --sidebar-ring: #14b8a6;
 }
 
 @layer base {
@@ -161,7 +254,13 @@
     @apply bg-background text-foreground;
     margin: 0;
     min-width: 320px;
-    font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+    font-family:
+      "IBM Plex Sans",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    font-feature-settings: "cv11", "ss01";
   }
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
@@ -186,6 +285,28 @@
   ::selection {
     background: var(--accent);
     color: var(--accent-foreground);
+  }
+  
+  /* Typography - Tabular Numbers */
+  .tabular-nums,
+  code,
+  kbd,
+  samp,
+  pre {
+    font-variant-numeric: tabular-nums;
+  }
+  
+  /* Monospace - Technical Data Only */
+  .font-mono {
+    font-family:
+      "IBM Plex Mono",
+      "SF Mono",
+      "Monaco",
+      "Inconsolata",
+      "Roboto Mono",
+      "Courier New",
+      monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -230,9 +351,6 @@
   .flex {
     min-height: 0;
     min-width: 0;
-  }
-  .font-mono {
-    font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   }
   @media (min-width: 640px) {
     .container {
@@ -361,29 +479,45 @@
   }
 }
 
-/* ===== Liquid Glass global system ===== */
+/* ===== Liquid Glass global system - iOS FAITHFUL ===== */
+
+/* 
+ * iOS Liquid Glass characteristics:
+ * 1. Backdrop blur with saturate (not just blur)
+ * 2. Ambient light scattering (soft gradients)
+ * 3. Rim lighting on edges
+ * 4. Specular highlights
+ * 5. Layered translucency
+ * 6. Subtle refraction effect
+ */
+
+/* === AMBIENT BACKGROUND - Soft light scattering === */
 html[data-liquid-glass="on"] [data-slot="sidebar-inset"] {
   background-color: var(--background);
   background-image:
+    /* Primary ambient light - top left */
     radial-gradient(
-      900px circle at 12% 8%,
-      color-mix(in srgb, #14b8a6 calc(var(--glass-level) * 24%), transparent),
-      transparent 60%
+      1200px circle at 15% 10%,
+      color-mix(in srgb, #14b8a6 calc(var(--glass-ambient-opacity) * 0.9), transparent),
+      transparent 50%
     ),
+    /* Secondary ambient - top right */
     radial-gradient(
-      760px circle at 88% 12%,
-      color-mix(in srgb, #38bdf8 calc(var(--glass-level) * 20%), transparent),
-      transparent 58%
+      900px circle at 85% 15%,
+      color-mix(in srgb, #38bdf8 calc(var(--glass-ambient-opacity) * 0.7), transparent),
+      transparent 45%
     ),
+    /* Tertiary ambient - bottom right */
     radial-gradient(
-      820px circle at 72% 88%,
-      color-mix(in srgb, #6366f1 calc(var(--glass-level) * 16%), transparent),
-      transparent 60%
+      1000px circle at 75% 85%,
+      color-mix(in srgb, #6366f1 calc(var(--glass-ambient-opacity) * 0.6), transparent),
+      transparent 50%
     ),
+    /* Accent ambient - bottom left */
     radial-gradient(
-      640px circle at 18% 82%,
-      color-mix(in srgb, #f59e0b calc(var(--glass-level) * 11%), transparent),
-      transparent 55%
+      700px circle at 20% 80%,
+      color-mix(in srgb, #f59e0b calc(var(--glass-ambient-opacity) * 0.4), transparent),
+      transparent 40%
     );
   background-attachment: fixed;
 }
@@ -391,48 +525,64 @@ html[data-liquid-glass="on"] [data-slot="sidebar-inset"] {
 .dark[data-liquid-glass="on"] [data-slot="sidebar-inset"] {
   background-image:
     radial-gradient(
-      920px circle at 10% 6%,
-      color-mix(in srgb, #2dd4bf calc(var(--glass-level) * 26%), transparent),
-      transparent 58%
+      1300px circle at 12% 8%,
+      color-mix(in srgb, #2dd4bf calc(var(--glass-ambient-opacity) * 1.1), transparent),
+      transparent 50%
     ),
     radial-gradient(
-      780px circle at 88% 14%,
-      color-mix(in srgb, #0ea5e9 calc(var(--glass-level) * 22%), transparent),
-      transparent 56%
+      950px circle at 88% 12%,
+      color-mix(in srgb, #0ea5e9 calc(var(--glass-ambient-opacity) * 0.8), transparent),
+      transparent 45%
     ),
     radial-gradient(
-      860px circle at 68% 86%,
-      color-mix(in srgb, #818cf8 calc(var(--glass-level) * 18%), transparent),
-      transparent 60%
+      1050px circle at 70% 88%,
+      color-mix(in srgb, #818cf8 calc(var(--glass-ambient-opacity) * 0.7), transparent),
+      transparent 50%
     ),
     radial-gradient(
-      620px circle at 22% 80%,
-      color-mix(in srgb, #f59e0b calc(var(--glass-level) * 10%), transparent),
-      transparent 58%
+      750px circle at 25% 78%,
+      color-mix(in srgb, #f59e0b calc(var(--glass-ambient-opacity) * 0.5), transparent),
+      transparent 40%
     );
 }
 
+/* === CARDS - iOS Glass Effect === */
 html[data-liquid-glass="on"] [data-slot="card"] {
+  position: relative;
   background-color: color-mix(
     in srgb,
     var(--card) var(--glass-card-opacity),
     transparent
   );
-  -webkit-backdrop-filter: blur(var(--glass-blur))
-    saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  /* iOS-style backdrop: blur + saturate + brightness */
+  -webkit-backdrop-filter: blur(var(--glass-blur)) 
+    saturate(var(--glass-saturate))
+    brightness(1.05);
+  backdrop-filter: blur(var(--glass-blur)) 
+    saturate(var(--glass-saturate))
+    brightness(1.05);
+  
+  /* Rim lighting - subtle white glow on edges */
   border-color: color-mix(
     in srgb,
     var(--border) calc(100% - var(--glass-level) * 25%),
     color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent)
   );
+  
+  /* Multi-layer shadows for depth */
   box-shadow:
+    /* Inner rim light - top */
     inset 0 1px 0
       color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent),
+    /* Inner shadow - bottom */
     inset 0 -1px 0
       color-mix(in srgb, #0f172a calc(var(--glass-level) * 4%), transparent),
+    /* Outer shadow - depth */
     0 12px 32px -12px
-      color-mix(in srgb, #0f172a var(--glass-shadow-alpha), transparent);
+      color-mix(in srgb, #0f172a var(--glass-shadow-alpha), transparent),
+    /* Ambient glow */
+    0 0 calc(var(--glass-level) * 20px)
+      color-mix(in srgb, #14b8a6 calc(var(--glass-level) * 8%), transparent);
 }
 
 .dark[data-liquid-glass="on"] [data-slot="card"] {
@@ -447,22 +597,71 @@ html[data-liquid-glass="on"] [data-slot="card"] {
     inset 0 -1px 0
       color-mix(in srgb, #000000 calc(var(--glass-level) * 22%), transparent),
     0 16px 38px -14px
-      color-mix(in srgb, #000000 calc(var(--glass-level) * 48%), transparent);
+      color-mix(in srgb, #000000 calc(var(--glass-level) * 48%), transparent),
+    0 0 calc(var(--glass-level) * 24px)
+      color-mix(in srgb, #2dd4bf calc(var(--glass-level) * 10%), transparent);
 }
 
+/* === GLASS SURFACE - For overlays and special elements === */
+html[data-liquid-glass="on"] .liquid-glass-surface {
+  position: relative;
+  background-color: color-mix(
+    in srgb,
+    var(--card) var(--glass-card-opacity),
+    transparent
+  );
+  -webkit-backdrop-filter: blur(var(--glass-blur)) 
+    saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) 
+    saturate(var(--glass-saturate));
+  
+  /* Specular highlight - top edge */
+  border-top: 1px solid
+    color-mix(in srgb, #ffffff calc(var(--glass-rim-alpha) * 1.2), transparent);
+  border-left: 1px solid
+    color-mix(in srgb, #ffffff calc(var(--glass-rim-alpha) * 0.8), transparent);
+  border-right: 1px solid
+    color-mix(in srgb, #ffffff calc(var(--glass-edge-alpha) * 0.6), transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, #ffffff calc(var(--glass-edge-alpha) * 0.4), transparent);
+  
+  box-shadow:
+    inset 0 1px 0
+      color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent),
+    inset 0 -1px 0
+      color-mix(in srgb, #000000 calc(var(--glass-level) * 8%), transparent),
+    0 8px 24px -8px
+      color-mix(in srgb, #0f172a calc(var(--glass-shadow-alpha) * 1.5), transparent);
+}
+
+.dark[data-liquid-glass="on"] .liquid-glass-surface {
+  border-top-color: color-mix(in srgb, #ffffff calc(var(--glass-level) * 24%), transparent);
+  border-left-color: color-mix(in srgb, #ffffff calc(var(--glass-level) * 16%), transparent);
+  border-right-color: color-mix(in srgb, #ffffff calc(var(--glass-level) * 12%), transparent);
+  border-bottom-color: color-mix(in srgb, #ffffff calc(var(--glass-level) * 8%), transparent);
+}
+
+/* === CHROME - Topbar, Header, Navigation === */
 html[data-liquid-glass="on"] .liquid-glass-chrome {
+  position: relative;
   background-color: color-mix(
     in srgb,
     var(--card) var(--glass-chrome-opacity),
     transparent
   ) !important;
+  /* Enhanced blur for chrome elements */
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.15))
-    saturate(calc(var(--glass-saturate) + 0.1));
+    saturate(calc(var(--glass-saturate) + 0.1))
+    brightness(1.08);
   backdrop-filter: blur(calc(var(--glass-blur) * 1.15))
-    saturate(calc(var(--glass-saturate) + 0.1));
+    saturate(calc(var(--glass-saturate) + 0.1))
+    brightness(1.08);
+  
   box-shadow:
     inset 0 1px 0
       color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent),
+    inset 0 -1px 0
+      color-mix(in srgb, #0f172a calc(var(--glass-level) * 3%), transparent),
     0 10px 30px -12px
       color-mix(in srgb, #0f172a var(--glass-shadow-alpha), transparent);
 }
@@ -476,29 +675,48 @@ html[data-liquid-glass="on"] .liquid-glass-chrome {
   box-shadow:
     inset 0 1px 0
       color-mix(in srgb, #ffffff calc(var(--glass-level) * 20%), transparent),
+    inset 0 -1px 0
+      color-mix(in srgb, #000000 calc(var(--glass-level) * 18%), transparent),
     0 12px 32px -12px
       color-mix(in srgb, #000000 calc(var(--glass-level) * 52%), transparent);
 }
 
+/* === OVERLAYS - Dialogs, Popovers, Dropdowns, Sheets === */
 html[data-liquid-glass="on"] [data-slot="dialog-content"],
 html[data-liquid-glass="on"] [data-slot="popover-content"],
 html[data-liquid-glass="on"] [data-slot="dropdown-menu-content"],
 html[data-liquid-glass="on"] [data-slot="sheet-content"],
 html[data-liquid-glass="on"] [data-slot="select-content"] {
+  position: relative;
   background-color: color-mix(
     in srgb,
     var(--card) var(--glass-overlay-opacity),
     transparent
   );
+  /* Maximum blur for overlays */
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.25))
-    saturate(calc(var(--glass-saturate) + 0.15));
+    saturate(calc(var(--glass-saturate) + 0.15))
+    brightness(1.1);
   backdrop-filter: blur(calc(var(--glass-blur) * 1.25))
-    saturate(calc(var(--glass-saturate) + 0.15));
+    saturate(calc(var(--glass-saturate) + 0.15))
+    brightness(1.1);
+  
+  /* Strong rim lighting */
+  border-color: color-mix(
+    in srgb,
+    var(--border) calc(100% - var(--glass-level) * 30%),
+    color-mix(in srgb, #ffffff calc(var(--glass-rim-alpha) * 1.3), transparent)
+  );
+  
   box-shadow:
     inset 0 1px 0
-      color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent),
+      color-mix(in srgb, #ffffff calc(var(--glass-rim-alpha) * 1.2), transparent),
+    inset 0 -1px 0
+      color-mix(in srgb, #0f172a calc(var(--glass-level) * 6%), transparent),
     0 24px 60px -18px
-      color-mix(in srgb, #0f172a calc(var(--glass-level) * 28%), transparent);
+      color-mix(in srgb, #0f172a calc(var(--glass-level) * 28%), transparent),
+    0 0 calc(var(--glass-level) * 30px)
+      color-mix(in srgb, #14b8a6 calc(var(--glass-level) * 12%), transparent);
 }
 
 .dark[data-liquid-glass="on"] [data-slot="dialog-content"],
@@ -514,16 +732,30 @@ html[data-liquid-glass="on"] [data-slot="select-content"] {
   box-shadow:
     inset 0 1px 0
       color-mix(in srgb, #ffffff calc(var(--glass-level) * 22%), transparent),
+    inset 0 -1px 0
+      color-mix(in srgb, #000000 calc(var(--glass-level) * 20%), transparent),
     0 28px 70px -18px
-      color-mix(in srgb, #000000 calc(var(--glass-level) * 65%), transparent);
+      color-mix(in srgb, #000000 calc(var(--glass-level) * 65%), transparent),
+    0 0 calc(var(--glass-level) * 32px)
+      color-mix(in srgb, #2dd4bf calc(var(--glass-level) * 14%), transparent);
 }
 
+/* === OVERLAY BACKDROP - Blur behind dialogs === */
 html[data-liquid-glass="on"] [data-slot="dialog-overlay"] {
-  -webkit-backdrop-filter: blur(calc(var(--glass-level) * 8px));
-  backdrop-filter: blur(calc(var(--glass-level) * 8px));
+  -webkit-backdrop-filter: blur(calc(var(--glass-level) * 8px))
+    saturate(1.1);
+  backdrop-filter: blur(calc(var(--glass-level) * 8px))
+    saturate(1.1);
+  background-color: color-mix(
+    in srgb,
+    #000000 calc(var(--glass-level) * 35%),
+    transparent
+  );
 }
 
+/* === TABS - Glass tab lists === */
 html[data-liquid-glass="on"] [data-slot="tabs-list"] {
+  position: relative;
   background-color: color-mix(
     in srgb,
     var(--muted) calc(100% - var(--glass-level) * 32%),
@@ -535,24 +767,72 @@ html[data-liquid-glass="on"] [data-slot="tabs-list"] {
     saturate(var(--glass-saturate));
   border: 1px solid
     color-mix(in srgb, #ffffff calc(var(--glass-level) * 30%), var(--border));
-}
-
-html[data-liquid-glass="on"] .liquid-glass-surface {
-  background-color: color-mix(
-    in srgb,
-    var(--card) var(--glass-card-opacity),
-    transparent
-  );
-  -webkit-backdrop-filter: blur(var(--glass-blur))
-    saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   box-shadow:
     inset 0 1px 0
-      color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent),
-    0 12px 32px -12px
-      color-mix(in srgb, #0f172a var(--glass-shadow-alpha), transparent);
+      color-mix(in srgb, #ffffff calc(var(--glass-level) * 15%), transparent),
+    0 2px 8px -2px
+      color-mix(in srgb, #0f172a calc(var(--glass-level) * 8%), transparent);
 }
 
+.dark[data-liquid-glass="on"] [data-slot="tabs-list"] {
+  box-shadow:
+    inset 0 1px 0
+      color-mix(in srgb, #ffffff calc(var(--glass-level) * 18%), transparent),
+    inset 0 -1px 0
+      color-mix(in srgb, #000000 calc(var(--glass-level) * 12%), transparent),
+    0 2px 8px -2px
+      color-mix(in srgb, #000000 calc(var(--glass-level) * 15%), transparent);
+}
+
+/* === SPECULAR HIGHLIGHTS - iOS-style light reflections === */
+html[data-liquid-glass="on"] [data-slot="card"]::before,
+html[data-liquid-glass="on"] .liquid-glass-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #ffffff calc(var(--glass-level) * 12%), transparent) 0%,
+    transparent 50%,
+    color-mix(in srgb, #ffffff calc(var(--glass-level) * 6%), transparent) 100%
+  );
+  pointer-events: none;
+  opacity: calc(var(--glass-level) * 0.8);
+  mix-blend-mode: overlay;
+}
+
+html[data-liquid-glass="on"] [data-slot="card"]::after,
+html[data-liquid-glass="on"] .liquid-glass-surface::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent) 20%,
+    color-mix(in srgb, #ffffff var(--glass-rim-alpha), transparent) 80%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+/* === EDGE REFRACTION - Subtle light bending at edges === */
+html[data-liquid-glass="on"] [data-slot="card"],
+html[data-liquid-glass="on"] .liquid-glass-surface {
+  /* Simulate refraction with subtle border gradient */
+  border-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, #ffffff calc(var(--glass-rim-alpha) * 1.1), transparent) 0%,
+    color-mix(in srgb, #ffffff calc(var(--glass-edge-alpha) * 0.7), transparent) 50%,
+    color-mix(in srgb, #ffffff calc(var(--glass-edge-alpha) * 0.5), transparent) 100%
+  ) 1;
+}
+
+/* === ACCESSIBILITY - Reduced transparency === */
 @media (prefers-reduced-transparency: reduce) {
   html[data-liquid-glass="on"] [data-slot="sidebar-inset"] {
     background-image: none;
@@ -570,6 +850,13 @@ html[data-liquid-glass="on"] .liquid-glass-surface {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background-color: var(--card) !important;
+  }
+  
+  html[data-liquid-glass="on"] [data-slot="card"]::before,
+  html[data-liquid-glass="on"] .liquid-glass-surface::before,
+  html[data-liquid-glass="on"] [data-slot="card"]::after,
+  html[data-liquid-glass="on"] .liquid-glass-surface::after {
+    display: none;
   }
 }
 

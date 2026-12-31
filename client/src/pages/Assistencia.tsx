@@ -163,7 +163,7 @@ function TicketRow({
     <button
       type="button"
       onClick={() => onOpen(ticket.id)}
-      className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3 text-left transition hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+      className="flex w-full flex-col gap-2 rounded-md border border-border bg-card px-4 py-3 text-left transition hover:bg-accent/30 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
     >
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -175,13 +175,13 @@ function TicketRow({
           </span>
           <Badge
             variant="outline"
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusClass(ticket.status)}`}
+            className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ${statusClass(ticket.status)}`}
           >
             {ticket.statusLabel}
           </Badge>
           <Badge
             variant="outline"
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${priorityClass(ticket.priority)}`}
+            className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium ${priorityClass(ticket.priority)}`}
           >
             {ticket.priorityLabel}
           </Badge>
@@ -217,13 +217,13 @@ function TicketList({
     return (
       <div className="space-y-2">
         {Array.from({ length: 3 }).map((_, index) => (
-          <Skeleton key={index} className="h-16 w-full rounded-xl" />
+          <Skeleton key={index} className="h-16 w-full rounded-md" />
         ))}
       </div>
     );
   if (!tickets || tickets.length === 0)
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-10 text-center">
+      <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border py-10 text-center">
         <Inbox className="h-7 w-7 text-muted-foreground" />
         <p className="text-sm text-muted-foreground">{emptyText}</p>
       </div>
@@ -245,13 +245,13 @@ function ErrorState({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 px-6 py-10 text-center">
-      <AlertTriangle className="h-7 w-7 text-red-500" />
+    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-6 py-10 text-center">
+      <AlertTriangle className="h-7 w-7 text-destructive" />
       <p className="max-w-md text-sm text-foreground">{message}</p>
       <Button
         variant="outline"
         size="sm"
-        className="rounded-xl"
+        className="h-8 rounded-md"
         onClick={onRetry}
       >
         <RefreshCw className="mr-2 h-3.5 w-3.5" /> Tentar novamente
@@ -288,7 +288,7 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
         <Button
           variant="outline"
           size="sm"
-          className="rounded-xl"
+          className="h-8 rounded-md"
           disabled={personal.isFetching}
           onClick={() => void personal.refetch()}
         >
@@ -299,7 +299,7 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
         </Button>
       </div>
 
-      <section className="rounded-2xl border border-border bg-card">
+      <section className="rounded-lg border border-border bg-card shadow-sm">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3.5">
           <Ticket className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold text-foreground">
@@ -308,7 +308,7 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
           {!personal.isLoading && (
             <Badge
               variant="outline"
-              className="rounded-full px-2 py-0.5 text-[10px]"
+              className="rounded-md px-2 py-0.5 text-[10px]"
             >
               {observed.length}
             </Badge>
@@ -319,7 +319,7 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
             <PersonalNotice>
               Seu cadastro ainda não está vinculado a um usuário do GLPI. Peça
               ao administrador para vincular o seu usuário em{" "}
-              <strong>Usuários</strong> (campo “Usuário do GLPI”) — aí mostramos
+              <strong>Usuários</strong> (campo "Usuário do GLPI") — aí mostramos
               aqui os chamados em que você é observador.
             </PersonalNotice>
           ) : (
@@ -333,16 +333,16 @@ function PersonalView({ onOpen }: { onOpen: (id: number) => void }) {
         </CardContentWrapper>
       </section>
 
-      <section className="rounded-2xl border border-border bg-card">
+      <section className="rounded-lg border border-border bg-card shadow-sm">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3.5">
-          <Ticket className="h-4 w-4 text-violet-500" />
+          <Ticket className="h-4 w-4 text-info" />
           <h2 className="text-sm font-semibold text-foreground">
             Chamados pendentes
           </h2>
           {!personal.isLoading && (
             <Badge
               variant="outline"
-              className="rounded-full px-2 py-0.5 text-[10px]"
+              className="rounded-md px-2 py-0.5 text-[10px]"
             >
               {pending.length}
             </Badge>
@@ -367,7 +367,7 @@ function CardContentWrapper({ children }: { children: React.ReactNode }) {
 
 function PersonalNotice({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs leading-5 text-amber-700 dark:text-amber-300">
+    <p className="rounded-md border border-warning/30 bg-warning/5 px-4 py-3 text-xs leading-5 text-warning">
       {children}
     </p>
   );
@@ -411,7 +411,7 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
             key={filter.value}
             type="button"
             onClick={() => setStatus(filter.value)}
-            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
               status === filter.value
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-card text-foreground hover:bg-muted/40"
@@ -427,14 +427,14 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
               value={search}
               onChange={event => setSearch(event.target.value)}
               placeholder="Buscar por ID ou título…"
-              className="h-9 w-56 rounded-xl pl-9"
+              className="h-9 w-56 rounded-md pl-9"
               aria-label="Buscar chamados"
             />
           </div>
           <Button
             variant="outline"
             size="sm"
-            className="rounded-xl"
+            className="h-8 rounded-md"
             disabled={list.isFetching}
             onClick={() => void list.refetch()}
           >
@@ -493,7 +493,7 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="rounded-xl"
+                    className="h-8 rounded-md"
                     disabled={page <= 1 || list.isFetching}
                     onClick={() => setPage(value => Math.max(1, value - 1))}
                   >
@@ -505,7 +505,7 @@ function TicketsView({ onOpen }: { onOpen: (id: number) => void }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="rounded-xl"
+                    className="h-8 rounded-md"
                     disabled={page >= totalPages || list.isFetching}
                     onClick={() =>
                       setPage(value => Math.min(totalPages, value + 1))
@@ -838,7 +838,7 @@ function CreateTicketDialog({
             <Button
               type="button"
               variant="outline"
-              className="rounded-xl"
+              className="h-9 rounded-md"
               onClick={() => onOpenChange(false)}
               disabled={create.isPending}
             >
@@ -846,16 +846,16 @@ function CreateTicketDialog({
             </Button>
             <Button
               type="submit"
-              className="rounded-xl"
+              className="h-9 rounded-md"
               disabled={create.isPending || !name.trim() || !content.trim()}
             >
               {create.isPending ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Criando…
+                  <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> Criando…
                 </>
               ) : (
                 <>
-                  <Ticket className="mr-2 h-4 w-4" /> Criar chamado
+                  <Ticket className="mr-2 h-3.5 w-3.5" /> Criar chamado
                 </>
               )}
             </Button>
@@ -873,24 +873,25 @@ export default function Assistencia() {
 
   return (
     <DashboardLayout>
-      <PageHeader
-        kicker="Atendimento e suporte"
-        title="Assistência"
-        description="Chamados do GLPI: acompanhe os atendimentos e abra novos chamados sem sair do SNMPWatch."
-        actions={
-          <Button onClick={() => setCreateOpen(true)} className="rounded-xl">
-            <Plus className="mr-2 h-4 w-4" /> Novo chamado
-          </Button>
-        }
-      />
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Assistência
+        </h1>
+        <Button
+          onClick={() => setCreateOpen(true)}
+          className="h-8 rounded-md"
+        >
+          <Plus className="mr-2 h-3.5 w-3.5" /> Novo chamado
+        </Button>
+      </header>
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-6">
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-muted/60 p-1">
-          <TabsTrigger value="pessoal" className="rounded-lg">
-            <LifeBuoy className="mr-2 h-4 w-4" /> Visão pessoal
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-md bg-muted/60 p-1">
+          <TabsTrigger value="pessoal" className="rounded-md">
+            <LifeBuoy className="mr-2 h-3.5 w-3.5" /> Visão pessoal
           </TabsTrigger>
-          <TabsTrigger value="all" className="rounded-lg">
-            <Ticket className="mr-2 h-4 w-4" /> Chamados
+          <TabsTrigger value="all" className="rounded-md">
+            <Ticket className="mr-2 h-3.5 w-3.5" /> Chamados
           </TabsTrigger>
         </TabsList>
         <TabsContent value="pessoal">

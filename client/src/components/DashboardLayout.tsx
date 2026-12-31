@@ -70,29 +70,50 @@ import { AnimatedLogo } from "./AnimatedLogo";
 const LOGIN_LOGO_LAYOUT_ID = "snmpwatch-logo";
 const LOGIN_TRANSITION_KEY = "snmpwatch-login-transition";
 
-const menuItems = [
-  { icon: LayoutDashboard, label: "Dashboard", path: "/" },
-  { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
-  { icon: LifeBuoy, label: "Assistência", path: "/assistencia" },
-  { icon: Boxes, label: "Dispositivos", path: "/dispositivos" },
-  { icon: Printer, label: "Impressoras", path: "/impressoras" },
-  { icon: Network, label: "Equipamentos de rede", path: "/rede" },
-  { icon: Cable, label: "Topologia STP", path: "/topologia" },
-  { icon: Battery, label: "Nobreaks", path: "/nobreaks" },
-  { icon: MonitorSmartphone, label: "Computadores", path: "/computadores" },
-  { icon: ScanFace, label: "Facial", path: "/facial" },
-  { icon: Thermometer, label: "Termostatos", path: "/termostatos" },
-  { icon: Boxes, label: "Outros dispositivos", path: "/outros" },
-  { icon: SearchCheck, label: "Descoberta", path: "/descoberta" },
-  { icon: Cable, label: "Redes monitoradas", path: "/redes" },
-  { icon: Bell, label: "Alertas", path: "/alertas" },
-  { icon: Router, label: "Grupos e setores", path: "/grupos" },
-  { icon: Settings2, label: "Configurações", path: "/configuracoes" },
-  { icon: Users, label: "Usuários", path: "/usuarios" },
+// Sidebar agrupada por domínio para evitar lista infinita
+const menuSections = [
   {
-    icon: ShieldCheck,
-    label: "Segurança e auditoria",
-    path: "/seguranca-auditoria",
+    title: "Operacional",
+    items: [
+      { icon: LayoutDashboard, label: "Dashboard", path: "/" },
+      { icon: Bell, label: "Alertas", path: "/alertas" },
+      { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
+      { icon: LifeBuoy, label: "Assistência", path: "/assistencia" },
+    ],
+  },
+  {
+    title: "Inventário",
+    items: [
+      { icon: Boxes, label: "Dispositivos", path: "/dispositivos" },
+      { icon: Printer, label: "Impressoras", path: "/impressoras" },
+      { icon: Network, label: "Equipamentos de rede", path: "/rede" },
+      { icon: Battery, label: "Nobreaks", path: "/nobreaks" },
+      { icon: MonitorSmartphone, label: "Computadores", path: "/computadores" },
+      { icon: ScanFace, label: "Facial", path: "/facial" },
+      { icon: Thermometer, label: "Termostatos", path: "/termostatos" },
+      { icon: Boxes, label: "Outros dispositivos", path: "/outros" },
+    ],
+  },
+  {
+    title: "Rede",
+    items: [
+      { icon: Cable, label: "Topologia STP", path: "/topologia" },
+      { icon: SearchCheck, label: "Descoberta", path: "/descoberta" },
+      { icon: Cable, label: "Redes monitoradas", path: "/redes" },
+    ],
+  },
+  {
+    title: "Administração",
+    items: [
+      { icon: Router, label: "Grupos e setores", path: "/grupos" },
+      { icon: Settings2, label: "Configurações", path: "/configuracoes" },
+      { icon: Users, label: "Usuários", path: "/usuarios" },
+      {
+        icon: ShieldCheck,
+        label: "Segurança e auditoria",
+        path: "/seguranca-auditoria",
+      },
+    ],
   },
 ];
 
@@ -525,7 +546,9 @@ function DashboardLayoutContent({
   const sidebarRef = useRef<HTMLDivElement>(null);
   const previousOperationalEvents = useRef<string | null>(null);
   const previousWhatsAppNotification = useRef<string | null>(null);
-  const activeMenuItem = menuItems.find(item => item.path === location);
+  const activeMenuItem = menuSections
+    .flatMap(section => section.items)
+    .find(item => item.path === location);
   const isWhatsAppRoute =
     location === "/whatsapp" || location.startsWith("/whatsapp?");
   const isMobile = useIsMobile();
@@ -841,52 +864,65 @@ function DashboardLayoutContent({
             </div>
           </SidebarHeader>
           <SidebarContent className="gap-0 py-3">
-            <SidebarMenu className="px-2">
-              {menuItems
-                .filter(item =>
-                  ["/usuarios", "/seguranca-auditoria"].includes(item.path)
-                    ? user?.role === "admin"
-                    : true
-                )
-                .map(item => {
-                  const isActive = location === item.path;
-                  const badgeCount =
-                    item.path === "/alertas"
-                      ? criticalAlertsCount
-                      : item.path === "/whatsapp"
-                        ? unreadWhatsAppCount
-                        : 0;
-                  const badgeLabel =
-                    item.path === "/alertas"
-                      ? `${badgeCount} alertas críticos ativos`
-                      : `${badgeCount} mensagens novas`;
-                  return (
-                    <SidebarMenuItem key={item.path}>
-                      <SidebarMenuButton
-                        isActive={isActive}
-                        onClick={() => setLocation(item.path)}
-                        tooltip={item.label}
-                        className={`mb-1 h-10 rounded-xl font-normal transition ${isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`}
-                      >
-                        <item.icon
-                          className={`h-[17px] w-[17px] ${badgeCount > 0 ? "text-amber-500" : isActive ? "text-sidebar-primary" : ""}`}
-                        />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                      {badgeCount > 0 && (
-                        <SidebarMenuBadge
-                          className="bg-amber-500 text-white dark:bg-amber-400 dark:text-amber-950"
-                          aria-label={badgeLabel}
-                        >
-                          {item.path === "/whatsapp" && badgeCount > 99
-                            ? "99+"
-                            : badgeCount}
-                        </SidebarMenuBadge>
-                      )}
-                    </SidebarMenuItem>
-                  );
-                })}
-            </SidebarMenu>
+            {menuSections.map(section => {
+              const filteredItems = section.items.filter(item =>
+                ["/usuarios", "/seguranca-auditoria"].includes(item.path)
+                  ? user?.role === "admin"
+                  : true
+              );
+              
+              if (filteredItems.length === 0) return null;
+              
+              return (
+                <div key={section.title} className="mb-4">
+                  {!isCollapsed && (
+                    <p className="mb-1 px-4 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50">
+                      {section.title}
+                    </p>
+                  )}
+                  <SidebarMenu className="px-2">
+                    {filteredItems.map(item => {
+                      const isActive = location === item.path;
+                      const badgeCount =
+                        item.path === "/alertas"
+                          ? criticalAlertsCount
+                          : item.path === "/whatsapp"
+                            ? unreadWhatsAppCount
+                            : 0;
+                      const badgeLabel =
+                        item.path === "/alertas"
+                          ? `${badgeCount} alertas críticos ativos`
+                          : `${badgeCount} mensagens novas`;
+                      return (
+                        <SidebarMenuItem key={item.path}>
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            onClick={() => setLocation(item.path)}
+                            tooltip={item.label}
+                            className={`mb-0.5 h-9 rounded-md font-normal transition ${isActive ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`}
+                          >
+                            <item.icon
+                              className={`h-[17px] w-[17px] ${badgeCount > 0 ? "text-amber-500" : isActive ? "text-sidebar-primary" : ""}`}
+                            />
+                            <span>{item.label}</span>
+                          </SidebarMenuButton>
+                          {badgeCount > 0 && (
+                            <SidebarMenuBadge
+                              className="bg-amber-500 text-white dark:bg-amber-400 dark:text-amber-950"
+                              aria-label={badgeLabel}
+                            >
+                              {item.path === "/whatsapp" && badgeCount > 99
+                                ? "99+"
+                                : badgeCount}
+                            </SidebarMenuBadge>
+                          )}
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </div>
+              );
+            })}
           </SidebarContent>
           <SidebarFooter className="border-t border-sidebar-border p-3">
             <DropdownMenu>
@@ -968,21 +1004,22 @@ function DashboardLayoutContent({
           </div>
         </main>
         <footer
-          className={`liquid-glass-chrome fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-card/95 px-[var(--page-padding-x)] py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] backdrop-blur ${isCollapsed ? "lg:left-[var(--sidebar-width-icon)]" : "lg:left-[var(--sidebar-width)]"} ${
+          className={`fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card/95 px-[var(--page-padding-x)] py-2 backdrop-blur ${isCollapsed ? "lg:left-[var(--sidebar-width-icon)]" : "lg:left-[var(--sidebar-width)]"} ${
             isWhatsAppRoute ? "max-md:hidden" : ""
           }`}
         >
-          <div className="flex w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:justify-between">
+          <div className="flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground sm:justify-between">
             <span className="font-medium text-foreground">
               Criado por Erickson Inacio
             </span>
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
               <a
                 href="mailto:analista.erickson@gmail.com"
                 className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
               >
-                <Mail className="h-3.5 w-3.5" />
-                analista.erickson@gmail.com
+                <Mail className="h-3 w-3" />
+                <span className="hidden sm:inline">analista.erickson@gmail.com</span>
+                <span className="sm:hidden">E-mail</span>
               </a>
               <a
                 href="https://wa.me/5566992356909"
@@ -990,8 +1027,9 @@ function DashboardLayoutContent({
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
               >
-                <MessageCircle className="h-3.5 w-3.5" />
-                WhatsApp (66) 99235-6909
+                <MessageCircle className="h-3 w-3" />
+                <span className="hidden sm:inline">(66) 99235-6909</span>
+                <span className="sm:hidden">WhatsApp</span>
               </a>
               <a
                 href="https://www.linkedin.com/in/erickson-inacio-dos-santos/"
@@ -999,7 +1037,7 @@ function DashboardLayoutContent({
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 transition-colors hover:text-primary"
               >
-                <Linkedin className="h-3.5 w-3.5" />
+                <Linkedin className="h-3 w-3" />
                 LinkedIn
               </a>
             </div>
@@ -1104,13 +1142,13 @@ function EnvironmentTopbar({
         hiddenOnMobile ? "max-md:hidden" : ""
       }`}
     >
-      <div className="flex h-16 w-full items-center justify-end px-[var(--page-padding-x)] pt-3 max-md:h-auto max-md:min-h-14 max-md:px-0 max-md:pt-0">
+      <div className="flex h-14 w-full items-center justify-end px-[var(--page-padding-x)] max-md:h-auto max-md:min-h-12 max-md:px-0 max-md:pt-0">
         <div
-          className={`liquid-glass-chrome flex h-12 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-auto max-md:min-h-14 max-md:max-w-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:py-1 max-md:shadow-none sm:px-4 ${hasAlert ? "environment-alert-glow" : ""}`}
+          className={`flex h-10 w-full max-w-[900px] min-w-0 items-center gap-3 rounded-md border border-border bg-card/95 px-3 shadow-sm backdrop-blur max-md:h-auto max-md:min-h-12 max-md:max-w-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:py-1 max-md:shadow-none sm:px-4 ${hasAlert ? "environment-alert-glow" : ""}`}
         >
           {isMobile && (
             <>
-              <SidebarTrigger className="h-9 w-9 shrink-0 rounded-lg" />
+              <SidebarTrigger className="h-8 w-8 shrink-0 rounded-md" />
               <span className="hidden text-sm font-medium text-foreground sm:inline">
                 {activeLabel}
               </span>
@@ -1119,32 +1157,31 @@ function EnvironmentTopbar({
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1">
             <div className="flex min-w-0 items-center gap-2">
               <span
-                className={`h-2 w-2 shrink-0 rounded-full ${hasAlert ? "bg-destructive pulse-dot" : loading ? "bg-amber-500" : temperature || humidity ? "bg-emerald-600" : "bg-muted-foreground"}`}
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${hasAlert ? "bg-destructive" : loading ? "bg-warning" : temperature || humidity ? "bg-success" : "bg-muted-foreground"}`}
               />
-              <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-                Ambiente monitorado
+              <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Ambiente
               </span>
               {hasAlert && (
                 <span
                   role="status"
                   aria-live="polite"
-                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive"
                   title={`Leituras fora do limite configurado: ${environmentAlertMessage}`}
                 >
-                  <span aria-hidden="true">!</span>
                   <span className="truncate">{environmentAlertMessage}</span>
                 </span>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-3 text-xs max-md:ml-auto max-md:flex-wrap max-md:justify-end max-md:gap-1 sm:gap-5">
+            <div className="flex shrink-0 items-center gap-3 text-xs max-md:ml-auto max-md:flex-wrap max-md:justify-end max-md:gap-1 sm:gap-4">
               <span
-                className="hidden whitespace-nowrap text-foreground sm:inline"
+                className="hidden whitespace-nowrap font-mono text-muted-foreground sm:inline"
                 aria-label={`Data e hora atuais: ${dateLabel}, ${timeLabel}`}
               >
                 {dateLabel} · {timeLabel}
               </span>
               <span
-                className="whitespace-nowrap text-foreground sm:hidden"
+                className="whitespace-nowrap font-mono text-muted-foreground sm:hidden"
                 aria-label={`Hora atual: ${shortTimeLabel}`}
               >
                 {shortTimeLabel}
@@ -1163,18 +1200,18 @@ function EnvironmentTopbar({
                     ? "Ativar tema claro"
                     : "Ativar tema escuro"
                 }
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {resolvedTheme === "dark" ? (
-                  <Sun className="h-4 w-4" aria-hidden="true" />
+                  <Sun className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (
-                  <Moon className="h-4 w-4" aria-hidden="true" />
+                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={onToggleAlerts}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${audioBlocked ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${audioBlocked ? "text-warning" : "text-muted-foreground"}`}
                 aria-label={
                   alertsMuted
                     ? "Ativar som dos eventos"
@@ -1189,11 +1226,11 @@ function EnvironmentTopbar({
                 }
               >
                 {alertsMuted ? (
-                  <VolumeX className="h-4 w-4" />
+                  <VolumeX className="h-3.5 w-3.5" />
                 ) : (
-                  <Volume2 className="h-4 w-4" />
+                  <Volume2 className="h-3.5 w-3.5" />
                 )}
-                <span className="hidden sm:inline">
+                <span className="hidden sm:inline text-[11px]">
                   {audioBlocked
                     ? "Áudio bloqueado"
                     : alertsMuted
@@ -1211,7 +1248,7 @@ function EnvironmentTopbar({
                 aria-label={`Temperatura: ${temperatureValue}`}
                 title={`Temperatura: ${temperatureValue}`}
               >
-                <Thermometer className="mr-1 inline h-3.5 w-3.5 text-primary" />
+                <Thermometer className="mr-1 inline h-3 w-3 text-muted-foreground" />
                 <span
                   className={
                     temperatureValue === "Sem leitura" ? "max-sm:hidden" : ""
@@ -1230,7 +1267,7 @@ function EnvironmentTopbar({
                 aria-label={`Umidade: ${humidityValue}`}
                 title={`Umidade: ${humidityValue}`}
               >
-                <Droplets className="mr-1 inline h-3.5 w-3.5 text-primary" />
+                <Droplets className="mr-1 inline h-3 w-3 text-muted-foreground" />
                 <span
                   className={
                     humidityValue === "Sem leitura" ? "max-sm:hidden" : ""
@@ -1245,7 +1282,7 @@ function EnvironmentTopbar({
                 aria-label={`Ponto de orvalho: ${dewPointValue}`}
                 title={`Ponto de orvalho: ${dewPointValue}`}
               >
-                <Droplets className="mr-1 inline h-3.5 w-3.5 text-primary" />
+                <Droplets className="mr-1 inline h-3 w-3 text-muted-foreground" />
                 <span
                   className={dewPointValue === "Sem leitura" ? "max-sm:hidden" : ""}
                 >

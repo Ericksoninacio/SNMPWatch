@@ -191,28 +191,18 @@ export function ShiftTodayCard() {
   }
 
   return (
-    <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-3.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
-            <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-primary" />
-            Escala da equipe
-          </span>
-          <CardTitle className="text-base font-semibold text-foreground">
-            Quem trabalha hoje
-          </CardTitle>
-          <span className="inline-flex min-w-0 items-center gap-1 text-xs capitalize text-muted-foreground">
-            <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary/80" />
-            <span className="truncate">{data.today.dateLabel}</span>
-          </span>
-        </div>
+    <Card className="flex flex-col overflow-hidden rounded-lg border-border bg-card shadow-sm">
+      <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+        <CardTitle className="text-sm font-semibold text-foreground">
+          Escala da equipe
+        </CardTitle>
         <div className="flex shrink-0 items-center gap-2">
           {currentShiftNames.length > 0 && (
             <span
-              className="rounded-full bg-primary/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-primary"
+              className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary"
               title="Turno em horário de trabalho neste momento"
             >
-              Agora: {currentShiftNames.join(" · ")}
+              {currentShiftNames.join(" · ")}
             </span>
           )}
           {user?.role === "admin" && (
@@ -220,21 +210,21 @@ export function ShiftTodayCard() {
               variant="ghost"
               size="sm"
               onClick={() => setLocation("/usuarios?tab=escalas")}
-              className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-primary hover:bg-accent"
+              className="-mr-2 h-7 shrink-0 px-2 text-xs"
             >
-              Gerenciar <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+              Gerenciar <ArrowUpRight className="ml-1 h-3 w-3" />
             </Button>
           )}
         </div>
       </CardHeader>
 
-      <CardContent className="p-0">
+      <CardContent className="flex-1 p-0">
         {entries.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2.5 px-[var(--card-padding)] py-10 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+          <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-8 text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
               <UsersRound className="h-5 w-5" />
             </div>
-            <p className="text-sm font-semibold text-foreground">
+            <p className="text-sm font-medium text-foreground">
               Ninguém escalado hoje
             </p>
             <p className="max-w-xs text-xs text-muted-foreground">
@@ -246,7 +236,7 @@ export function ShiftTodayCard() {
               <Button
                 size="sm"
                 variant="outline"
-                className="mt-1 rounded-xl"
+                className="mt-1 rounded-md"
                 onClick={() => setLocation("/usuarios?tab=escalas")}
               >
                 Configurar escalas
@@ -256,7 +246,7 @@ export function ShiftTodayCard() {
         ) : (
           <>
             {working.length > 0 ? (
-              <div className="divide-y divide-border/70">
+              <div className="divide-y divide-border">
                 {working.map(entry => {
                   const meta = statusMeta(entry.status);
                   const StatusIcon = meta.icon;
@@ -306,45 +296,45 @@ export function ShiftTodayCard() {
                   return (
                     <div
                       key={entry.userId}
-                      className={`flex items-center justify-between gap-3 px-[var(--card-padding)] py-2.5 ${
+                      className={`flex items-center justify-between gap-3 px-5 py-2.5 ${
                         outsideHours ? "opacity-60" : ""
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-xs font-semibold text-primary">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/50 text-xs font-semibold text-primary">
                           {initials(entry.name)}
                         </div>
                         <div className="min-w-0">
-                          <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
+                          <p className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
                             {outsideHours && (
                               <span
                                 className="inline-flex shrink-0 text-muted-foreground"
                                 title="Fora do horário de trabalho — já em casa"
                               >
-                                <HomeIcon className="h-3.5 w-3.5" />
+                                <HomeIcon className="h-3 w-3" />
                               </span>
                             )}
                             {entry.name}
                             {isCurrentShift && (
-                              <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                              <span className="shrink-0 rounded-md bg-success/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-success">
                                 Agora
                               </span>
                             )}
                             {activityInfo && ActivityIcon && (
                               <span
-                                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wide ${activityInfo.className}`}
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide ${activityInfo.className}`}
                                 title={activityInfo.title}
                               >
-                                <ActivityIcon className="h-3 w-3" />
+                                <ActivityIcon className="h-2.5 w-2.5" />
                                 {activityInfo.label}
                               </span>
                             )}
                           </p>
-                          <p className="truncate font-mono text-[10px] text-muted-foreground">
+                          <p className="truncate font-mono text-[11px] text-muted-foreground">
                             {entry.shiftName} · {entry.shiftHours}
                           </p>
                           {coverageNote && (
-                            <p className="truncate text-[11px] text-violet-700 dark:text-violet-300">
+                            <p className="truncate text-[11px] text-info">
                               {coverageNote}
                             </p>
                           )}
@@ -352,7 +342,7 @@ export function ShiftTodayCard() {
                       </div>
                       <Badge
                         variant="outline"
-                        className={`shrink-0 gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
+                        className={`shrink-0 gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
                       >
                         <StatusIcon className="h-3 w-3" />
                         {meta.label}
@@ -367,8 +357,8 @@ export function ShiftTodayCard() {
               </div>
             )}
             {onVacationToday.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-[var(--card-padding)] py-2.5 text-[11px] text-cyan-700 dark:text-cyan-300">
-                <Palmtree className="h-3.5 w-3.5 shrink-0" />
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-5 py-2 text-[11px] text-info">
+                <Palmtree className="h-3 w-3 shrink-0" />
                 <span className="font-medium">Férias hoje:</span>
                 <span className="truncate">
                   {onVacationToday.map(entry =>
@@ -380,8 +370,8 @@ export function ShiftTodayCard() {
               </div>
             )}
             {offDuty.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-[var(--card-padding)] py-2.5 text-[11px] text-muted-foreground">
-                <MoonStar className="h-3.5 w-3.5 shrink-0" />
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-5 py-2 text-[11px] text-muted-foreground">
+                <MoonStar className="h-3 w-3 shrink-0" />
                 <span className="font-medium">Folga hoje:</span>
                 <span className="truncate">
                   {offDuty.map(entry => entry.name).join(" · ")}

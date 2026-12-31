@@ -1,6 +1,6 @@
 import DashboardLayout from "@/components/DashboardLayout";
-import { PageHeader } from "@/components/PageHeader";
 import { ShiftTodayCard } from "@/components/ShiftTodayCard";
+import { KPIStrip, StatusStrip } from "@/components/KPIStrip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -314,30 +314,59 @@ export default function Home() {
 
   return (
     <DashboardLayout>
-      <PageHeader
-        kicker="Central de operações"
-        title="Estado operacional"
-        description="Uma leitura objetiva da infraestrutura monitorada."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                collectorActive
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                  : "border-border bg-card text-muted-foreground"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  collectorActive ? "pulse-dot bg-emerald-500" : "bg-amber-500"
-                }`}
-              />
-              {collectorActive
-                ? `Coletor ativo · ${formatLastContact(latestCheck)}`
-                : `Última coleta: ${formatLastContact(latestCheck)}`}
-            </span>
-          </div>
-        }
+      {/* Header minimalista - sem eyebrow ou descrição decorativa */}
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Estado operacional
+        </h1>
+        <StatusStrip
+          label="Coletor"
+          active={collectorActive}
+          value={collectorActive ? formatLastContact(latestCheck) : formatLastContact(latestCheck)}
+        />
+      </header>
+
+      {/* KPI Strip enxuto - hierarquia plana */}
+      <KPIStrip
+        loading={summaryQuery.isLoading}
+        items={[
+          {
+            label: "Dispositivos cadastrados",
+            value: summary?.total ?? 0,
+            icon: ServerCog,
+            onClick: () => setLocation("/dispositivos"),
+          },
+          {
+            label: "Online agora",
+            value: summary?.online ?? 0,
+            tone: "success",
+            icon: CheckCircle2,
+            onClick: () => setLocation("/dispositivos"),
+          },
+          {
+            label: "Computadores ativos",
+            value: summary?.computersOnline ?? computersOnline,
+            icon: MonitorCheck,
+            onClick: () => setLocation("/computadores"),
+          },
+          {
+            label: "Offline",
+            value: summary?.offline ?? 0,
+            tone: summary?.offline ? "destructive" : "default",
+            icon: WifiOff,
+            onClick: () => setLocation("/alertas"),
+          },
+          {
+            label: "Disponibilidade",
+            value:
+              summary?.availability === null || summary?.availability === undefined
+                ? "—"
+                : `${summary.availability}%`,
+            tone: "info",
+            icon: ActivityIcon,
+            onClick: () => setLocation("/dispositivos"),
+          },
+        ]}
       />
 
       {batteryUps.length > 0 && (
@@ -445,141 +474,41 @@ export default function Home() {
         </div>
       )}
 
-      <section className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard
-          label="Dispositivos cadastrados"
-          value={summaryQuery.isLoading ? "—" : (summary?.total ?? 0)}
-          detail={
-            summary?.total
-              ? "inventário persistido"
-              : "nenhum equipamento cadastrado"
-          }
-          icon={ServerCog}
-          tone="blue"
-          onClick={() => setLocation("/dispositivos")}
-        />
-        <MetricCard
-          label="Online agora"
-          value={summaryQuery.isLoading ? "—" : (summary?.online ?? 0)}
-          detail={
-            summary?.total
-              ? `${summary.online} respondendo`
-              : "aguardando primeira coleta"
-          }
-          icon={CheckCircle2}
-          tone="green"
-          onClick={() => setLocation("/dispositivos")}
-        />
-        <MetricCard
-          label="Computadores ativos"
-          value={
-            summaryQuery.isLoading
-              ? "—"
-              : (summary?.computersOnline ?? computersOnline)
-          }
-          detail={
-            summary?.computersTotal
-              ? `${summary.computersOnline}/${summary.computersTotal} online · agente`
-              : "nenhum computador no inventário"
-          }
-          icon={MonitorCheck}
-          tone="purple"
-          onClick={() => setLocation("/computadores")}
-        />
-        <MetricCard
-          label="Offline"
-          value={summaryQuery.isLoading ? "—" : (summary?.offline ?? 0)}
-          detail={
-            summary?.offline ? "requer atenção" : "sem indisponibilidades"
-          }
-          icon={WifiOff}
-          tone={summary?.offline ? "red" : "neutral"}
-          onClick={() => setLocation("/alertas")}
-        />
-        <MetricCard
-          label="Disponibilidade geral"
-          value={
-            summaryQuery.isLoading
-              ? "—"
-              : summary?.availability === null ||
-                  summary?.availability === undefined
-                ? "—"
-                : `${summary.availability}%`
-          }
-          detail={
-            summary?.availability === null ||
-            summary?.availability === undefined
-              ? "sem histórico suficiente"
-              : `${summary.online}/${summary.total} hosts online`
-          }
-          icon={ActivityIcon}
-          tone="teal"
-          onClick={() => setLocation("/dispositivos")}
-        />
-      </section>
-
-      <section
-        className={`grid gap-[var(--card-gap)] ${
-          weatherConfigQuery.data?.enabled !== false ? "xl:grid-cols-2" : ""
-        }`}
-      >
-        {weatherConfigQuery.data?.enabled !== false && (
-          <WeatherCard
-            data={weatherQuery.data}
-            isLoading={weatherQuery.isLoading || weatherConfigQuery.isLoading}
-            isFetching={weatherQuery.isFetching}
-            isError={weatherQuery.isError}
-            onRetry={() => weatherQuery.refetch()}
-          />
-        )}
-        <ShiftTodayCard />
-      </section>
-
-      <section className="grid gap-[var(--card-gap)] xl:grid-cols-[1.15fr_1fr_1fr]">
-        <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-[#f0d6a4] bg-[#fffaf0] shadow-sm dark:border-[#453a22] dark:bg-[#24211a]">
-          <CardHeader className="flex-row items-start justify-between gap-3 border-b border-[#f0d6a4]/70 px-[var(--card-padding)] py-4 dark:border-[#453a22]">
-            <div className="min-w-0">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#a76c16] dark:text-[#e4bd69]">
+      {/* Faixa principal assimétrica: 65% / 35% */}
+      <section className="grid gap-[var(--card-gap)] xl:grid-cols-[1.85fr_1fr]">
+        {/* Coluna principal: Prioridade operacional */}
+        <Card className="flex flex-col overflow-hidden rounded-lg border-border bg-card shadow-sm">
+          <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <CardTitle className="text-sm font-semibold text-foreground">
                 Prioridade operacional
-              </p>
-              <CardTitle className="mt-1.5 flex items-center gap-2 text-base font-semibold text-foreground">
-                <span className="truncate">
-                  {operationalItems.length === 0
-                    ? "Tudo sob controle"
-                    : `${operationalItems.length} ${operationalItems.length === 1 ? "ocorrência" : "ocorrências"}`}
-                </span>
-                <span
-                  className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
-                    operationalItems.length > 0
-                      ? "bg-[#fae9e7] text-[#b94b42] dark:bg-[#4a2928] dark:text-[#f28b82]"
-                      : "bg-[#edf8ef] text-[#2d7a45] dark:bg-[#193022] dark:text-[#a9d7b4]"
-                  }`}
+              </CardTitle>
+              {operationalItems.length > 0 && (
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-destructive/30 bg-destructive/10 px-2 py-0 font-mono text-[10px] font-semibold text-destructive"
                 >
                   {operationalItems.length}
-                </span>
-              </CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                {criticalDevices.length} críticos · {unknownDevices.length} sem
-                coleta · {summary?.openAlerts ?? 0} alertas abertos
-              </p>
+                </Badge>
+              )}
             </div>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setLocation("/alertas")}
-              className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-[#a76c16] hover:bg-[#fff1d7] dark:text-[#e4bd69] dark:hover:bg-[#3b321f]"
+              className="-mr-2 h-7 shrink-0 px-2 text-xs"
             >
-              Alertas <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+              Alertas <ArrowUpRight className="ml-1 h-3 w-3" />
             </Button>
           </CardHeader>
-          <CardContent className="flex-1 p-[var(--card-padding)]">
+          <CardContent className="flex-1 p-0">
             {operationalItems.length === 0 ? (
-              <div className="flex h-full min-h-[120px] items-center justify-center gap-2.5 rounded-xl border border-[#b8ddc1] bg-[#edf8ef] p-4 text-sm text-[#2d7a45] dark:border-[#315941] dark:bg-[#193022] dark:text-[#a9d7b4]">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <div className="flex h-full min-h-[140px] items-center justify-center px-5 py-8 text-sm text-muted-foreground">
+                <CheckCircle2 className="mr-2 h-4 w-4 text-success" />
                 <span>Nenhum equipamento requer atenção neste momento.</span>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-border">
                 {operationalItems.slice(0, 6).map(item => (
                   <button
                     key={item.id}
@@ -587,39 +516,34 @@ export default function Home() {
                     onClick={() =>
                       setLocation(devicePath(item.deviceType, item.deviceId))
                     }
-                    className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-[#f0d6a4]/80 bg-card px-3 py-2 text-left transition hover:border-[#d7ad62] hover:shadow-xs dark:border-[#453a22] dark:hover:border-[#80652e]"
+                    className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-accent/30"
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
                           item.severity === "critical"
-                            ? "bg-[#fae9e7] dark:bg-[#4a2928]"
-                            : "bg-[#fff3dc] dark:bg-[#3b321f]"
+                            ? "bg-destructive/10"
+                            : "bg-warning/10"
                         }`}
                       >
                         {item.severity === "critical" ? (
-                          <>
-                            <AlertTriangle className="h-4 w-4 text-[#b94b42] dark:text-[#f28b82]" />
-                            <span className="sev-ping absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#e0403f]" />
-                          </>
+                          <AlertTriangle className="h-4 w-4 text-destructive" />
                         ) : (
-                          <BatteryWarning className="h-4 w-4 text-[#a76c16] dark:text-[#e4bd69]" />
+                          <BatteryWarning className="h-4 w-4 text-warning" />
                         )}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="flex items-baseline gap-1.5">
-                          <span className="truncate text-[13px] font-semibold text-foreground">
-                            {item.name}
-                          </span>
-                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                      </div>
+                      <div className="min-w-0">
+                        <p className="flex items-baseline gap-2 text-sm font-medium text-foreground">
+                          <span className="truncate">{item.name}</span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
                             {deviceTypeLabel[item.deviceType] || "Dispositivo"}
                           </span>
-                        </span>
-                        <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                        </p>
+                        <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
                           <OperationalItemMeta item={item} now={now} />
-                        </span>
-                      </span>
-                    </span>
+                        </p>
+                      </div>
+                    </div>
                     <StatusBadge
                       status={item.status}
                       snmpUnreachable={isSnmpUnreachable(item, now)}
@@ -630,10 +554,9 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => setLocation("/dispositivos")}
-                    className="w-full pt-1 text-left text-xs font-semibold text-[#a76c16] hover:underline dark:text-[#e4bd69]"
+                    className="w-full px-5 py-2.5 text-left text-xs font-medium text-primary transition-colors hover:bg-accent/30"
                   >
-                    Ver mais {operationalItems.length - 6} ocorrências no
-                    inventário
+                    Ver mais {operationalItems.length - 6} ocorrências →
                   </button>
                 )}
               </div>
@@ -641,43 +564,51 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-          <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
-            <div className="min-w-0">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                Visão por categoria
-              </p>
-              <CardTitle className="mt-1.5 text-base font-semibold text-foreground">
-                Saúde do inventário
-              </CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                {operationalDevices.length} monitorados · {computers.length}{" "}
-                computadores
-              </p>
-            </div>
+        {/* Coluna lateral: Escala da equipe */}
+        <ShiftTodayCard />
+      </section>
+
+      {/* Faixa secundária */}
+      <section className="grid gap-[var(--card-gap)] xl:grid-cols-[1.6fr_1fr]">
+        {/* Clima local compacto */}
+        {weatherConfigQuery.data?.enabled !== false && (
+          <WeatherCard
+            data={weatherQuery.data}
+            isLoading={weatherQuery.isLoading || weatherConfigQuery.isLoading}
+            isFetching={weatherQuery.isFetching}
+            isError={weatherQuery.isError}
+            onRetry={() => weatherQuery.refetch()}
+          />
+        )}
+        
+        <Card className="flex flex-col overflow-hidden rounded-lg border-border bg-card shadow-sm">
+          <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+            <CardTitle className="text-sm font-semibold text-foreground">
+              Saúde do inventário
+            </CardTitle>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setLocation("/dispositivos")}
-              className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-primary hover:bg-accent"
+              className="-mr-2 h-7 shrink-0 px-2 text-xs"
             >
-              Ver tudo <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+              Ver tudo <ArrowUpRight className="ml-1 h-3 w-3" />
             </Button>
           </CardHeader>
-          <CardContent className="flex flex-1 flex-col justify-center p-[var(--card-padding)]">
-            <div className="flex flex-col items-center gap-5 sm:flex-row">
-              <div className="relative h-[160px] w-[160px] shrink-0">
+          <CardContent className="flex-1 p-5">
+            <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+              <div className="relative mx-auto h-[140px] w-[140px] sm:mx-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
                       data={statusSummary}
                       dataKey="value"
                       nameKey="label"
-                      innerRadius={52}
-                      outerRadius={72}
+                      innerRadius={48}
+                      outerRadius={65}
                       paddingAngle={2}
                       stroke="var(--card)"
-                      strokeWidth={3}
+                      strokeWidth={2}
                     >
                       {statusSummary.map(item => (
                         <Cell key={item.label} fill={item.color} />
@@ -685,7 +616,7 @@ export default function Home() {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        borderRadius: 10,
+                        borderRadius: 8,
                         border: "1px solid var(--border)",
                         background: "var(--popover)",
                         color: "var(--popover-foreground)",
@@ -695,41 +626,35 @@ export default function Home() {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                  <span className="text-xl font-semibold tracking-tight text-foreground">
                     {summary?.availability === null ||
                     summary?.availability === undefined
                       ? "—"
                       : `${summary.availability}%`}
                   </span>
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                    saúde
-                  </span>
                 </div>
               </div>
-              <div className="w-full min-w-0 flex-1 space-y-3">
+              <div className="min-w-0 space-y-2.5">
                 {statusSummary.map(item => {
                   const totalOp = operationalDevices.length || 1;
                   const pct = Math.round((item.value / totalOp) * 100);
                   return (
                     <div key={item.label} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="flex items-center gap-2 font-medium text-foreground">
+                        <span className="flex items-center gap-2 text-foreground">
                           <span
-                            className="h-2.5 w-2.5 rounded-full"
+                            className="h-2 w-2 rounded-full"
                             style={{ backgroundColor: item.color }}
                           />
                           {item.label}
                         </span>
-                        <span className="font-mono text-foreground tabular-nums">
-                          {item.value}{" "}
-                          <span className="text-muted-foreground">
-                            ({operationalDevices.length ? `${pct}%` : "0%"})
-                          </span>
+                        <span className="font-mono text-muted-foreground">
+                          {item.value} ({operationalDevices.length ? `${pct}%` : "0%"})
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
                         <div
-                          className="h-full rounded-full transition-all duration-500"
+                          className="h-full rounded-full transition-all"
                           style={{
                             width: `${operationalDevices.length ? pct : 0}%`,
                             backgroundColor: item.color,
@@ -744,35 +669,26 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-          <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
-            <div className="min-w-0">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                Inventário vivo
-              </p>
-              <CardTitle className="mt-1.5 text-base font-semibold text-foreground">
-                Dispositivos monitorados
-              </CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Ordenados por criticidade operacional
-              </p>
-            </div>
+        <Card className="flex flex-col overflow-hidden rounded-lg border-border bg-card shadow-sm">
+          <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+            <CardTitle className="text-sm font-semibold text-foreground">
+              Dispositivos monitorados
+            </CardTitle>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setLocation("/dispositivos")}
-              className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-primary hover:bg-accent"
+              className="-mr-2 h-7 shrink-0 px-2 text-xs"
             >
-              Ver todos
-              <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+              Ver todos <ArrowUpRight className="ml-1 h-3 w-3" />
             </Button>
           </CardHeader>
           <CardContent className="flex-1 p-0">
             {devicesQuery.isLoading ? (
-              <div className="space-y-3 p-[var(--card-padding)]">
+              <div className="space-y-3 p-5">
                 {Array.from({ length: 4 }).map((_, index) => (
                   <div key={index} className="flex items-center gap-3">
-                    <Skeleton className="h-10 w-10 rounded-xl" />
+                    <Skeleton className="h-8 w-8 rounded-md" />
                     <div className="flex-1 space-y-1.5">
                       <Skeleton className="h-3.5 w-2/3" />
                       <Skeleton className="h-3 w-1/2" />
@@ -783,7 +699,7 @@ export default function Home() {
             ) : recentDevices.length === 0 ? (
               <EmptyInventory onAdd={() => setLocation("/dispositivos")} />
             ) : (
-              <div className="divide-y divide-border/70">
+              <div className="divide-y divide-border">
                 {recentDevices.map(device => (
                   <button
                     key={device.id}
@@ -791,26 +707,19 @@ export default function Home() {
                     onClick={() =>
                       setLocation(devicePath(device.deviceType, device.id))
                     }
-                    className="flex w-full items-center justify-between gap-3 px-[var(--card-padding)] py-3 text-left transition-colors hover:bg-muted/40"
+                    className="flex w-full items-center justify-between gap-3 px-5 py-2.5 text-left transition-colors hover:bg-accent/30"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
-                        <RadioTower className="h-4 w-4" />
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/50">
+                        <RadioTower className="h-4 w-4 text-primary" />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-foreground">
+                        <p className="truncate text-sm font-medium text-foreground">
                           {device.name}
                         </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {device.location ||
-                            device.department ||
-                            device.ipAddress}{" "}
-                          ·{" "}
-                          {deviceTypeLabel[device.deviceType] || "Dispositivo"}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                          <DeviceIpLink device={device} /> ·{" "}
-                          <DeviceContactMeta device={device} now={now} />
+                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          {device.location || device.department || "—"} ·{" "}
+                          <DeviceIpLink device={device} />
                         </p>
                       </div>
                     </div>
@@ -825,194 +734,7 @@ export default function Home() {
           </CardContent>
         </Card>
       </section>
-
-      <RecurringAlertsRow
-        items={recurringAlerts}
-        now={now}
-        isLoading={alertsQuery.isLoading}
-        onViewAll={() => setLocation("/alertas?sort=recurrence")}
-        onOpenDevice={(deviceType, deviceId) =>
-          setLocation(devicePath(deviceType ?? "other", deviceId))
-        }
-      />
     </DashboardLayout>
-  );
-}
-
-function RecurringAlertsRow({
-  items,
-  now,
-  isLoading,
-  onViewAll,
-  onOpenDevice,
-}: {
-  items: RecurringAlertItem[];
-  now: number;
-  isLoading: boolean;
-  onViewAll: () => void;
-  onOpenDevice: (deviceType: string | null, deviceId: number) => void;
-}) {
-  const topItems = items.slice(0, 3);
-  const remaining = items.length - topItems.length;
-
-  return (
-    <Card className="overflow-hidden rounded-2xl border-violet-500/25 bg-card shadow-sm">
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
-            <Repeat className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-violet-600 dark:text-violet-400">
-                Prioridade de ajustes TI
-              </p>
-              <Badge
-                variant="outline"
-                className="rounded-full border-violet-500/30 bg-violet-500/10 px-2 py-0 font-mono text-[10px] font-semibold text-violet-700 tabular-nums dark:text-violet-300"
-              >
-                {isLoading ? "…" : items.length}
-              </Badge>
-            </div>
-            <CardTitle className="mt-1 text-base font-semibold text-foreground">
-              Alertas reincidentes
-            </CardTitle>
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onViewAll}
-          className="-mr-2 h-8 shrink-0 rounded-lg px-2.5 text-xs text-violet-700 hover:bg-violet-500/10 dark:text-violet-300"
-        >
-          Ver em Alertas
-          <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-        </Button>
-      </CardHeader>
-
-      <CardContent className="p-0">
-        {isLoading ? (
-          <div className="divide-y divide-border/70">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <div
-                key={index}
-                className="flex items-center gap-3 px-[var(--card-padding)] py-3"
-              >
-                <Skeleton className="h-7 w-12 rounded-full" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-3.5 w-1/3" />
-                  <Skeleton className="h-3 w-2/3" />
-                </div>
-                <Skeleton className="h-6 w-20 rounded-full" />
-              </div>
-            ))}
-          </div>
-        ) : topItems.length === 0 ? (
-          <div className="flex items-center gap-2.5 px-[var(--card-padding)] py-4 text-sm text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>
-              Nenhum alerta reincidente ativo no momento. Prioridades da TI em
-              dia.
-            </span>
-          </div>
-        ) : (
-          <>
-            <div className="divide-y divide-border/70">
-              {topItems.map(item => {
-                const isCritical = item.severity === "critical";
-                const isWarning = item.severity === "warning";
-                const severityDot = isCritical
-                  ? "bg-[#e0403f]"
-                  : isWarning
-                    ? "bg-[#e8a317]"
-                    : "bg-[#2f80ed]";
-                const statusBadge =
-                  item.status === "acknowledged"
-                    ? {
-                        label: "Reconhecido",
-                        className:
-                          "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-                      }
-                    : {
-                        label: "Aberto",
-                        className:
-                          "border-destructive/35 bg-destructive/10 text-destructive",
-                      };
-
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onOpenDevice(item.deviceType, item.deviceId)}
-                    className="flex w-full flex-col gap-2 px-[var(--card-padding)] py-3 text-left transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-4"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <span
-                        className={`inline-flex min-w-[3.25rem] shrink-0 items-center justify-center rounded-full border px-2 py-1 font-mono text-xs font-bold tabular-nums ${
-                          isCritical
-                            ? "border-destructive/35 bg-destructive/10 text-destructive"
-                            : "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300"
-                        }`}
-                        title={`${item.occurrenceCount} ocorrências registradas`}
-                      >
-                        ×{item.occurrenceCount}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`h-2 w-2 shrink-0 rounded-full ${severityDot} ${isCritical ? "sev-ping" : ""}`}
-                          />
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {item.deviceName || `Equipamento #${item.deviceId}`}
-                          </p>
-                          <span className="truncate font-mono text-[11px] text-muted-foreground">
-                            {item.ipAddress || "IP não informado"}
-                            {item.location ? ` · ${item.location}` : ""}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {item.description}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5 pl-[4rem] sm:pl-0">
-                      <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                        <RecurringAlertTimeMeta item={item} now={now} />
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${statusBadge.className}`}
-                      >
-                        {statusBadge.label}
-                      </Badge>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            {remaining > 0 && (
-              <button
-                type="button"
-                onClick={onViewAll}
-                className="flex w-full items-center justify-between border-t border-border/70 px-[var(--card-padding)] py-2.5 text-xs font-medium text-violet-700 transition hover:bg-violet-500/5 dark:text-violet-300"
-              >
-                <span>
-                  + {remaining}{" "}
-                  {remaining === 1
-                    ? "outro alerta reincidente ativo"
-                    : "outros alertas reincidentes ativos"}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  Priorizar em Alertas
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </button>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -1086,32 +808,22 @@ function WeatherCard({
 }) {
   if (isLoading) {
     return (
-      <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-        <CardHeader className="flex-row items-center justify-between border-b border-border/70 px-[var(--card-padding)] py-3.5">
-          <div className="flex items-center gap-3">
-            <Skeleton className="h-3.5 w-24" />
-            <Skeleton className="h-5 w-28" />
-          </div>
-          <Skeleton className="h-7 w-24 rounded-lg" />
+      <Card className="overflow-hidden rounded-lg border-border bg-card shadow-sm">
+        <CardHeader className="flex-row items-center justify-between border-b border-border px-5 py-3.5">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-7 w-20 rounded-md" />
         </CardHeader>
-        <CardContent className="space-y-5 p-[var(--card-padding)]">
-          <div className="grid gap-4 2xl:grid-cols-[minmax(280px,1.2fr)_1fr]">
-            <div className="flex items-center gap-4">
-              <Skeleton className="h-16 w-16 rounded-2xl" />
-              <div className="space-y-2">
-                <Skeleton className="h-9 w-24" />
-                <Skeleton className="h-4 w-36" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-16 rounded-xl" />
-              ))}
+        <CardContent className="space-y-4 p-5">
+          <div className="grid gap-4 sm:grid-cols-[100px_1fr]">
+            <Skeleton className="h-14 w-14 rounded-lg" />
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-24" />
+              <Skeleton className="h-4 w-36" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-7">
-            {Array.from({ length: 7 }).map((_, index) => (
-              <Skeleton key={index} className="h-24 rounded-xl" />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Skeleton key={index} className="h-14 rounded-md" />
             ))}
           </div>
         </CardContent>
@@ -1121,25 +833,22 @@ function WeatherCard({
 
   if (isError || !data || data.daily.length === 0) {
     return (
-      <Card className="rounded-2xl border-border bg-card shadow-sm">
-        <CardContent className="flex flex-col items-start gap-3 p-[var(--card-padding)] sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-              Clima local
-            </p>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              Não foi possível consultar a previsão agora. Nenhum valor foi
-              substituído por dados fictícios.
+      <Card className="rounded-lg border-border bg-card shadow-sm">
+        <CardContent className="flex items-start justify-between gap-3 p-5">
+          <div className="flex-1">
+            <p className="text-sm font-medium text-foreground">Clima local</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Não foi possível consultar a previsão.
             </p>
           </div>
           <Button
             variant="outline"
             size="sm"
-            className="rounded-xl"
+            className="shrink-0 rounded-md"
             onClick={onRetry}
           >
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-            Tentar novamente
+            <RefreshCw className="mr-1.5 h-3 w-3" />
+            Tentar
           </Button>
         </CardContent>
       </Card>
@@ -1153,11 +862,7 @@ function WeatherCard({
   const rainExpected =
     today.precipitationProbability > 0 || today.precipitationMm > 0;
   const highRain = today.precipitationProbability >= 70;
-  const showAlert = stormWarning || highRain;
   const HeroIcon = weatherIcon(data.current.weatherCode);
-  const weekMin = Math.min(...data.daily.map(day => day.minTemperature));
-  const weekMax = Math.max(...data.daily.map(day => day.maxTemperature));
-  const weekSpan = Math.max(1, weekMax - weekMin);
   const updatedTime = new Date(data.fetchedAt).toLocaleTimeString("pt-BR", {
     hour: "2-digit",
     minute: "2-digit",
@@ -1165,113 +870,78 @@ function WeatherCard({
   const coordsTooltip = `${data.location.displayName} (${data.location.latitude.toFixed(4)}, ${data.location.longitude.toFixed(4)}) · Fonte: Open-Meteo`;
 
   return (
-    <Card className="gap-0 overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 px-[var(--card-padding)] py-3.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
-            <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-primary" />
-            Tempo real
-          </span>
-          <CardTitle className="text-base font-semibold text-foreground">
+    <Card className="overflow-hidden rounded-lg border-border bg-card shadow-sm">
+      <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <CardTitle className="text-sm font-semibold text-foreground">
             Clima local
           </CardTitle>
           <span
             title={coordsTooltip}
-            className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+            className="truncate text-xs text-muted-foreground"
           >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary/80" />
-            <span className="truncate">{data.location.displayName}</span>
+            {data.location.displayName}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span
             title={coordsTooltip}
-            className="rounded-full bg-muted/60 px-2.5 py-1 font-mono text-[10px] text-muted-foreground tabular-nums"
+            className="hidden rounded-md bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline"
           >
-            Atualizado {updatedTime}
+            {updatedTime}
           </span>
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
+            className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground"
             onClick={onRetry}
             disabled={isFetching}
             title="Atualizar previsão do tempo"
             aria-label="Atualizar previsão do tempo"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`}
+              className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`}
             />
           </Button>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4 p-[var(--card-padding)]">
-        <div className="grid items-center gap-4 2xl:grid-cols-[minmax(280px,1.05fr)_1.45fr]">
-          {/* Bloco principal: ícone moderno + temperatura atual */}
-          <div className="flex items-center gap-4">
-            <div
-              className={`relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border ${weatherHeroSurface(data.current.weatherCode)}`}
-            >
+      <CardContent className="p-5">
+        <div className="grid gap-4 sm:grid-cols-[100px_1fr]">
+          {/* Bloco principal */}
+          <div className="flex flex-col items-center justify-center gap-2">
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-border bg-muted/30">
               <HeroIcon
-                className={`h-8 w-8 ${weatherTone(data.current.weatherCode)} ${stormWarning ? "bell-shake" : "wx-bob"}`}
+                className={`h-6 w-6 ${weatherTone(data.current.weatherCode)}`}
               />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-baseline gap-2.5">
-                <p className="text-4xl font-semibold leading-none tracking-tight text-foreground tabular-nums">
-                  {formatWeatherNumber(data.current.temperature)}°
-                  <span className="text-xl font-normal text-muted-foreground">
-                    C
-                  </span>
-                </p>
-                <span className="rounded-full bg-muted/70 px-2 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {formatWeatherNumber(today.minTemperature)}° /{" "}
-                  {formatWeatherNumber(today.maxTemperature)}°
-                </span>
-              </div>
-              <p className="mt-1.5 text-sm font-medium text-foreground">
-                {weatherDescription(data.current.weatherCode)}
+            <div className="text-center">
+              <p className="text-2xl font-semibold leading-none tracking-tight text-foreground">
+                {formatWeatherNumber(data.current.temperature)}°
               </p>
-              <p className="text-xs text-muted-foreground">
-                {showAlert
-                  ? stormWarning
-                    ? "Risco de tempestade — acompanhe nobreaks e enlaces."
-                    : "Chuva intensa prevista para hoje."
-                  : rainExpected
-                    ? "Possibilidade de chuva ao longo do dia."
-                    : "Sem chuva relevante prevista."}
+              <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                {formatWeatherNumber(today.minTemperature)}° / {formatWeatherNumber(today.maxTemperature)}°
               </p>
             </div>
           </div>
 
-          {/* Métricas do dia: grade 2x2 / 4x1 limpa */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {/* Métricas do dia */}
+          <div className="grid grid-cols-2 gap-2">
             <WeatherFact
               icon={Droplets}
               label="Chuva"
               value={`${today.precipitationProbability}%`}
-              detail={`${formatWeatherNumber(today.precipitationMm)} mm previstos`}
-              progress={today.precipitationProbability}
-              tone={today.precipitationProbability >= 60 ? "sky" : "default"}
+              detail={`${formatWeatherNumber(today.precipitationMm)} mm`}
+              alert={highRain}
             />
             <WeatherFact
               icon={Wind}
               label="Vento"
               value={`${formatWeatherNumber(data.current.windKmh)} km/h`}
-              detail={`Rajadas ${formatWeatherNumber(data.current.gustKmh)} km/h`}
+              detail={`Rajadas ${formatWeatherNumber(data.current.gustKmh)}`}
             />
             <WeatherFact
-              icon={Sunrise}
-              label="Nascer do sol"
-              value={formatSunTime(today.sunrise)}
-              detail={`Pôr às ${formatSunTime(today.sunset)}`}
-              secondaryIcon={Sunset}
-            />
-            <WeatherFact
-              icon={
-                stormWarning ? CloudLightning : rainExpected ? CloudRain : Sun
-              }
+              icon={stormWarning ? CloudLightning : rainExpected ? CloudRain : Sun}
               label="Status"
               value={
                 stormWarning
@@ -1279,7 +949,7 @@ function WeatherCard({
                   : highRain
                     ? "Chuva alta"
                     : rainExpected
-                      ? "Atenção leve"
+                      ? "Chuva leve"
                       : "Estável"
               }
               detail={
@@ -1289,85 +959,14 @@ function WeatherCard({
                     ? "Probabilidade ≥ 70%"
                     : "Condição normal"
               }
-              alert={showAlert}
+              alert={stormWarning || highRain}
             />
-          </div>
-        </div>
-
-        {/* Previsão de 7 dias com barra proporcional de temperatura */}
-        <div className="border-t border-border/70 pt-4">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-              Próximos 7 dias
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Faixa térmica semanal · {formatWeatherNumber(weekMin)}° a{" "}
-              {formatWeatherNumber(weekMax)}°C
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-7">
-            {data.daily.map((day, index) => {
-              const DayIcon = weatherIcon(day.weatherCode);
-              const leftPct = ((day.minTemperature - weekMin) / weekSpan) * 100;
-              const widthPct = Math.max(
-                10,
-                ((day.maxTemperature - day.minTemperature) / weekSpan) * 100
-              );
-
-              return (
-                <div
-                  key={day.date}
-                  className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-2.5 text-center transition ${
-                    index === 0
-                      ? "border-primary/40 bg-accent/60"
-                      : "border-border/70 bg-muted/20 hover:border-border hover:bg-muted/35"
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between text-[11px]">
-                    <span
-                      className={`font-semibold capitalize ${
-                        index === 0 ? "text-primary" : "text-foreground"
-                      }`}
-                    >
-                      {index === 0 ? "Hoje" : formatWeatherDay(day.date)}
-                    </span>
-                    <span
-                      className={`font-mono text-[10px] tabular-nums ${
-                        day.precipitationProbability > 0
-                          ? "text-sky-600 dark:text-sky-400"
-                          : "text-muted-foreground/70"
-                      }`}
-                    >
-                      {day.precipitationProbability}%
-                    </span>
-                  </div>
-
-                  <DayIcon
-                    className={`my-0.5 h-6 w-6 ${weatherTone(day.weatherCode)} ${index === 0 ? "wx-bob" : ""}`}
-                  />
-
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-400 via-primary to-amber-400"
-                      style={{
-                        marginLeft: `${Math.min(90, Math.max(0, leftPct))}%`,
-                        width: `${Math.min(100 - leftPct, widthPct)}%`,
-                      }}
-                    />
-                  </div>
-
-                  <p className="w-full font-mono text-[11px] tabular-nums">
-                    <span className="text-muted-foreground">
-                      {formatWeatherNumber(day.minTemperature)}°
-                    </span>
-                    <span className="mx-1 text-muted-foreground/50">·</span>
-                    <span className="font-semibold text-foreground">
-                      {formatWeatherNumber(day.maxTemperature)}°
-                    </span>
-                  </p>
-                </div>
-              );
-            })}
+            <WeatherFact
+              icon={Sunrise}
+              label="Nascer"
+              value={formatSunTime(today.sunrise)}
+              detail={`Pôr: ${formatSunTime(today.sunset)}`}
+            />
           </div>
         </div>
       </CardContent>
@@ -1377,72 +976,43 @@ function WeatherCard({
 
 function WeatherFact({
   icon: Icon,
-  secondaryIcon: SecondaryIcon,
   label,
   value,
   detail,
-  progress,
-  tone = "default",
   alert = false,
 }: {
   icon: LucideIcon;
-  secondaryIcon?: LucideIcon;
   label: string;
   value: string;
   detail: string;
-  progress?: number;
-  tone?: "default" | "sky";
   alert?: boolean;
 }) {
   return (
     <div
-      className={`flex flex-col justify-between rounded-xl border px-3 py-2.5 ${
+      className={`flex flex-col justify-between rounded-md border px-3 py-2 ${
         alert
-          ? "alert-glow border-[#d7ad62] bg-[#fff8e9] dark:border-[#80652e] dark:bg-[#24211a]"
-          : "border-border/70 bg-muted/25"
+          ? "border-warning/30 bg-warning/10"
+          : "border-border bg-muted/20"
       }`}
     >
       <div
-        className={`flex items-center justify-between gap-1.5 text-[11px] font-medium ${
-          alert ? "text-[#a76c16] dark:text-[#e4bd69]" : "text-muted-foreground"
+        className={`flex items-center gap-1.5 text-[10px] font-medium ${
+          alert ? "text-warning" : "text-muted-foreground"
         }`}
       >
-        <span className="flex items-center gap-1.5 truncate">
-          <Icon
-            className={`h-3.5 w-3.5 shrink-0 ${alert ? "bell-shake" : ""}`}
-          />
-          {label}
-        </span>
-        {SecondaryIcon ? (
-          <SecondaryIcon className="h-3.5 w-3.5 shrink-0 opacity-60" />
-        ) : null}
+        <Icon className="h-3 w-3 shrink-0" />
+        {label}
       </div>
       <p
-        className={`mt-1.5 truncate text-sm font-semibold tabular-nums ${
-          alert
-            ? "text-[#8a5d12] dark:text-[#f4c56f]"
-            : tone === "sky"
-              ? "text-sky-600 dark:text-sky-400"
-              : "text-foreground"
+        className={`mt-1 truncate text-sm font-semibold ${
+          alert ? "text-warning" : "text-foreground"
         }`}
       >
         {value}
       </p>
-      {typeof progress === "number" ? (
-        <div className="mt-1.5 space-y-1">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-sky-500 transition-all duration-500"
-              style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
-            />
-          </div>
-          <p className="truncate text-[10px] text-muted-foreground">{detail}</p>
-        </div>
-      ) : (
-        <p className="mt-1 truncate text-[10px] text-muted-foreground">
-          {detail}
-        </p>
-      )}
+      <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+        {detail}
+      </p>
     </div>
   );
 }
@@ -1539,83 +1109,6 @@ function formatWeatherDay(date: string) {
     .replace(".", "");
 }
 
-function MetricCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-  tone,
-  onClick,
-}: {
-  label: string;
-  value: string | number;
-  detail: string;
-  icon: LucideIcon;
-  tone: "blue" | "green" | "red" | "purple" | "teal" | "neutral";
-  onClick?: () => void;
-}) {
-  const styles = {
-    blue: {
-      box: "border-l-[#2f80ed] from-[#eaf2ff] dark:from-[#17304f]",
-      icon: "bg-[#2f80ed]",
-    },
-    green: {
-      box: "border-l-[#1e9e63] from-[#e6f6ee] dark:from-[#123a2a]",
-      icon: "bg-[#1e9e63]",
-    },
-    red: {
-      box: "border-l-[#e0403f] from-[#fdecec] dark:from-[#431f21]",
-      icon: "bg-[#e0403f] bell-shake",
-    },
-    purple: {
-      box: "border-l-[#7c5cd6] from-[#f0ebfc] dark:from-[#2a2349]",
-      icon: "bg-[#7c5cd6]",
-    },
-    teal: {
-      box: "border-l-primary from-primary/[0.08] dark:from-primary/[0.12]",
-      icon: "bg-primary",
-    },
-    neutral: {
-      box: "border-l-[#8a9a97] from-muted dark:from-[#1e2e30]",
-      icon: "bg-[#8a9a97]",
-    },
-  }[tone];
-  const className = `group flex w-full items-center gap-3.5 rounded-2xl border border-l-4 border-border bg-gradient-to-br to-card px-4 py-3.5 text-left shadow-sm transition ${
-    onClick
-      ? "hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      : ""
-  } ${styles.box}`;
-  const content = (
-    <>
-      <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform ${
-          onClick ? "group-hover:scale-105" : ""
-        } ${styles.icon}`}
-      >
-        <Icon className="h-5 w-5" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium text-muted-foreground">
-          {label}
-        </p>
-        <p className="text-2xl font-semibold leading-tight tracking-tight text-foreground tabular-nums">
-          {value}
-        </p>
-        <p className="truncate text-[11px] text-muted-foreground">{detail}</p>
-      </div>
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className={className}>
-        {content}
-      </button>
-    );
-  }
-  return <div className={className}>{content}</div>;
-}
-
 function EmptyInventory({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
@@ -1674,7 +1167,7 @@ function DeviceIpLink({
       className="inline-flex items-center gap-1 text-primary hover:underline"
     >
       {device.ipAddress}:{device.port}
-      <ExternalLink className="h-3 w-3" />
+      <ExternalLink className="h-2.5 w-2.5" />
     </a>
   );
 }
@@ -1691,89 +1184,19 @@ function OperationalItemMeta({
   if (downtimeMs === null)
     return (
       <>
-        {item.ipAddress} · {item.reason} ·{" "}
-        {formatLastContact(item.lastCheckedAt)}
+        {item.ipAddress} · {formatLastContact(item.lastCheckedAt)}
       </>
     );
   return (
     <>
-      {item.ipAddress} · {item.reason} ·{" "}
-      <span
-        className={`font-semibold ${snmpDown ? "text-amber-700 dark:text-amber-300" : "text-[#b94b42] dark:text-[#f28b82]"}`}
-      >
+      {item.ipAddress} ·{" "}
+      <span className={snmpDown ? "text-warning" : "text-destructive"}>
         {snmpDown
           ? `SNMP indisponível há ${formatDowntime(downtimeMs)}`
           : `fora do ar há ${formatDowntime(downtimeMs)}`}
       </span>
-      {" · coleta: "}
-      {formatLastContact(item.lastCheckedAt)}
     </>
   );
-}
-
-function DeviceContactMeta({
-  device,
-  now,
-}: {
-  device: {
-    status: string;
-    offlineSince?: Date | string | null;
-    lastSeenAt?: Date | string | null;
-    lastReachableAt?: Date | string | null;
-    lastCheckedAt: Date | string | null;
-  };
-  now: number;
-}) {
-  const downtimeMs = offlineDurationMs(device, now);
-  const snmpDown = isSnmpUnreachable(device, now);
-  if (downtimeMs === null)
-    return <>{formatLastContact(device.lastCheckedAt)}</>;
-  return (
-    <>
-      <span
-        className={`font-semibold ${snmpDown ? "text-amber-700 dark:text-amber-300" : "text-[#b94b42] dark:text-[#f28b82]"}`}
-      >
-        {snmpDown
-          ? `SNMP indisponível há ${formatDowntime(downtimeMs)}`
-          : `fora do ar há ${formatDowntime(downtimeMs)}`}
-      </span>
-      {" · coleta: "}
-      {formatLastContact(device.lastCheckedAt)}
-    </>
-  );
-}
-
-function RecurringAlertTimeMeta({
-  item,
-  now,
-}: {
-  item: RecurringAlertItem;
-  now: number;
-}) {
-  const openedMs = item.openedAt
-    ? new Date(item.openedAt).getTime()
-    : Number.NaN;
-  const isOfflineIncident =
-    item.type === "device_offline" &&
-    item.status !== "resolved" &&
-    !Number.isNaN(openedMs);
-  if (isOfflineIncident)
-    return (
-      <span className="font-semibold text-[#b94b42] dark:text-[#f28b82]">
-        fora do ar há {formatDowntime(Math.max(0, now - openedMs))}
-      </span>
-    );
-  const isSnmpIncident =
-    item.type === "device_snmp_unreachable" &&
-    item.status !== "resolved" &&
-    !Number.isNaN(openedMs);
-  if (isSnmpIncident)
-    return (
-      <span className="font-semibold text-amber-700 dark:text-amber-300">
-        SNMP indisponível há {formatDowntime(Math.max(0, now - openedMs))}
-      </span>
-    );
-  return <>{formatLastContact(item.lastSeenAt)}</>;
 }
 
 function formatLastContact(value: Date | string | null) {
@@ -1800,35 +1223,39 @@ function StatusBadge({
     return (
       <Badge
         variant="outline"
-        className="rounded-full border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+        className="rounded-full border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] text-warning"
         title="Host alcançável via ping, mas o SNMP está desativado, sem comunidade válida ou com a porta bloqueada"
       >
         SNMP indisponível
       </Badge>
     );
   }
-  const map: Record<string, { label: string; className: string }> = {
+  
+  const config: Record<string, { label: string; className: string; dot?: boolean }> = {
     online: {
       label: "Online",
-      className: "border-[#b8ddc1] bg-[#edf8ef] text-[#2d7a45]",
+      className: "border-success/30 bg-success/10 text-success",
     },
     offline: {
       label: "Offline",
-      className: "border-[#f0c4c0] bg-destructive/10 text-[#b94b42]",
+      className: "border-destructive/30 bg-destructive/10 text-destructive",
+      dot: true,
     },
     unknown: {
       label: "Sem coleta",
-      className: "border-border bg-[#f4f5f3] text-muted-foreground",
+      className: "border-border bg-muted text-muted-foreground",
     },
   };
-  const item = map[status] || map.unknown;
+  
+  const item = config[status] || config.unknown;
+  
   return (
     <Badge
       variant="outline"
-      className={`rounded-full px-2.5 py-1 text-[11px] ${item.className}`}
+      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${item.className}`}
     >
-      {status === "offline" && (
-        <span className="sev-ping mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#e0403f]" />
+      {item.dot && (
+        <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-destructive" />
       )}
       {item.label}
     </Badge>

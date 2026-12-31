@@ -45,26 +45,26 @@ const severityConfig: Record<
 > = {
   critical: {
     label: "Crítico",
-    bar: "bg-[#e0403f]",
+    bar: "bg-destructive",
     badge:
-      "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300",
-    icon: "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300",
+      "border-destructive/30 bg-destructive/10 text-destructive",
+    icon: "bg-destructive/10 text-destructive",
     rank: 0,
   },
   warning: {
     label: "Atenção",
-    bar: "bg-[#e8a317]",
+    bar: "bg-warning",
     badge:
-      "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300",
-    icon: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+      "border-warning/30 bg-warning/10 text-warning",
+    icon: "bg-warning/10 text-warning",
     rank: 1,
   },
   info: {
     label: "Informativo",
-    bar: "bg-[#2f80ed]",
+    bar: "bg-info",
     badge:
-      "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300",
-    icon: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
+      "border-info/30 bg-info/10 text-info",
+    icon: "bg-info/10 text-info",
     rank: 2,
   },
 };
@@ -76,19 +76,19 @@ const statusConfig: Record<
   open: {
     label: "Aberto",
     className:
-      "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300",
+      "border-destructive/30 bg-destructive/10 text-destructive",
     rank: 0,
   },
   acknowledged: {
     label: "Reconhecido",
     className:
-      "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300",
+      "border-warning/30 bg-warning/10 text-warning",
     rank: 1,
   },
   resolved: {
     label: "Resolvido",
     className:
-      "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300",
+      "border-success/30 bg-success/10 text-success",
     rank: 2,
   },
 };
@@ -466,35 +466,34 @@ export default function Alertas() {
 
   return (
     <DashboardLayout>
-      <PageHeader
-        kicker="Eventos operacionais"
-        title="Alertas"
-        actions={
-          <>
-            <Button
-              variant={grouped ? "default" : "outline"}
-              size="sm"
-              className="rounded-xl"
-              onClick={() => setGrouped(value => !value)}
-            >
-              <Layers className="mr-2 h-4 w-4" />
-              Agrupar por equipamento
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-xl"
-              onClick={() => void alertsQuery.refetch()}
-              disabled={alertsQuery.isFetching}
-            >
-              <RefreshCw
-                className={`mr-2 h-4 w-4 ${alertsQuery.isFetching ? "animate-spin" : ""}`}
-              />
-              Atualizar
-            </Button>
-          </>
-        }
-      />
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Alertas
+        </h1>
+        <div className="flex items-center gap-2">
+          <Button
+            variant={grouped ? "default" : "outline"}
+            size="sm"
+            className="h-8 rounded-md"
+            onClick={() => setGrouped(value => !value)}
+          >
+            <Layers className="mr-2 h-3.5 w-3.5" />
+            Agrupar
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 rounded-md"
+            onClick={() => void alertsQuery.refetch()}
+            disabled={alertsQuery.isFetching}
+          >
+            <RefreshCw
+              className={`mr-2 h-3.5 w-3.5 ${alertsQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            Atualizar
+          </Button>
+        </div>
+      </header>
 
       {/* Resumo em 2 colunas já nas telas menores (4 cartões empilhados
           ocupavam a tela toda); 4 colunas apenas em xl. */}
@@ -540,7 +539,7 @@ export default function Alertas() {
         />
       </section>
 
-      <section className="rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(28,46,49,0.04)]">
+      <section className="rounded-lg border border-border bg-card shadow-sm">
         <div className="space-y-3 border-b border-border px-4 py-3">
           <div className="flex flex-wrap gap-1.5">
             {statusTabs.map(tab => (
@@ -548,7 +547,7 @@ export default function Alertas() {
                 key={tab.key}
                 type="button"
                 onClick={() => setStatusView(tab.key)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition ${
                   statusView === tab.key
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-foreground hover:bg-muted/40"
@@ -556,7 +555,7 @@ export default function Alertas() {
               >
                 {tab.label}
                 <span
-                  className={`rounded-full px-1.5 text-[11px] tabular-nums ${statusView === tab.key ? "bg-white/20" : "bg-muted text-muted-foreground"}`}
+                  className={`rounded px-1.5 text-[11px] tabular-nums ${statusView === tab.key ? "bg-white/20" : "bg-muted text-muted-foreground"}`}
                 >
                   {tab.count}
                 </span>
@@ -570,7 +569,7 @@ export default function Alertas() {
                 value={search}
                 onChange={event => setSearch(event.target.value)}
                 placeholder="Buscar equipamento, IP, local ou texto…"
-                className="h-9 rounded-xl pl-9"
+                className="h-9 rounded-md pl-9"
               />
             </div>
             <div className="flex gap-1">
@@ -583,7 +582,7 @@ export default function Alertas() {
                       current === level ? "all" : level
                     )
                   }
-                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
                     severityFilter === level
                       ? severityConfig[level].badge +
                         " ring-2 ring-offset-1 ring-current"
@@ -597,7 +596,7 @@ export default function Alertas() {
             <select
               value={typeFilter}
               onChange={event => setTypeFilter(event.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
+              className="h-9 rounded-md border border-border bg-card px-2 text-sm text-foreground"
               aria-label="Filtrar por tipo"
             >
               <option value="all">Todos os tipos</option>
@@ -610,7 +609,7 @@ export default function Alertas() {
             <select
               value={sort}
               onChange={event => setSort(event.target.value as SortKey)}
-              className="h-9 rounded-xl border border-border bg-card px-2 text-sm text-foreground"
+              className="h-9 rounded-md border border-border bg-card px-2 text-sm text-foreground"
               aria-label="Ordenar por"
             >
               <option value="priority">Prioridade</option>
@@ -622,7 +621,7 @@ export default function Alertas() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="rounded-xl text-muted-foreground"
+                className="rounded-md text-muted-foreground"
                 onClick={() => {
                   setSeverityFilter("all");
                   setTypeFilter("all");
@@ -653,29 +652,29 @@ export default function Alertas() {
               <Button
                 size="sm"
                 variant="outline"
-                className="rounded-xl"
+                className="h-8 rounded-md"
                 disabled={busy || canAck.length === 0}
                 onClick={() => void runBulk("ack", canAck, "reconhecido(s)")}
               >
-                <CheckCheck className="mr-1.5 h-4 w-4" />
+                <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
                 Reconhecer ({canAck.length})
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                className="rounded-xl"
+                className="h-8 rounded-md"
                 disabled={busy || canResolve.length === 0}
                 onClick={() =>
                   void runBulk("resolve", canResolve, "resolvido(s)")
                 }
               >
-                <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
                 Resolver ({canResolve.length})
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
-                className="rounded-xl"
+                className="h-8 rounded-md"
                 onClick={() => setSelected(new Set())}
               >
                 Limpar seleção
@@ -810,7 +809,7 @@ export default function Alertas() {
             <Button
               variant="outline"
               size="sm"
-              className="rounded-xl"
+              className="h-8 rounded-md"
               onClick={() => setVisibleCount(count => count + PAGE_SIZE)}
             >
               Mostrar mais ({filtered.length - shown.length} restantes)
@@ -1406,38 +1405,25 @@ function SummaryCard({
   pulse?: boolean;
   onClick: () => void;
 }) {
-  const styles = {
-    red: {
-      box: "border-l-[#e0403f] from-[#fdecec] dark:from-[#431f21]",
-      icon: "bg-[#e0403f]",
-    },
-    amber: {
-      box: "border-l-[#e8a317] from-[#fff4dc] dark:from-[#41330f]",
-      icon: "bg-[#e8a317]",
-    },
-    violet: {
-      box: "border-l-[#7c5cd6] from-[#f0ebfc] dark:from-[#2a2349]",
-      icon: "bg-[#7c5cd6]",
-    },
-    green: {
-      box: "border-l-[#1e9e63] from-[#e6f6ee] dark:from-[#123a2a]",
-      icon: "bg-[#1e9e63]",
-    },
+  const toneClasses = {
+    red: "text-destructive",
+    amber: "text-warning",
+    violet: "text-info",
+    green: "text-success",
   }[tone];
+
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex items-center gap-3 rounded-xl border border-l-4 border-border bg-gradient-to-br to-card px-3.5 py-3 text-left shadow-[0_6px_20px_rgba(28,46,49,0.04)] transition hover:shadow-md ${styles.box}`}
+      className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-left transition-colors hover:border-primary/50 hover:bg-accent/30"
     >
-      <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ${styles.icon} ${pulse ? "bell-shake" : ""}`}
-      >
-        <Icon className="h-5 w-5" />
+      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted ${pulse ? "bell-shake" : ""}`}>
+        <Icon className={`h-4 w-4 ${toneClasses}`} />
       </div>
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <p className="text-2xl font-semibold leading-tight tabular-nums text-foreground">
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium leading-none text-muted-foreground">{label}</p>
+        <p className="mt-1.5 text-2xl font-semibold leading-none tracking-tight text-foreground">
           {value}
         </p>
       </div>
