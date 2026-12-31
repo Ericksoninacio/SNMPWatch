@@ -132,6 +132,93 @@ export function effectiveWeekdayForShift(
   return calendarWeekday;
 }
 
+/** Janela, em minutos, após o fim do turno em que o deslocamento de saída ainda conta. */
+const COMMUTE_WINDOW_MINUTES = 40;
+
+/**
+ * Dia da semana (0=dom … 6=sáb) a que pertence a instância corrente de um
+ * turno no instante informado. Para turnos diurnos é sempre o dia calendário.
+ * Para turnos noturnos (que atravessam a meia-noite): enquanto não chegou o
+ * horário de início de hoje, a instância no ar é a que começou ontem, então o
+ * dia da instância é o dia anterior; já passou o início de hoje, é o próprio
+ * dia. Isso evita confundir a instância "de ontem" (que ainda roda de manhã
+ * cedo) com a "de hoje" — ex.: o Turno C (23:30-07:30) às 01:00 de quarta
+ * ainda é a instância de terça, não a de quarta.
+ */
+export function shiftInstanceWeekday(
+  shift: { startTime: string | null; endTime: string | null },
+  calendarWeekday: number,
+  now: Date
+): number {
+  if (!shift.startTime || !shift.endTime) return calendarWeekday;
+  const [startHour, startMinute] = shift.startTime.split(":").map(Number);
+  const [endHour, endMinute] = shift.endTime.split(":").map(Number);
+  const startMinutes = startHour * 60 + startMinute;
+  const endMinutes = endHour * 60 + endMinute;
+  if (endMinutes > startMinutes) return calendarWeekday; // diurno
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  // Noturno: antes do início de hoje, a instância no ar começou ontem.
+  if (nowMinutes < startMinutes) return (calendarWeekday + 6) % 7;
+  return calendarWeekday;
+}
+
+/**
+ * Diz se o folguista deve ser considerado "cobrindo" alguém cujo turno é o
+ * informado, numa regra de cobertura do dia `coverageWeekday`. A cobertura vale
+ * quando a instância do turno herdado que pertence a esse dia está ativa ou na
+ * janela de deslocamento (≤40 min antes para chegar / ≤40 min depois para ir
+ * embora).
+ *
+ * A verificação usa o dia da instância (`shiftInstanceWeekday`) para não
+ * confundir a instância "de ontem" (ainda no ar de manhã cedo) com a "de
+ * hoje": às 01:00 de quarta o folguista NÃO cobre o Turno C "de quarta", pois
+ * a instância no ar (23:30 terça → 07:30 quarta) pertence à terça. Ele só
+ * passa a cobrir na janela de chegada da instância de quarta (qua 22:50), que
+ * é tratada à parte por ser anterior ao início do turno no calendário.
+ * Turnos de horário variável nunca cobrem.
+ */
+export function isFolguistaCoveringNow(
+  shift: { startTime: string | null; endTime: string | null },
+  coverageWeekday: number,
+  calendarWeekday: number,
+  now: Date
+): boolean {
+  if (!shift.startTime || !shift.endTime) return false;
+  const [startHour, startMinute] = shift.startTime.split(":").map(Number);
+  const [endHour, endMinute] = shift.endTime.split(":").map(Number);
+  const startMinutes = startHour * 60 + startMinute;
+  const endMinutes = endHour * 60 + endMinute;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  if (endMinutes > startMinutes) {
+    // Turno diurno: ativo ou faltando ≤40 min para começar (sempre do mesmo
+    // dia, então a verificação por dia da instância é trivialmente verdadeira).
+    return (
+      (nowMinutes >= startMinutes && nowMinutes < endMinutes) ||
+      (nowMinutes >= startMinutes - COMMUTE_WINDOW_MINUTES &&
+        nowMinutes < startMinutes)
+    );
+  }
+
+  // Turno noturno. Janela de chegada: antes do início de hoje, mas a instância
+  // de hoje começa em breve — vale para o dia da cobertura mesmo que a
+  // instância no ar seja a de ontem.
+  if (
+    nowMinutes >= startMinutes - COMMUTE_WINDOW_MINUTES &&
+    nowMinutes < startMinutes
+  )
+    return true;
+
+  // Fora da janela de chegada: só vale se a instância no ar pertence ao dia da
+  // regra (ativa agora, ou recém-encerrada dentro da janela de saída).
+  if (shiftInstanceWeekday(shift, calendarWeekday, now) !== coverageWeekday)
+    return false;
+  if (nowMinutes >= startMinutes || nowMinutes < endMinutes) return true;
+  return (
+    nowMinutes >= endMinutes && nowMinutes < endMinutes + COMMUTE_WINDOW_MINUTES
+  );
+}
+
 /* --------------------------------- Férias --------------------------------- */
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -270,6 +357,12 @@ export type ShiftTodayEntry = {
   coveredBy: string[];
   /** true quando o funcionário herdou o turno de quem está cobrindo. */
   inheritedShift: boolean;
+  /**
+   * true quando o folguista (turno variável) está descansando: não está
+   * cobrindo ninguém e está fora do horário de trabalho. Nesse caso o status
+   * vira "off" (folga) e a interface mostra a casa "já em casa".
+   */
+  resting: boolean;
 };
 
 export type ShiftOverview = {
@@ -293,7 +386,10 @@ export type ShiftOverviewInput = {
   >;
   dayRows: Array<Pick<UserShiftDay, "userId" | "weekday" | "status">>;
   coverages: Array<
-    Pick<ShiftCoverage, "id" | "coverUserId" | "coveredUserId" | "weekday">
+    Pick<
+      ShiftCoverage,
+      "id" | "coverUserId" | "coveredUserId" | "weekday" | "coverageType"
+    >
   >;
   vacations: Array<
     Pick<UserVacation, "id" | "userId" | "startDate" | "endDate">
@@ -399,11 +495,49 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
       
       // Verifica se o funcionário tem turno variável (Folguista) e está cobrindo/acompanhando alguém
       const hasVariableShift = !employeeShift?.startTime || !employeeShift?.endTime;
-      const coveringToday = onVacation
-        ? []
+      // Dia da semana usado para casar as regras de cobertura. Para quem tem
+      // horário fixo é o dia efetivo do turno (turno noturno na madrugada
+      // ainda pertence ao dia anterior). Para o folguista é definido abaixo,
+      // junto com a escolha da cobertura.
+      const coverageWeekday = effectiveWeekdayForShift(employeeShift, weekday, now);
+      // Cobertura do folguista: percorre as regras de cobertura dos dias
+      // relevantes (ontem e hoje) e escolhe a que tem a instância do turno
+      // herdado pertencendo ao dia da regra e ativa/janela de deslocamento
+      // agora. Isso trata a virada da meia-noite (a instância iniciada ontem
+      // ainda no ar mantém o folguista na cobertura de ontem) e evita marcar
+      // cobertura de manhã cedo para um turno noturno que só começa à noite
+      // (a instância no ar é a de ontem, não a de hoje).
+      const folguistaCoveringToday = (() => {
+        if (onVacation || !hasVariableShift) return [];
+        const previousWeekday = (weekday + 6) % 7;
+        const candidates = rules.filter(
+          rule =>
+            rule.coverUserId === employee.id &&
+            (rule.weekday === weekday || rule.weekday === previousWeekday)
+        );
+        for (const rule of candidates) {
+          const covered = employeeById.get(rule.coveredUserId);
+          const coveredShift = covered?.shiftId
+            ? shiftById.get(covered.shiftId)
+            : undefined;
+          if (
+            coveredShift &&
+            isFolguistaCoveringNow(coveredShift, rule.weekday, weekday, now)
+          ) {
+            return rules.filter(
+              other =>
+                other.weekday === rule.weekday &&
+                other.coverUserId === employee.id
+            );
+          }
+        }
+        return [];
+      })();
+      const coveringToday = hasVariableShift
+        ? folguistaCoveringToday
         : rules.filter(
             rule =>
-              rule.weekday === effectiveWeekdayForShift(employeeShift, weekday, now) &&
+              rule.weekday === coverageWeekday &&
               rule.coverUserId === employee.id
           );
       
@@ -427,11 +561,36 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
       // Verifica se é do tipo "accompany" (trabalha junto em home office)
       const isAccompanying = coveringToday.some(rule => rule.coverageType === "accompany");
       
-      const employeeWeekday = effectiveWeekdayForShift(
-        effectiveShift,
-        weekday,
-        now
-      );
+      let employeeWeekday = effectiveWeekdayForShift(effectiveShift, weekday, now);
+      // Turno noturno recém-encerrado (dentro da janela de deslocamento): se o
+      // funcionário está de folga no dia a que a instância iniciada ontem
+      // pertence, ele não estava trabalhando — continua "de folga" em vez de
+      // transicionar para a grade do novo dia (o que o faria aparecer
+      // presencial + "indo pra casa" num turno que na verdade era coberto).
+      if (effectiveShift?.startTime && effectiveShift?.endTime) {
+        const [startHour, startMinute] = effectiveShift.startTime
+          .split(":")
+          .map(Number);
+        const [endHour, endMinute] = effectiveShift.endTime
+          .split(":")
+          .map(Number);
+        const startMinutes = startHour * 60 + startMinute;
+        const endMinutes = endHour * 60 + endMinute;
+        const nowMinutes = now.getHours() * 60 + now.getMinutes();
+        if (endMinutes <= startMinutes) {
+          const instanceWeekday = (weekday + 6) % 7;
+          const recentlyEnded =
+            nowMinutes >= endMinutes &&
+            nowMinutes < endMinutes + COMMUTE_WINDOW_MINUTES;
+          if (
+            nowMinutes < startMinutes &&
+            recentlyEnded &&
+            employee.days[instanceWeekday] === "off"
+          ) {
+            employeeWeekday = instanceWeekday;
+          }
+        }
+      }
       const baseStatus = employee.days[employeeWeekday];
       // Quem está de férias não cobre ninguém durante o período.
       const covering = coveringToday;
@@ -451,11 +610,19 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
             ) === null
         );
       
-      // Prioridade do dia: 
+      // O folguista (turno variável) que não está cobrindo ninguém segue a
+      // própria grade (folga / home office / presencial). Quando essa grade é
+      // folga, ele está "descansando" e a interface mostra a casa "já em casa".
+      const isFolguistaResting =
+        hasVariableShift &&
+        !onVacation &&
+        covering.length === 0 &&
+        baseStatus === "off";
+      // Prioridade do dia:
       // - férias: sempre vacation
       // - "replace" (substitui): sempre work quando tem cobertura
       // - "accompany" (acompanha): home office no mesmo horário da pessoa coberta
-      // - senão: segue a grade pessoal
+      // - senão: segue a grade pessoal (folguista também segue a grade dele)
       let status: ShiftTodayStatus;
       if (onVacation) {
         status = "vacation";
@@ -491,6 +658,7 @@ export function buildShiftOverview(input: ShiftOverviewInput): ShiftOverview {
         covering: covering.map(rule => rule.coveredName),
         coveredBy: coveredBy.map(rule => rule.coverName),
         inheritedShift,
+        resting: isFolguistaResting,
       } satisfies ShiftTodayEntry;
     })
     .sort((left, right) => {

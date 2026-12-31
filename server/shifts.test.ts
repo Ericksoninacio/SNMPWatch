@@ -150,7 +150,9 @@ describe("isShiftActiveAt", () => {
 
 describe("buildShiftOverview", () => {
   it("quarta-feira: Diego aparece presencial cobrindo Erickson, que segue de folga", () => {
-    const overview = build();
+    // Cobertura só aparece perto do turno (Turno C 23:30): usamos 23:00,
+    // dentro da janela de chegada (40 min antes).
+    const overview = build({ now: new Date(2026, 11, 23, 23, 0) });
     expect(overview.today.weekday).toBe(3);
     const diego = overview.today.entries.find(entry => entry.userId === 4);
     const erickson = overview.today.entries.find(entry => entry.userId === 3);
@@ -185,7 +187,8 @@ describe("buildShiftOverview", () => {
   });
 
   it("folguista herda turno de quem cobre (Tipo: Substitui)", () => {
-    const overview = build({ now: new Date(2026, 11, 23, 10, 0) }); // quarta-feira
+    // Perto do turno (Turno C 23:30) para a cobertura valer.
+    const overview = build({ now: new Date(2026, 11, 23, 23, 0) }); // quarta 23:00
     const diego = overview.today.entries.find(entry => entry.userId === 4);
     const erickson = overview.today.entries.find(entry => entry.userId === 3);
     // Diego herda o turno de Erickson quando cobre
@@ -217,7 +220,8 @@ describe("buildShiftOverview", () => {
   });
 
   it("ordena as entradas pelo turno e depois pelo nome", () => {
-    const overview = build();
+    // Perto do turno (Turno C 23:30) para Diego herdar o turno de Erickson.
+    const overview = build({ now: new Date(2026, 11, 23, 23, 0) });
     // Diego herda o turno de Erickson (Turno C), então aparece antes na ordenação
     expect(overview.today.entries.map(entry => entry.name)).toEqual([
       "Alan",
@@ -462,7 +466,11 @@ describe("férias", () => {
   });
 
   it("mantém a cobertura recorrente quando quem cobre não está de férias", () => {
-    const overview = build({ vacations: VACATIONS });
+    // Perto do turno (Turno C 23:30) para a cobertura do folguista valer.
+    const overview = build({
+      vacations: VACATIONS,
+      now: new Date(2026, 11, 23, 23, 0),
+    });
     const erickson = overview.today.entries.find(entry => entry.userId === 3);
     const diego = overview.today.entries.find(entry => entry.userId === 4);
     expect(diego?.status).toBe("work");
@@ -509,5 +517,95 @@ describe("férias", () => {
     const erickson = overview.today.entries.find(entry => entry.userId === 3);
     expect(erickson?.onVacation).toBe(false);
     expect(erickson?.status).toBe("off");
+  });
+});
+
+describe("virada da meia-noite — folguista cobrindo turno noturno", () => {
+  // Cenário relatado: Lucas (Turno B, 15:30-00:10) folga terça e Diego
+  // (Folguista) o cobre. Na virada para quarta, a instância do Turno B ainda
+  // está no ar (ou recém-encerrada): Diego continua cobrindo Lucas e Lucas
+  // segue de folga — o calendário não pode fazer Diego "trocar" para a regra
+  // de quarta nem Lucas virar presencial num turno que nem era dele.
+  const MIDNIGHT_DAY_ROWS = [
+    ...DAY_ROWS,
+    { userId: 2, weekday: 2, status: "off" as const }, // Lucas folga terça
+  ];
+  const MIDNIGHT_COVERAGES = [
+    ...COVERAGES,
+    { id: 5, coverUserId: 4, coveredUserId: 2, weekday: 2 }, // Diego cobre Lucas ter
+  ];
+
+  function midnightBuild(now: Date) {
+    return build({
+      now,
+      dayRows: MIDNIGHT_DAY_ROWS,
+      coverages: MIDNIGHT_COVERAGES,
+    });
+  }
+
+  it("00:00 de quarta (Turno B ainda ativo): Diego cobre Lucas, Lucas de folga", () => {
+    const overview = midnightBuild(new Date(2026, 11, 30, 0, 0));
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    const lucas = overview.today.entries.find(entry => entry.userId === 2);
+    expect(diego?.shiftName).toBe("Turno B");
+    expect(diego?.inheritedShift).toBe(true);
+    expect(diego?.covering).toEqual(["Lucas"]);
+    expect(diego?.status).toBe("work");
+    expect(lucas?.status).toBe("off");
+    expect(lucas?.coveredBy).toEqual(["Diego"]);
+  });
+
+  it("00:24 de quarta (Turno B recém-encerrado): Diego segue cobrindo Lucas", () => {
+    const overview = midnightBuild(new Date(2026, 11, 30, 0, 24));
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    const lucas = overview.today.entries.find(entry => entry.userId === 2);
+    expect(diego?.shiftName).toBe("Turno B");
+    expect(diego?.covering).toEqual(["Lucas"]);
+    expect(diego?.status).toBe("work");
+    expect(lucas?.status).toBe("off");
+    expect(lucas?.coveredBy).toEqual(["Diego"]);
+  });
+
+  it("fora da janela de deslocamento (01:30) Lucas volta à grade de quarta", () => {
+    const overview = midnightBuild(new Date(2026, 11, 30, 1, 30));
+    const lucas = overview.today.entries.find(entry => entry.userId === 2);
+    // Fora dos 40 min pós-turno, Lucas transiciona para a grade de quarta.
+    expect(lucas?.status).toBe("work");
+  });
+});
+
+describe("folguista só aparece cobrindo perto do turno", () => {
+  // Diego (Folguista) cobre Erickson (Turno C, 23:30-07:30) às quartas.
+  // A cobertura só deve aparecer quando a instância do Turno C é a do dia e
+  // está ativa ou na janela de chegada — não de manhã bem cedo.
+  it("de manhã (08:00) Diego NÃO aparece cobrindo o Turno C das 23:30", () => {
+    const overview = build({ now: new Date(2026, 11, 23, 8, 0) }); // quarta 08:00
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    expect(diego?.covering).toEqual([]);
+    expect(diego?.inheritedShift).toBe(false);
+    expect(diego?.shiftName).toBe("Folguista");
+  });
+
+  it("na janela de chegada (23:00) Diego aparece cobrindo Erickson", () => {
+    const overview = build({ now: new Date(2026, 11, 23, 23, 0) }); // quarta 23:00
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    expect(diego?.covering).toEqual(["Erickson"]);
+    expect(diego?.inheritedShift).toBe(true);
+    expect(diego?.shiftName).toBe("Turno C");
+  });
+
+  it("durante o turno (23:45) Diego aparece cobrindo Erickson", () => {
+    const overview = build({ now: new Date(2026, 11, 23, 23, 45) }); // quarta 23:45
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    expect(diego?.covering).toEqual(["Erickson"]);
+    expect(diego?.inheritedShift).toBe(true);
+  });
+
+  it("na madrugada (00:30 qui) Diego segue cobrindo Erickson (Turno C ativo)", () => {
+    // Turno C qua 23:30 → qui 07:30. Às 00:30 de quinta ainda está ativo.
+    const overview = build({ now: new Date(2026, 11, 24, 0, 30) }); // quinta 00:30
+    const diego = overview.today.entries.find(entry => entry.userId === 4);
+    expect(diego?.covering).toEqual(["Erickson"]);
+    expect(diego?.inheritedShift).toBe(true);
   });
 });

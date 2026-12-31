@@ -39,6 +39,8 @@ type ShiftTodayEntry = {
   coverageNeeded: boolean;
   covering: string[];
   coveredBy: string[];
+  /** true quando o folguista está descansando (não cobre ninguém, fora do horário). */
+  resting?: boolean;
 };
 
 function initials(name: string) {
@@ -121,10 +123,12 @@ export function ShiftTodayCard() {
   const data = overview.data;
   const entries = data?.today.entries ?? [];
   const working = entries.filter(
-    (entry): entry is ShiftTodayEntry & { status: "work" | "home" } =>
-      entry.status === "work" || entry.status === "home"
+    (entry): entry is ShiftTodayEntry & { status: "work" | "home" | "off" } =>
+      entry.status === "work" || entry.status === "home" || Boolean(entry.resting)
   );
-  const offDuty = entries.filter(entry => entry.status === "off");
+  const offDuty = entries.filter(
+    entry => entry.status === "off" && !entry.resting
+  );
   const onVacationToday = entries.filter(entry => entry.status === "vacation");
   const currentShiftNames =
     data?.shifts
@@ -279,16 +283,18 @@ export function ShiftTodayCard() {
                   // neste momento e fora da janela de deslocamento (van) — a
                   // pessoa já está em casa (fim de turno) ou ainda não saiu.
                   // Ganha uma casa antes do nome e a linha fica atenuada, para
-                  // diferenciar de quem está trabalhando agora. Turnos
-                  // "Variável" nunca são marcados (sem horário para avaliar).
+                  // diferenciar de quem está trabalhando agora. O folguista em
+                  // descanso (resting) também ganha a casa, pois está fora do
+                  // horário de trabalho mesmo sem horário fixo.
                   const hasFixedHours = Boolean(
                     shift?.startTime && shift?.endTime
                   );
                   const outsideHours =
-                    hasFixedHours &&
-                    !isCurrentShift &&
-                    activity !== "coming" &&
-                    activity !== "going-home";
+                    (hasFixedHours &&
+                      !isCurrentShift &&
+                      activity !== "coming" &&
+                      activity !== "going-home") ||
+                    Boolean(entry.resting);
                   // O selo "Home Office" à direita já indica o modo de
                   // trabalho; um pill de casa no nome seria redundante (e
                   // duplicaria a casa de "fora do horário").
