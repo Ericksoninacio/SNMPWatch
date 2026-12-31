@@ -412,7 +412,7 @@ export function computeNextBackupAt(config: {
   const now = new Date();
 
   if (config.backupFrequency === "hourly") {
-    const intervalMs = config.backupHourlyInterval * 60 * 60 * 1000;
+    const intervalMs = (config.backupHourlyInterval ?? 24) * 60 * 60 * 1000;
     return new Date(now.getTime() + intervalMs);
   }
 
@@ -425,7 +425,7 @@ export function computeNextBackupAt(config: {
 
   if (config.backupFrequency === "weekly") {
     const currentWeekday = now.getDay();
-    const targetWeekday = config.backupWeeklyWeekday;
+    const targetWeekday = config.backupWeeklyWeekday ?? 1;
     let daysAhead = targetWeekday - currentWeekday;
     if (daysAhead <= 0 || (daysAhead === 0 && now >= target)) {
       daysAhead += 7;
