@@ -2,11 +2,11 @@
  * Script para limpar alertas órfãos de equipamentos que estão online
  * mas ainda têm alertas críticos abertos.
  * 
- * Uso: npx tsx fix-orphaned-alerts.ts
+ * Uso: npx tsx scripts/fix-orphaned-alerts.ts
  */
 
-import { closeDb, getDb, listDevices } from "./server/db";
-import { alerts } from "./drizzle/schema";
+import { closeDb, getDb, listDevices } from "../server/db";
+import { alerts } from "../drizzle/schema";
 import { eq, and, inArray } from "drizzle-orm";
 
 async function fixOrphanedAlerts() {

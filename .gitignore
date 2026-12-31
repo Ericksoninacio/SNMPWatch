@@ -108,5 +108,12 @@ temp/
 
 # Dados locais do SNMPWatch (SQLite e backups)
 data/
+backup/
 snmp-dump-*.txt
 snmpwatch-backup-*.json
+
+# Artefatos locais / instaladores
+.manus-logs/
+*.msi
+*.rej
+*.orig

@@ -2,7 +2,7 @@
 
 Central web para descobrir e acompanhar impressoras, switches, roteadores, access points, nobreaks, servidores e outros equipamentos compatíveis com SNMP (v1/v2c). Também acompanha computadores Windows importados do GLPI por meio de um agente PowerShell. Dados que o equipamento não informa aparecem como "Não informado" ou "Não suportado"; nada é simulado.
 
-> Estado das funcionalidades (o que está pronto, parcial ou aberto): veja o [`TODO.md`](TODO.md). Decisões de arquitetura: [`plan.md`](plan.md).
+> Estado das funcionalidades (o que está pronto, parcial ou aberto): veja o [`docs/TODO.md`](docs/TODO.md). Decisões de arquitetura: [`docs/plan.md`](docs/plan.md).
 
 ## Stack
 
