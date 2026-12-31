@@ -1,8 +1,8 @@
 import { router } from "../_core/trpc";
 import { getGlpiSettings, getUserById, saveGlpiSettings } from "../db";
-import { decryptGlpiSecret, encryptGlpiSecret, testGlpiConnection } from "../glpi";
-import { syncConfiguredGlpi } from "../glpiSync";
-import { createGlpiTicket, debugGlpiRawPath, getGlpiPersonalTickets, getGlpiTicketDetails, listGlpiTicketCategories, listGlpiTickets, listGlpiUsers } from "../glpiTickets";
+import { decryptGlpiSecret, encryptGlpiSecret, testGlpiConnection } from "../infrastructure/integrations/glpi/glpi";
+import { syncConfiguredGlpi } from "../infrastructure/integrations/glpi/glpiSync";
+import { createGlpiTicket, debugGlpiRawPath, getGlpiPersonalTickets, getGlpiTicketDetails, listGlpiTicketCategories, listGlpiTickets, listGlpiUsers } from "../infrastructure/integrations/glpi/glpiTickets";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure, localProcedure } from "./shared";
 

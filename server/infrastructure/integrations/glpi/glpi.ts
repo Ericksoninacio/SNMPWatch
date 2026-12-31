@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { ENV } from "./_core/env";
+import { ENV } from "../../../_core/env";
 
 const PREFIX = "snmpwatch-v1";
 const LEGACY_PREFIX = "snmpwatch:v1";

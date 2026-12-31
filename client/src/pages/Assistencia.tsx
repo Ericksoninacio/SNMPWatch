@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-import type { GlpiTicketSummary } from "../../../server/glpiTickets";
+import type { GlpiTicketSummary } from "@shared/glpi";
 import {
   AlertTriangle,
   Inbox,

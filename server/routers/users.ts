@@ -1,6 +1,6 @@
 import { adminProcedure, router } from "../_core/trpc";
 import { createLocalUser, getUserById, listUsers, updateLocalUser, updateUserRole } from "../db";
-import { encryptGlpiSecret } from "../glpi";
+import { encryptGlpiSecret } from "../infrastructure/integrations/glpi/glpi";
 import { hashPassword } from "../passwords";
 import { isValidBrazilianPhone, normalizeBrazilianAlertPhone, normalizeBrazilianPhone } from "../domain/phone";
 import { createRecoveryCodes, decryptSecret, enableTwoFactor, generateTotpSecret, getTwoFactor, recordAudit, saveTwoFactorSecret, verifyTotp } from "../security";

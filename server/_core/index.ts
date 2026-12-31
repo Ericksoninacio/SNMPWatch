@@ -14,7 +14,7 @@ import {
 } from "../db";
 import { ensureSchemaCompatibility } from "../infrastructure/schemaCompatibility";
 import { startPollingWorker } from "../polling";
-import { startGlpiSyncWorker } from "../glpiSync";
+import { startGlpiSyncWorker } from "../infrastructure/integrations/glpi/glpiSync";
 import { startEnvironmentAlertWorker } from "../environmentAlerts";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../agent";

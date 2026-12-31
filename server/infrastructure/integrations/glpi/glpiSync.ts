@@ -3,7 +3,7 @@ import {
   markGlpiSync,
   upsertGlpiComputer,
   upsertGlpiComputerType,
-} from "./db";
+} from "../../../db";
 import {
   decryptGlpiSecret,
   listGlpiComputerTypes,

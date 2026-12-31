@@ -1,4 +1,4 @@
-import { getGlpiSettings } from "./db";
+import { getGlpiSettings } from "../../../db";
 import {
   collectionRows,
   decryptGlpiSecret,
@@ -59,24 +59,8 @@ export const GLPI_TICKET_URGENCY: Record<number, string> = {
   ...GLPI_TICKET_PRIORITY,
 };
 
-export type GlpiTicketSummary = {
-  id: number;
-  title: string;
-  status: number | null;
-  statusLabel: string;
-  priority: number | null;
-  priorityLabel: string;
-  urgency: number | null;
-  urgencyLabel: string;
-  type: number | null;
-  typeLabel: string;
-  category: string | null;
-  requester: string | null;
-  technician: string | null;
-  openedAt: string | null;
-  updatedAt: string | null;
-  observedByGlpiUser: boolean;
-};
+import type { GlpiTicketSummary } from "@shared/glpi";
+export type { GlpiTicketSummary } from "@shared/glpi";
 
 export type GlpiTicketFollowup = {
   id: number;

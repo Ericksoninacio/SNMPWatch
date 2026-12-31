@@ -8,8 +8,8 @@ import {
 import {
   normalizeGlpiComputerType,
   normalizeGlpiComputerTypeName,
-} from "../../glpi";
-import type { GlpiMappedDeviceType, ImportedGlpiComputer } from "../../glpi";
+} from "../integrations/glpi/glpi";
+import type { GlpiMappedDeviceType, ImportedGlpiComputer } from "../integrations/glpi/glpi";
 import { getDb } from "./core";
 import { listDevices } from "./devices";
 import { listActiveNetworkScopes, matchIpRangeScope } from "./network";
