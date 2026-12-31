@@ -59,12 +59,11 @@ Primeiro acesso: usuário `admin`, senha `admin`. **Troque a senha logo após en
 | `PORT` | `3000` | Porta HTTP |
 | `SQLITE_DATABASE_PATH` | `./data/snmpwatch.sqlite` | Caminho do arquivo SQLite |
 | `WHATSAPP_AUTH_DATABASE_PATH` | `./data/whatsapp-auth/session.sqlite` | Caminho local do banco privado da sessão Baileys |
-| `AUTH_MODE` | `local` | `local` (usuários do próprio sistema) ou `manus` (OAuth Manus legado) |
 | `SNMPWATCH_AUTH_SECRET` | *(vazio)* | Segredo que assina as sessões. **Defina uma chave aleatória longa.** Sem ela o sistema usa um valor padrão público, o que não é seguro fora de desenvolvimento |
+| `SNMPWATCH_2FA_ENCRYPTION_KEY` | *(vazio)* | Chave que criptografa os segredos TOTP/2FA. Preserve-a em backups |
 | `SNMPWATCH_SMTP_ENCRYPTION_KEY` | *(vazio)* | Chave que criptografa (AES-256-GCM) a senha SMTP salva. Defina uma chave aleatória longa e estável |
 | `AGENT_HISTORY_RETENTION_DAYS` | `183` | Retenção do histórico e da auditoria do agente Windows, limitada a no máximo 183 dias |
 | `IDFACE_API_*` | `admin` / `admin` / `http` / `80` / `5000` | Credenciais e conexão da API Control iD usadas pelo comando "Abrir Porta". Altere o usuário e a senha padrão |
-| `MANUS_*`, `OWNER_OPEN_ID` | vazio | Só são usados com `AUTH_MODE=manus` e com o canal de notificação Manus |
 
 Gerar uma chave aleatória: `openssl rand -base64 48`.
 

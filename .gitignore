@@ -113,7 +113,6 @@ snmp-dump-*.txt
 snmpwatch-backup-*.json
 
 # Artefatos locais / instaladores
-.manus-logs/
 *.msi
 *.rej
 *.orig

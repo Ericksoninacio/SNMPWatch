@@ -10,7 +10,7 @@ export const LOCAL_COOKIE_NAME = "snmpwatch_local_session";
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const activeLocalUsers = new Set<string>();
 function secret() {
-  return new TextEncoder().encode(process.env.SNMPWATCH_AUTH_SECRET || process.env.MANUS_JWT_SECRET || "snmpwatch-local-development-secret");
+  return new TextEncoder().encode(process.env.SNMPWATCH_AUTH_SECRET || "snmpwatch-local-development-secret");
 }
 function tokenHash(token: string) { return createHash("sha256").update(token).digest("hex"); }
 

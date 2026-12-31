@@ -3,7 +3,6 @@ import { LOCAL_COOKIE_NAME, authenticateLocalUser, createLocalSession, createTwo
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getUserById } from "../db";
 import { checkLoginAllowed, clearLoginFailures, createRecoveryCodes, decryptSecret, enableTwoFactor, generateTotpSecret, getTwoFactor, recordAudit, recordLoginFailure, resetTwoFactor, saveTwoFactorSecret, verifyTotp } from "../security";
-import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { requestIp } from "./shared";
@@ -157,7 +156,6 @@ export const authRouter = router({
     )?.[1];
     revokeLocalSession(localCookie);
     const cookieOptions = getSessionCookieOptions(ctx.req);
-    ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     ctx.res.clearCookie(LOCAL_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;
   }),

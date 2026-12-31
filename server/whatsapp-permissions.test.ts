@@ -42,7 +42,7 @@ function createContext(role: "user" | "admin"): TrpcContext {
     openId: "whatsapp-permissions-user",
     email: "whatsapp@example.com",
     name: "Operador",
-    loginMethod: "manus",
+    loginMethod: "local",
     role,
     createdAt: new Date(),
     updatedAt: new Date(),

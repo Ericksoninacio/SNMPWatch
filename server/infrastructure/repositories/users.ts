@@ -1,6 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { users, InsertUser } from "../../../drizzle/schema";
-import { ENV } from "../../_core/env";
 import { hashPassword } from "../../passwords";
 import { getDb } from "./core";
 
@@ -36,9 +35,6 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   if (user.role !== undefined) {
     values.role = user.role;
     updateSet.role = user.role;
-  } else if (user.openId === ENV.ownerOpenId) {
-    values.role = "admin";
-    updateSet.role = "admin";
   }
 
   if (!values.lastSignedIn) values.lastSignedIn = new Date();

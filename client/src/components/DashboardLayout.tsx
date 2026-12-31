@@ -1,5 +1,4 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -440,7 +439,6 @@ export default function DashboardLayout({
   });
   const { loading, user } = useAuth();
   const [, setLocation] = useLocation();
-  const localAuth = window.__MANUS_CONFIG__?.authMode === "local";
   // Controla se a transição de login já foi concluída.
   // Quando true, o LayoutGroup é desmontado e o logo vira elemento estático.
   const [transitionDone, setTransitionDone] = useState(
@@ -469,16 +467,7 @@ export default function DashboardLayout({
         }}>
           {!user ? (
             <LoginScreen key="login">
-              {localAuth ? (
-                <LocalLoginForm />
-              ) : (
-                <Button
-                  onClick={() => startLogin()}
-                  className="mt-8 h-11 w-full rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90"
-                >
-                  Entrar no SNMPWatch
-                </Button>
-              )}
+              <LocalLoginForm />
             </LoginScreen>
           ) : null}
         </AnimatePresence>

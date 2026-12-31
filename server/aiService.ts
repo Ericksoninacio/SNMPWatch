@@ -19,7 +19,7 @@ let activeRequests = 0;
 function encryptionKey() {
   if (!ENV.aiEncryptionKey)
     throw new Error(
-      "SNMPWATCH_AI_ENCRYPTION_KEY, SNMPWATCH_SMTP_ENCRYPTION_KEY ou MANUS_JWT_SECRET precisa estar configurado"
+      "SNMPWATCH_AI_ENCRYPTION_KEY ou SNMPWATCH_SMTP_ENCRYPTION_KEY precisa estar configurado"
     );
   return crypto.createHash("sha256").update(ENV.aiEncryptionKey).digest();
 }

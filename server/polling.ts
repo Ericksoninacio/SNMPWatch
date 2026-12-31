@@ -123,8 +123,8 @@ function notifyStatusChange(
     .filter(Boolean)
     .join("\n");
 
-  // notifyOwner keeps the existing Manus channel and also dispatches the
-  // optional Gmail channel. A delivery failure must not stop polling.
+  // notifyOwner dispatches the configured e-mail channel. A delivery failure
+  // must not stop polling.
   void notifyOwner({ title, content }).catch(notificationError => {
     console.warn(
       `[Polling] Could not notify ${status} transition for ${device.name}:`,

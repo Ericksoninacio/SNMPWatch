@@ -86,7 +86,7 @@ Isso significa:
 1. Polling detecta problema (ex: equipamento offline)
 2. notifyStatusChange() é chamado
 3. Se ignoreAlerts=false:
-   a. notifyOwner() → Email/Manus
+   a. notifyOwner() → E-mail (Gmail)
    b. notifyWhatsAppUsers() → WhatsApp (todos os usuários elegíveis)
 4. WhatsApp envia mensagem para cada usuário com whatsappAlerts=1
 ```

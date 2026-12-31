@@ -1,34 +1,10 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
-import { defineConfig, type Plugin } from "vite";
-import { publicPlatformScript } from "./server/_core/publicConfig";
-
-// O desenvolvimento estático (`pnpm dev:static`) e a publicação estática usam a
-// mesma lista de valores públicos do Express. Segredos nunca entram no bundle.
-// Em execução normal, o Express serve /api/platform/config.js dinamicamente.
-function vitePluginPublicPlatformConfig(): Plugin {
-  return {
-    name: "snmpwatch-public-platform-config",
-    configureServer(server) {
-      server.middlewares.use("/api/platform/config.js", (_req, res) => {
-        res.setHeader("Content-Type", "application/javascript");
-        res.setHeader("Cache-Control", "no-store");
-        res.end(publicPlatformScript());
-      });
-    },
-    generateBundle() {
-      this.emitFile({
-        type: "asset",
-        fileName: "api/platform/config.js",
-        source: publicPlatformScript(),
-      });
-    },
-  };
-}
+import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [vitePluginPublicPlatformConfig(), react(), tailwindcss()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),

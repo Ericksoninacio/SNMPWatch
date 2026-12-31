@@ -21,7 +21,6 @@ const SECURITY_KEY = createHash("sha256")
   .update(
     process.env.SNMPWATCH_2FA_ENCRYPTION_KEY ||
       process.env.SNMPWATCH_AUTH_SECRET ||
-      process.env.MANUS_JWT_SECRET ||
       "snmpwatch-development-secret"
   )
   .digest();

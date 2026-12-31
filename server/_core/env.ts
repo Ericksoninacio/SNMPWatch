@@ -1,39 +1,15 @@
-// Platform values are read at use time. See the Webdev service/authentication skills.
+// Valores de configuração lidos em tempo de uso.
 export const ENV = {
-  get appId() {
-    return process.env.MANUS_PROJECT_ID ?? "";
-  },
-  get cookieSecret() {
-    return process.env.MANUS_JWT_SECRET ?? "";
-  },
-  get oAuthServerUrl() {
-    return process.env.MANUS_OAUTH_API_URL ?? "";
-  },
-  // Preserve the legacy hint when supplied; otherwise roles remain application data.
-  get ownerOpenId() {
-    return process.env.OWNER_OPEN_ID ?? "";
-  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },
-  get forgeApiUrl() {
-    return process.env.MANUS_API_URL ?? "";
-  },
-  get forgeApiKey() {
-    return process.env.MANUS_API_KEY ?? "";
-  },
   get smtpEncryptionKey() {
-    return (
-      process.env.SNMPWATCH_SMTP_ENCRYPTION_KEY ??
-      process.env.MANUS_JWT_SECRET ??
-      ""
-    );
+    return process.env.SNMPWATCH_SMTP_ENCRYPTION_KEY ?? "";
   },
   get aiEncryptionKey() {
     return (
       process.env.SNMPWATCH_AI_ENCRYPTION_KEY ??
       process.env.SNMPWATCH_SMTP_ENCRYPTION_KEY ??
-      process.env.MANUS_JWT_SECRET ??
       ""
     );
   },

@@ -5,8 +5,6 @@ import express from "express";
 import { createServer } from "http";
 import path from "node:path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { registerOAuthRoutes } from "./oauth";
-import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import {
@@ -60,15 +58,8 @@ async function startServer() {
       res.status(503).json({ status: "error", database: "unavailable" });
     }
   });
-  app.get("/api/platform/config.js", (_req, res) => {
-    res
-      .set("Cache-Control", "no-store")
-      .type("application/javascript")
-      .send(publicPlatformScript());
-  });
   registerAgentRoutes(app);
   registerServerNetworkRoutes(app);
-  registerOAuthRoutes(app);
   app.get("/api/whatsapp/media/:id", async (req, res) => {
     try {
       await sdk.authenticateRequest(req);
