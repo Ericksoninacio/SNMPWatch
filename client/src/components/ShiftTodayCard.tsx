@@ -40,7 +40,8 @@ type ShiftTodayEntry = {
   covering: string[];
   coveredBy: string[];
   /** true quando o folguista está descansando (não cobre ninguém, fora do horário). */
-  resting?: boolean;
+  inheritedShift: boolean;
+  resting: boolean;
 };
 
 function initials(name: string) {

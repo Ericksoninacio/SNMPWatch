@@ -2438,8 +2438,8 @@ type AiProviderRow = {
   apiBaseUrl: string;
   model: string;
   temperature: number;
-  topP: number | null;
-  maxTokens: number;
+  topP: number;
+  maxCompletionTokens: number;
   extraPayloadJson: string | null;
   isActive: boolean;
   isDefault: boolean;
@@ -2621,7 +2621,7 @@ function AiSettingsPanel() {
     },
     onError: error => toast.error(error.message),
   });
-  const deleteAi = trpc.ai.delete.useMutation({
+  const deleteAi = trpc.ai.remove.useMutation({
     onSuccess: async () => {
       await utils.ai.providers.invalidate();
       toast.success("Provedor excluído");
@@ -2766,7 +2766,7 @@ function AiSettingsPanel() {
       token: "",
       temperature: String(p.temperature),
       topP: String(p.topP ?? 1),
-      maxTokens: String(p.maxTokens),
+      maxTokens: String(p.maxCompletionTokens),
       extraPayloadJson: p.extraPayloadJson ?? "",
       isActive: p.isActive,
     });
@@ -2796,8 +2796,8 @@ function AiSettingsPanel() {
 
   const handleSave = (event: React.FormEvent) => {
     event.preventDefault();
-    const topPNum = form.topP.trim() === "" ? null : Number(form.topP);
-    if (topPNum != null && (topPNum < 0 || topPNum > 1)) {
+    const topPNum = form.topP.trim() === "" ? undefined : Number(form.topP);
+    if (topPNum !== undefined && (topPNum < 0 || topPNum > 1)) {
       toast.error("top_p deve estar entre 0 e 1");
       return;
     }
@@ -2846,14 +2846,12 @@ function AiSettingsPanel() {
     setTestError(null);
     testAi.mutate({
       providerId: selectedId ?? undefined,
-      name: form.name.trim() || preset.name,
-      provider: form.provider.trim() || "custom",
       apiBaseUrl: form.apiBaseUrl.trim() || preset.apiBaseUrl,
       model: form.model.trim() || preset.model,
       token: form.token.trim() || undefined,
       temperature: Number(form.temperature) || preset.temperature,
       maxCompletionTokens: Number(form.maxTokens) || preset.maxTokens,
-      topP: form.topP.trim() === "" ? null : Number(form.topP),
+      topP: form.topP.trim() === "" ? undefined : Number(form.topP),
       extraPayloadJson:
         (form.extraPayloadJson.trim() || preset.extraPayloadJson) ?? undefined,
     });
@@ -2861,7 +2859,7 @@ function AiSettingsPanel() {
 
   const handleRemoveToken = () => {
     if (!selected) return;
-    removeTokenAi.mutate({ providerId: selected.id });
+    removeTokenAi.mutate({ id: selected.id });
   };
 
   const handleDelete = () => {
@@ -2871,7 +2869,7 @@ function AiSettingsPanel() {
         `Excluir o provedor "${selected.name}"? Esta ação não pode ser desfeita.`
       )
     ) {
-      deleteAi.mutate({ providerId: selected.id });
+      deleteAi.mutate({ id: selected.id });
       setSelectedId(null);
     }
   };
@@ -3328,7 +3326,7 @@ function AiSettingsPanel() {
                           variant="outline"
                           size="sm"
                           onClick={() =>
-                            setDefaultAi.mutate({ providerId: selected.id })
+                            setDefaultAi.mutate({ id: selected.id })
                           }
                           disabled={
                             setDefaultAi.isPending || selected.isDefault

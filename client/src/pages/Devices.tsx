@@ -3581,7 +3581,7 @@ function TrayCard({ tray }: { tray: TrayData }) {
   const isEmpty = level === 0;
   const isUnknown = level === null || level === undefined;
   
-  const percentage = level !== null && max !== null && max > 0
+  const percentage = level != null && max != null && max > 0
     ? Math.round((level / max) * 100)
     : null;
   
@@ -3606,7 +3606,7 @@ function TrayCard({ tray }: { tray: TrayData }) {
               <span className={`font-mono text-[13px] font-semibold ${statusColor}`}>
                 {isUnknown ? '—' : `${level} ${unit}`}
               </span>
-              {max !== null && max > 0 && (
+              {max != null && max > 0 && (
                 <span className="text-[10px] text-muted-foreground">
                   / {max}
                 </span>
