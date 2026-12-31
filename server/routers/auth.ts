@@ -1,7 +1,8 @@
 import { getSessionCookieOptions } from "../_core/cookies";
 import { LOCAL_COOKIE_NAME, authenticateLocalUser, createLocalSession, createTwoFactorChallenge, revokeLocalSession, verifyTwoFactorChallenge } from "../_core/localAuth";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { getUserById } from "../db";
+import { getUserById } from "../infrastructure/repositories/users";
+
 import { checkLoginAllowed, clearLoginFailures, createRecoveryCodes, decryptSecret, enableTwoFactor, generateTotpSecret, getTwoFactor, recordAudit, recordLoginFailure, resetTwoFactor, saveTwoFactorSecret, verifyTotp } from "../services/security";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";

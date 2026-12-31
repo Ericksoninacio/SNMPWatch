@@ -1,6 +1,7 @@
 import { eq, ne } from "drizzle-orm";
 import { devices } from "../../../drizzle/schema";
-import { getDb } from "../../db";
+import { getDb } from "../repositories/core";
+
 import { createDecipheriv, createCipheriv, randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";

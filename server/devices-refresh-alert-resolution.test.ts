@@ -25,16 +25,17 @@ const testDatabasePath = `/tmp/snmpwatch-refresh-alert-test-${process.pid}.sqlit
 const previousDatabasePath = process.env.SQLITE_DATABASE_PATH;
 
 let appRouter: typeof import("./routers").appRouter;
-let getDb: typeof import("./db").getDb;
-let openOperationalAlert: typeof import("./db").openOperationalAlert;
-let listAlerts: typeof import("./db").listAlerts;
-let closeDb: typeof import("./db").closeDb;
+let getDb: typeof import("./infrastructure/repositories/core").getDb;
+let openOperationalAlert: typeof import("./infrastructure/repositories/alerts").openOperationalAlert;
+let listAlerts: typeof import("./infrastructure/repositories/alerts").listAlerts;
+let closeDb: typeof import("./infrastructure/repositories/core").closeDb;
 
 beforeAll(async () => {
   process.env.SQLITE_DATABASE_PATH = testDatabasePath;
   ({ appRouter } = await import("./routers"));
-  ({ getDb, openOperationalAlert, listAlerts, closeDb } = await import(
-    "./db"
+  ({ getDb, closeDb } = await import("./infrastructure/repositories/core"));
+  ({ openOperationalAlert, listAlerts } = await import(
+    "./infrastructure/repositories/alerts"
   ));
   const db = await getDb();
   if (!db) throw new Error("Test database did not initialize");

@@ -7,11 +7,10 @@ import path from "node:path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import {
-  ensureLocalAdmin,
-  getDb,
-  migrateGroqAiSettingsToProviders,
-} from "../db";
+import { ensureLocalAdmin } from "../infrastructure/repositories/users";
+import { getDb } from "../infrastructure/repositories/core";
+import { migrateGroqAiSettingsToProviders } from "../infrastructure/repositories/ai";
+
 import { ensureSchemaCompatibility } from "../infrastructure/schemaCompatibility";
 import { startPollingWorker } from "../infrastructure/workers/polling";
 import { startGlpiSyncWorker } from "../infrastructure/integrations/glpi/glpiSync";

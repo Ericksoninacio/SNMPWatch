@@ -1,9 +1,7 @@
 import crypto from "node:crypto";
 import nodemailer from "nodemailer";
-import {
-  getEmailNotificationConfig,
-  saveEmailNotificationSettings,
-} from "../../db";
+import { getEmailNotificationConfig, saveEmailNotificationSettings } from "../repositories/email";
+
 import { ENV } from "../../_core/env";
 
 const CIPHER_ALGORITHM = "aes-256-gcm";

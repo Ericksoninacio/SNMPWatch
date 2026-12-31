@@ -1,5 +1,8 @@
 import { publicProcedure, router } from "../_core/trpc";
-import { countGlpiConnectivity, getOverview, listAlerts } from "../db";
+import { countGlpiConnectivity } from "../infrastructure/repositories/glpi";
+import { getOverview } from "../infrastructure/repositories/core";
+import { listAlerts } from "../infrastructure/repositories/alerts";
+
 import { getShiftOverview } from "../services/shifts";
 import { buildTvSummary, getTvEnvironment, getTvUpsStatus } from "../services/tv";
 

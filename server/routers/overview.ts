@@ -1,5 +1,6 @@
 import { router } from "../_core/trpc";
-import { getOverview } from "../db";
+import { getOverview } from "../infrastructure/repositories/core";
+
 import { localProcedure } from "./shared";
 
 export const overviewRouter = router({

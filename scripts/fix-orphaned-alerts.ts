@@ -5,7 +5,9 @@
  * Uso: npx tsx scripts/fix-orphaned-alerts.ts
  */
 
-import { closeDb, getDb, listDevices } from "../server/db";
+import { closeDb, getDb } from "../server/infrastructure/repositories/core";
+import { listDevices } from "../server/infrastructure/repositories/devices";
+
 import { alerts } from "../drizzle/schema";
 import { eq, and, inArray } from "drizzle-orm";
 

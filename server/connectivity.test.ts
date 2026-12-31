@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { classifyGlpiConnectivity, ipInCidr, matchIpRangeScope } from "./db";
+import { classifyGlpiConnectivity } from "./infrastructure/repositories/glpi";
+import { ipInCidr, matchIpRangeScope } from "./infrastructure/repositories/network";
+
 
 const online = new Date("2026-12-25T10:00:00Z");
 

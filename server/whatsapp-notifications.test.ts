@@ -1,9 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import {
-  canNotifyConversation,
-  upsertConversationParticipant,
-  getConversationParticipant,
-} from "./db";
+import { canNotifyConversation, upsertConversationParticipant, getConversationParticipant } from "./infrastructure/repositories/whatsapp";
+
 
 describe("Notificações WhatsApp - Filtro muted/archived", () => {
   const testConversationId = "5511999999999";

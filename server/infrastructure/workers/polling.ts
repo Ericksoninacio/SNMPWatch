@@ -1,20 +1,6 @@
-import {
-  countRecentAlerts,
-  getDeviceIdentitySettings,
-  expireStaleAgentDevices,
-  getStpSnapshot,
-  listDevicesForPolling,
-  openOperationalAlert,
-  recordDeviceCheck,
-  recordEnvironmentMetricHistory,
-  recordInterfaceMetricHistory,
-  replaceDeviceMetrics,
-  replaceTopology,
-  upsertPrinterCollectionState,
-  updateDevice,
-  resolveOperationalAlert,
-  setDeviceLastReachableAt,
-} from "../../db";
+import { countRecentAlerts, openOperationalAlert, resolveOperationalAlert } from "../repositories/alerts";
+import { getDeviceIdentitySettings, expireStaleAgentDevices, getStpSnapshot, listDevicesForPolling, recordDeviceCheck, recordEnvironmentMetricHistory, recordInterfaceMetricHistory, replaceDeviceMetrics, replaceTopology, upsertPrinterCollectionState, updateDevice, setDeviceLastReachableAt } from "../repositories/devices";
+
 import { notifyOwner } from "../../_core/notification";
 import {
   inferDeviceIdentity,

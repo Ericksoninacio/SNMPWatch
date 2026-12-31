@@ -1,11 +1,6 @@
 import crypto from "node:crypto";
-import {
-  getAiProvider,
-  getDefaultActiveAiProvider,
-  listAiProviders,
-  recordAiProviderRequest,
-  type AiProviderRecord,
-} from "../../db";
+import { getAiProvider, getDefaultActiveAiProvider, listAiProviders, recordAiProviderRequest, type AiProviderRecord } from "../repositories/ai";
+
 import { ENV } from "../../_core/env";
 
 const CIPHER_ALGORITHM = "aes-256-gcm";

@@ -1,5 +1,6 @@
 import { router } from "../_core/trpc";
-import { exportApplicationBackup, restoreApplicationBackup } from "../db";
+import { exportApplicationBackup, restoreApplicationBackup } from "../infrastructure/repositories/backup";
+
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure } from "./shared";
 

@@ -1,5 +1,6 @@
 import { router } from "../_core/trpc";
-import { getWeatherSettings, saveWeatherSettings } from "../db";
+import { getWeatherSettings, saveWeatherSettings } from "../infrastructure/repositories/weather";
+
 import { DEFAULT_WEATHER_SETTINGS, getLocalWeatherForecast } from "../infrastructure/integrations/weather";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure, localProcedure } from "./shared";

@@ -7,8 +7,10 @@ import {
   devices,
   InsertDeviceMetric,
 } from "../../../../drizzle/schema";
-import { getDb } from "../../../db";
-import { openOperationalAlert } from "../../../db";
+import { getDb } from "../../repositories/core";
+
+import { openOperationalAlert } from "../../repositories/alerts";
+
 import { buildComputerAnalytics } from "../../../domain/computerAnalytics";
 
 export function hashAgentToken(token: string) {

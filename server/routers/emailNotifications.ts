@@ -1,5 +1,6 @@
 import { router } from "../_core/trpc";
-import { addEmailNotificationRecipient, getEmailNotificationConfig, removeEmailNotificationRecipient } from "../db";
+import { addEmailNotificationRecipient, getEmailNotificationConfig, removeEmailNotificationRecipient } from "../infrastructure/repositories/email";
+
 import { saveConfiguredEmail, testConfiguredEmail } from "../infrastructure/integrations/emailNotifications";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure } from "./shared";

@@ -45,30 +45,36 @@ function baseDevice() {
 
 async function loadPolling() {
   vi.resetModules();
-  vi.doMock("../../db", () => ({
+  vi.doMock("../../infrastructure/repositories/alerts", () => ({
     countRecentAlerts: vi.fn(async () => 0),
-    getDeviceIdentitySettings: vi.fn(async () => ({ autoUpdate: true })),
-    expireStaleAgentDevices: vi.fn(async () => 0),
-    getStpSnapshot: vi.fn(async () => undefined),
-    listDevicesForPolling: vi.fn(async () => [baseDevice()]),
     openOperationalAlert: vi.fn(async (input: Record<string, unknown>) => {
       openAlertCalls.push(input);
       return undefined;
     }),
+    resolveOperationalAlert: vi.fn(async (deviceId: number, type: string) => {
+      resolveAlertCalls.push([deviceId, type]);
+    }),
+  }));
+
+  vi.doMock("../../infrastructure/repositories/devices", () => ({
+    getDeviceIdentitySettings: vi.fn(async () => ({ autoUpdate: true })),
+    expireStaleAgentDevices: vi.fn(async () => 0),
+    getStpSnapshot: vi.fn(async () => undefined),
+    listDevicesForPolling: vi.fn(async () => [baseDevice()]),
     recordDeviceCheck: vi.fn(async () => undefined),
     recordInterfaceMetricHistory: vi.fn(async () => undefined),
     replaceDeviceMetrics: vi.fn(async () => undefined),
     replaceTopology: vi.fn(async () => undefined),
     upsertPrinterCollectionState: vi.fn(async () => undefined),
     updateDevice: vi.fn(async () => undefined),
-    resolveOperationalAlert: vi.fn(async (deviceId: number, type: string) => {
-      resolveAlertCalls.push([deviceId, type]);
-    }),
     setDeviceLastReachableAt: vi.fn(
       async (deviceId: number, value: Date | null) => {
         setReachableCalls.push([deviceId, value]);
       }
     ),
+  }));
+
+  vi.doMock("../../infrastructure/repositories/users", () => ({
     listUsers: vi.fn(async () => []),
   }));
   vi.doMock("../integrations/snmp/snmp", () => ({

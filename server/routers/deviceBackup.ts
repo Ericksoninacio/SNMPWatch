@@ -1,5 +1,6 @@
 import { router } from "../_core/trpc";
-import { getDeviceById } from "../db";
+import { getDeviceById } from "../infrastructure/repositories/devices";
+
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure, localProcedure } from "./shared";
@@ -130,7 +131,7 @@ export const deviceBackupRouter = router({
   listFiles: localProcedure
     .input(z.object({ deviceId: z.number().int().positive() }))
     .query(async ({ input }) => {
-      const { getDeviceById } = await import("../db");
+      const { getDeviceById } = await import("../infrastructure/repositories/devices");
       const fs = await import("node:fs/promises");
       const path = await import("node:path");
 
@@ -167,7 +168,7 @@ export const deviceBackupRouter = router({
   downloadFile: localProcedure
     .input(z.object({ deviceId: z.number().int().positive(), fileName: z.string().trim().min(1).max(200) }))
     .query(async ({ input }) => {
-      const { getDeviceById } = await import("../db");
+      const { getDeviceById } = await import("../infrastructure/repositories/devices");
       const fs = await import("node:fs/promises");
       const path = await import("node:path");
 

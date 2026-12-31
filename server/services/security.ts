@@ -7,7 +7,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
-import { getDb } from "../db";
+import { getDb } from "../infrastructure/repositories/core";
+
 import {
   authSessions,
   loginAttempts,

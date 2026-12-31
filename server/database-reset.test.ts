@@ -15,30 +15,35 @@ describe("WhatsApp data reset", () => {
   });
 
   afterAll(async () => {
-    const { closeDb } = await import("./db");
+    const { closeDb } = await import("./infrastructure/repositories/core");
     closeDb();
     delete process.env.SQLITE_DATABASE_PATH;
     rmSync(temporaryDirectory, { recursive: true, force: true });
   });
 
   it("removes only WhatsApp data and preserves other app data", async () => {
+    const { closeDb, getDb } = await import(
+      "./infrastructure/repositories/core"
+    );
     const {
       addEmailNotificationRecipient,
-      closeDb,
-      createNetworkRange,
-      createWhatsAppMessage,
-      ensureLocalAdmin,
-      getDb,
       getEmailNotificationConfig,
+    } = await import("./infrastructure/repositories/email");
+    const { createNetworkRange, listNetworkRanges } = await import(
+      "./infrastructure/repositories/network"
+    );
+    const { ensureLocalAdmin, getUserByUsername } = await import(
+      "./infrastructure/repositories/users"
+    );
+    const {
+      createWhatsAppMessage,
       getWhatsAppContactSyncState,
-      getUserByUsername,
-      listNetworkRanges,
       listWhatsAppContacts,
       listWhatsAppMessages,
       recordWhatsAppContactSync,
       resetWhatsAppData,
       upsertWhatsAppContacts,
-    } = await import("./db");
+    } = await import("./infrastructure/repositories/whatsapp");
 
     closeDb();
     const db = await getDb();

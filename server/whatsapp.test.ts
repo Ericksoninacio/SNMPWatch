@@ -568,15 +568,15 @@ describe("WhatsApp safe media file resolution", () => {
   let temporaryDirectory: string;
   let mediaDirectory: string;
   let resolveSafeWhatsAppMediaFile: typeof import("./whatsapp/service").resolveSafeWhatsAppMediaFile;
-  let createWhatsAppMessage: typeof import("./db").createWhatsAppMessage;
-  let findWhatsAppMessageByWaId: typeof import("./db").findWhatsAppMessageByWaId;
-  let markWhatsAppMessageDeletedByWaId: typeof import("./db").markWhatsAppMessageDeletedByWaId;
-  let updateWhatsAppMessageReactionsByWaId: typeof import("./db").updateWhatsAppMessageReactionsByWaId;
-  let listWhatsAppContacts: typeof import("./db").listWhatsAppContacts;
-  let upsertWhatsAppContacts: typeof import("./db").upsertWhatsAppContacts;
-  let getWhatsAppContactSyncState: typeof import("./db").getWhatsAppContactSyncState;
-  let recordWhatsAppContactSync: typeof import("./db").recordWhatsAppContactSync;
-  let closeDb: typeof import("./db").closeDb;
+  let createWhatsAppMessage: typeof import("./infrastructure/repositories/whatsapp").createWhatsAppMessage;
+  let findWhatsAppMessageByWaId: typeof import("./infrastructure/repositories/whatsapp").findWhatsAppMessageByWaId;
+  let markWhatsAppMessageDeletedByWaId: typeof import("./infrastructure/repositories/whatsapp").markWhatsAppMessageDeletedByWaId;
+  let updateWhatsAppMessageReactionsByWaId: typeof import("./infrastructure/repositories/whatsapp").updateWhatsAppMessageReactionsByWaId;
+  let listWhatsAppContacts: typeof import("./infrastructure/repositories/whatsapp").listWhatsAppContacts;
+  let upsertWhatsAppContacts: typeof import("./infrastructure/repositories/whatsapp").upsertWhatsAppContacts;
+  let getWhatsAppContactSyncState: typeof import("./infrastructure/repositories/whatsapp").getWhatsAppContactSyncState;
+  let recordWhatsAppContactSync: typeof import("./infrastructure/repositories/whatsapp").recordWhatsAppContactSync;
+  let closeDb: typeof import("./infrastructure/repositories/core").closeDb;
 
   beforeAll(async () => {
     temporaryDirectory = mkdtempSync(join(tmpdir(), "snmpwatch-wa-media-test-"));
@@ -643,8 +643,8 @@ describe("WhatsApp safe media file resolution", () => {
       upsertWhatsAppContacts,
       getWhatsAppContactSyncState,
       recordWhatsAppContactSync,
-      closeDb,
-    } = await import("./db"));
+    } = await import("./infrastructure/repositories/whatsapp"));
+    ({ closeDb } = await import("./infrastructure/repositories/core"));
     ({ resolveSafeWhatsAppMediaFile } = await import("./whatsapp/service"));
   });
 

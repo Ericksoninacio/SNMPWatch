@@ -1,6 +1,7 @@
 import { router } from "../_core/trpc";
 import { AI_PROVIDER_DEFAULTS, encryptAiToken, listAiProvidersForClient, testAiConnection } from "../infrastructure/integrations/aiProviders";
-import { deleteAiProvider, getAiProvider, removeAiProviderToken, saveAiProvider, setAiProviderActive, setDefaultAiProvider } from "../db";
+import { deleteAiProvider, getAiProvider, removeAiProviderToken, saveAiProvider, setAiProviderActive, setDefaultAiProvider } from "../infrastructure/repositories/ai";
+
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure } from "./shared";

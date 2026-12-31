@@ -2,7 +2,7 @@ import { ForbiddenError } from "@shared/_core/errors";
 import { parse as parseCookieHeader } from "cookie";
 import type { Request } from "express";
 import type { User } from "../../drizzle/schema";
-import * as db from "../db";
+import { getUserByUsername, upsertUser } from "../infrastructure/repositories/users";
 import { LOCAL_COOKIE_NAME, verifyLocalSession } from "./localAuth";
 
 export type AuthenticatedUser = User;
@@ -21,11 +21,11 @@ class SDKServer {
     const cookies = this.parseCookies(req.headers.cookie);
     const username = await verifyLocalSession(cookies.get(LOCAL_COOKIE_NAME));
     if (!username) throw ForbiddenError("Invalid local session");
-    const user = await db.getUserByUsername(username);
+    const user = await getUserByUsername(username);
     if (!user || user.isActive !== 1)
       throw ForbiddenError("Local user is inactive or not found");
-    await db.upsertUser({ openId: user.openId, lastSignedIn: new Date() });
-    return (await db.getUserByUsername(username)) as AuthenticatedUser;
+    await upsertUser({ openId: user.openId, lastSignedIn: new Date() });
+    return (await getUserByUsername(username)) as AuthenticatedUser;
   }
 }
 

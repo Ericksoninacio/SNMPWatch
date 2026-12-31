@@ -3,13 +3,9 @@ import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { eq } from "drizzle-orm";
-import {
-  closeDb,
-  expireStaleAgentDevices,
-  getDb,
-  listDevices,
-  recordDeviceCheck,
-} from "./db";
+import { closeDb, getDb } from "./infrastructure/repositories/core";
+import { expireStaleAgentDevices, listDevices, recordDeviceCheck } from "./infrastructure/repositories/devices";
+
 import { devices, type InsertDevice } from "../drizzle/schema";
 
 const testDatabasePath = `/tmp/snmpwatch-offline-since-test-${process.pid}.sqlite`;

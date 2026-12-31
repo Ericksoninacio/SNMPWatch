@@ -6,9 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 let databasePath: string;
 let temporaryDirectory: string;
-let openOperationalAlert: typeof import("./db").openOperationalAlert;
-let listAlerts: typeof import("./db").listAlerts;
-let closeDb: typeof import("./db").closeDb;
+let openOperationalAlert: typeof import("./infrastructure/repositories/alerts").openOperationalAlert;
+let listAlerts: typeof import("./infrastructure/repositories/alerts").listAlerts;
+let closeDb: typeof import("./infrastructure/repositories/core").closeDb;
 
 beforeAll(async () => {
   temporaryDirectory = mkdtempSync(join(tmpdir(), "snmpwatch-alert-test-"));
@@ -57,7 +57,8 @@ beforeAll(async () => {
   `);
   fixture.close();
 
-  ({ openOperationalAlert, listAlerts, closeDb } = await import("./db"));
+  ({ openOperationalAlert, listAlerts } = await import("./infrastructure/repositories/alerts"));
+  ({ closeDb } = await import("./infrastructure/repositories/core"));
 });
 
 afterAll(() => {

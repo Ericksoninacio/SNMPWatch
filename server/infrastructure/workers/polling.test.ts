@@ -47,9 +47,9 @@ describe("polling concurrency helpers", () => {
 describe("replaceDeviceMetrics transaction", () => {
   let temporaryDirectory: string;
   let databasePath: string;
-  let replaceDeviceMetrics: typeof import("../../db").replaceDeviceMetrics;
-  let listDeviceMetrics: typeof import("../../db").listDeviceMetrics;
-  let closeDb: typeof import("../../db").closeDb;
+  let replaceDeviceMetrics: typeof import("../../infrastructure/repositories/devices").replaceDeviceMetrics;
+  let listDeviceMetrics: typeof import("../../infrastructure/repositories/devices").listDeviceMetrics;
+  let closeDb: typeof import("../../infrastructure/repositories/core").closeDb;
 
   beforeAll(async () => {
     temporaryDirectory = mkdtempSync(join(tmpdir(), "snmpwatch-metrics-test-"));
@@ -75,7 +75,8 @@ describe("replaceDeviceMetrics transaction", () => {
     fixture.close();
 
     vi.resetModules();
-    ({ replaceDeviceMetrics, listDeviceMetrics, closeDb } = await import("../../db"));
+    ({ replaceDeviceMetrics, listDeviceMetrics } = await import("../../infrastructure/repositories/devices"));
+    ({ closeDb } = await import("../../infrastructure/repositories/core"));
   });
 
   afterAll(() => {
@@ -189,20 +190,23 @@ describe("runPollingCycle concurrency and cycle guard", () => {
     const listDevicesForPollingMock = vi.fn(async () => mockDevices);
     const updateDeviceMock = vi.fn(async () => undefined);
 
-    vi.doMock("../../db", () => ({
+    vi.doMock("../../infrastructure/repositories/alerts", () => ({
       countRecentAlerts: vi.fn(async () => 0),
+      openOperationalAlert: vi.fn(async () => undefined),
+      resolveOperationalAlert: vi.fn(async () => undefined),
+    }));
+
+    vi.doMock("../../infrastructure/repositories/devices", () => ({
       getDeviceIdentitySettings: vi.fn(async () => ({ autoUpdate: true })),
       expireStaleAgentDevices: vi.fn(async () => 0),
       getStpSnapshot: vi.fn(async () => undefined),
       listDevicesForPolling: listDevicesForPollingMock,
-      openOperationalAlert: vi.fn(async () => undefined),
       recordDeviceCheck: vi.fn(async () => undefined),
       recordInterfaceMetricHistory: vi.fn(async () => undefined),
       replaceDeviceMetrics: replaceDeviceMetricsMock,
       replaceTopology: vi.fn(async () => undefined),
       upsertPrinterCollectionState: vi.fn(async () => undefined),
       updateDevice: updateDeviceMock,
-      resolveOperationalAlert: vi.fn(async () => undefined),
     }));
 
     vi.doMock("../integrations/snmp/snmp", () => ({

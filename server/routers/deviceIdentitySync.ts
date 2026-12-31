@@ -1,5 +1,6 @@
 import { router } from "../_core/trpc";
-import { getDeviceIdentitySettings, saveDeviceIdentitySettings } from "../db";
+import { getDeviceIdentitySettings, saveDeviceIdentitySettings } from "../infrastructure/repositories/devices";
+
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure } from "./shared";
 

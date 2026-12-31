@@ -1,5 +1,7 @@
 import { router } from "../_core/trpc";
-import { getDb, resetWhatsAppData } from "../db";
+import { getDb } from "../infrastructure/repositories/core";
+import { resetWhatsAppData } from "../infrastructure/repositories/whatsapp";
+
 import { whatsappService } from "../whatsapp/service";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte } from "drizzle-orm";
@@ -183,7 +185,7 @@ export const whatsappRouter = router({
       // Buscar mensagens não lidas das últimas 24 horas
       const { whatsappMessages, users } = await import("../../drizzle/schema");
       const { eq, and, gte, desc } = await import("drizzle-orm");
-      const { getDb } = await import("../db");
+      const { getDb } = await import("../infrastructure/repositories/core");
       const db = await getDb();
       if (!db) return { notifications: [] };
 
@@ -208,7 +210,7 @@ export const whatsappRouter = router({
         .limit(50);
 
       // Filtrar por conversas que o usuário pode notificar (não muted/archived)
-      const { canNotifyConversation } = await import("../db");
+      const { canNotifyConversation } = await import("../infrastructure/repositories/whatsapp");
       const notifications = [];
       for (const message of recentMessages) {
         const canNotify = await canNotifyConversation(

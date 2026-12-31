@@ -1,9 +1,5 @@
-import {
-  getGlpiSettings,
-  markGlpiSync,
-  upsertGlpiComputer,
-  upsertGlpiComputerType,
-} from "../../../db";
+import { getGlpiSettings, markGlpiSync, upsertGlpiComputer, upsertGlpiComputerType } from "../../repositories/glpi";
+
 import {
   decryptGlpiSecret,
   listGlpiComputerTypes,

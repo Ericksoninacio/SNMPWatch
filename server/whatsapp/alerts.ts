@@ -1,4 +1,5 @@
-import { listUsers } from "../db";
+import { listUsers } from "../infrastructure/repositories/users";
+
 import { isLocalUserLoggedIn } from "../_core/localAuth";
 import { isValidBrazilianPhone, normalizeBrazilianAlertPhone } from "../domain/phone";
 import { whatsappService } from "./service";

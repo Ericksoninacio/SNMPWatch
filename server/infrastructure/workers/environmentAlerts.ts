@@ -1,10 +1,7 @@
-import {
-  getEnvironmentAlertSettings,
-  listEnvironmentReadings,
-  listUsers,
-  listWhatsAppGroupConversationIds,
-  updateEnvironmentAlertDeliveryState,
-} from "../../db";
+import { getEnvironmentAlertSettings, listEnvironmentReadings, updateEnvironmentAlertDeliveryState } from "../repositories/environment";
+import { listUsers } from "../repositories/users";
+import { listWhatsAppGroupConversationIds } from "../repositories/whatsapp";
+
 import {
   normalizeWhatsAppConversationId,
   whatsappService,

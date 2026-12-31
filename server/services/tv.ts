@@ -7,11 +7,9 @@
  */
 import { asc, eq, inArray } from "drizzle-orm";
 import { deviceMetrics, devices } from "../../drizzle/schema";
-import {
-  getDb,
-  getEnvironmentAlertSettings,
-  listEnvironmentReadings,
-} from "../db";
+import { getDb } from "../infrastructure/repositories/core";
+import { getEnvironmentAlertSettings, listEnvironmentReadings } from "../infrastructure/repositories/environment";
+
 import {
   parseAlertInterfaces,
   type AlertInterfaceDetail,

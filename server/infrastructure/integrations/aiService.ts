@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { listAiProviders, recordAiProviderRequest } from "../../db";
+import { listAiProviders, recordAiProviderRequest } from "../repositories/ai";
+
 import { ENV } from "../../_core/env";
 import {
   AI_PRESETS,

@@ -1,5 +1,6 @@
 import { router } from "../_core/trpc";
-import { createNetworkRange, deleteNetworkRange, listNetworkRanges, updateNetworkRange } from "../db";
+import { createNetworkRange, deleteNetworkRange, listNetworkRanges, updateNetworkRange } from "../infrastructure/repositories/network";
+
 import { z } from "zod";
 import { auditMiddleware, ipv4CidrSchema, localProcedure } from "./shared";
 

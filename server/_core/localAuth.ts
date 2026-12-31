@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNull, gt } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
-import { getUserByUsername, getDb } from "../db";
+import { getUserByUsername } from "../infrastructure/repositories/users";
+import { getDb } from "../infrastructure/repositories/core";
+
 import { authSessions } from "../../drizzle/schema";
 import { verifyPassword } from "../services/passwords";
 import { getTwoFactor, decryptSecret, verifyTotp, consumeTotp, consumeRecoveryCode } from "../services/security";

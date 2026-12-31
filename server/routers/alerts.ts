@@ -1,6 +1,7 @@
 import { router } from "../_core/trpc";
 import { explainWithAi } from "../infrastructure/integrations/aiProviders";
-import { acknowledgeAlert, getAlertById, listAlertOccurrences, listAlerts, resolveAlertById } from "../db";
+import { acknowledgeAlert, getAlertById, listAlertOccurrences, listAlerts, resolveAlertById } from "../infrastructure/repositories/alerts";
+
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure, localProcedure } from "./shared";

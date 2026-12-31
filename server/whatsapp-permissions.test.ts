@@ -3,7 +3,8 @@ import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { appRouter } from "./routers";
-import { closeDb, getDb } from "./db";
+import { closeDb, getDb } from "./infrastructure/repositories/core";
+
 import { users } from "../drizzle/schema";
 import type { TrpcContext } from "./_core/context";
 

@@ -1,6 +1,7 @@
 import { router } from "../_core/trpc";
 import { authSessions, securityAuditLogs } from "../../drizzle/schema";
-import { getDb } from "../db";
+import { getDb } from "../infrastructure/repositories/core";
+
 import { recordAudit } from "../services/security";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, like, lte, or, sql } from "drizzle-orm";

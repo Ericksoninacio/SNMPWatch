@@ -1,4 +1,5 @@
-import { getGlpiSettings } from "../../../db";
+import { getGlpiSettings } from "../../repositories/glpi";
+
 import {
   collectionRows,
   decryptGlpiSecret,
