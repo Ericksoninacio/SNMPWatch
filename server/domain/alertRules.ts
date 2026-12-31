@@ -1,0 +1,587 @@
+/**
+ * Regras de negócio de avaliação de alertas.
+ *
+ * Extraiido de server/polling.ts (Passo 2 da refatoração de camadas). Estas
+ * funções decidem, com base nas métricas coletadas de um dispositivo, quais
+ * alertas operacionais abrir ou resolver. Isoladas aqui para:
+ *  - ficarem testáveis sem banco (as decisões são puras; a execução no banco
+ *    continua no orquestrador via openOperationalAlert/resolveOperationalAlert);
+ *  - não poluírem o orquestrador de polling, que fica só com coordenação,
+ *    side effects (notificação, banco) e agendamento.
+ *
+ * O estado de flapping (janelas de transição de interface) vive aqui porque é
+ * parte da regra de negócio, não da infraestrutura.
+ */
+import {
+  openOperationalAlert,
+  resolveOperationalAlert,
+} from "../infrastructure/repositories/alerts";
+import type { TopologyCollection } from "../snmp";
+
+export type CollectedMetric = {
+  category: string;
+  metricKey: string;
+  label: string;
+  valueNumeric: number | null;
+  valueText: string | null;
+  unit: string | null;
+};
+
+type PollableDevice = {
+  id: number;
+  deviceType: string;
+};
+
+const FLAPPING_WINDOW_MS = 10 * 60 * 1000;
+const interfaceSamples = new Map<number, Map<string, string>>();
+const interfaceTransitions = new Map<string, number[]>();
+
+export async function evaluateMetricAlerts(
+  device: PollableDevice,
+  metrics: CollectedMetric[]
+) {
+  const counterDeltas = metrics.filter(
+    metric =>
+      metric.category === "traffic" &&
+      /_(in_errors_delta|out_discards_delta)$/.test(metric.metricKey) &&
+      (metric.valueNumeric ?? 0) > 0
+  );
+  const hasCounterDeltaMetrics = metrics.some(
+    metric =>
+      metric.category === "traffic" &&
+      /_(in_errors_delta|out_discards_delta)$/.test(metric.metricKey)
+  );
+  const networkProblems = (hasCounterDeltaMetrics ? counterDeltas : []).slice(
+    0,
+    24
+  );
+  const hasNetworkMetrics = metrics.some(
+    metric => metric.category === "traffic"
+  );
+  if (networkProblems.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "network_interface_errors",
+      severity: "warning",
+      description: `${networkProblems.length} interface(s) com novos erros ou descartes`,
+      details: {
+        interfaces: networkProblems.slice(0, 12).map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+          metricKey: metric.metricKey,
+        })),
+      },
+    });
+  } else if (hasNetworkMetrics) {
+    await resolveOperationalAlert(device.id, "network_interface_errors");
+  }
+
+  const utilizationProblems = metrics.filter(
+    metric =>
+      metric.metricKey.endsWith("_utilization") &&
+      (metric.valueNumeric ?? 0) >= 80
+  );
+  if (utilizationProblems.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "interface_high_traffic",
+      severity: "warning",
+      description: `${utilizationProblems.length} interface(s) acima de 80% de utilização`,
+      details: {
+        interfaces: utilizationProblems.slice(0, 12).map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
+    });
+  } else if (hasNetworkMetrics) {
+    await resolveOperationalAlert(device.id, "interface_high_traffic");
+  }
+
+  const cpu = metrics.find(
+    metric => metric.metricKey === "device_cpu_usage"
+  )?.valueNumeric;
+  if (cpu !== undefined && cpu !== null && cpu >= 80) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_cpu_high",
+      severity: cpu >= 95 ? "critical" : "warning",
+      description: `CPU acima do limite: ${cpu.toFixed(1)}%`,
+      details: { value: cpu, threshold: 80 },
+    });
+  } else if (cpu !== undefined) {
+    await resolveOperationalAlert(device.id, "device_cpu_high");
+  }
+
+  const memory = metrics.find(
+    metric => metric.metricKey === "device_memory_usage"
+  )?.valueNumeric;
+  if (memory !== undefined && memory !== null && memory >= 85) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_memory_high",
+      severity: memory >= 95 ? "critical" : "warning",
+      description: `Memória acima do limite: ${memory.toFixed(1)}%`,
+      details: { value: memory, threshold: 85 },
+    });
+  } else if (memory !== undefined) {
+    await resolveOperationalAlert(device.id, "device_memory_high");
+  }
+
+  const fanFailures = metrics.filter(
+    metric =>
+      metric.metricKey.startsWith("device_fan_rpm_") &&
+      (metric.valueNumeric ?? 0) <= 0
+  );
+  if (fanFailures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_fan_failure",
+      severity: "critical",
+      description: `${fanFailures.length} sensor(es) de ventoinha indicam falha`,
+      details: {
+        sensors: fanFailures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
+    });
+  } else if (
+    metrics.some(metric => metric.metricKey.startsWith("device_fan_rpm_"))
+  ) {
+    await resolveOperationalAlert(device.id, "device_fan_failure");
+  }
+
+  const powerFailures = metrics.filter(
+    metric =>
+      metric.metricKey.startsWith("device_power_voltage_") &&
+      (metric.valueNumeric ?? 0) <= 0
+  );
+  if (powerFailures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_power_supply_failure",
+      severity: "critical",
+      description: `${powerFailures.length} sensor(es) de fonte indicam falha`,
+      details: {
+        sensors: powerFailures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
+    });
+  } else if (
+    metrics.some(metric => metric.metricKey.startsWith("device_power_voltage_"))
+  ) {
+    await resolveOperationalAlert(device.id, "device_power_supply_failure");
+  }
+
+  const temperatureMetrics = metrics.filter(
+    metric =>
+      !metric.metricKey.startsWith("mikrotik_") &&
+      /temperature|temperatura/i.test(`${metric.metricKey} ${metric.label}`)
+  );
+  const highTemperatures = temperatureMetrics.filter(
+    metric => (metric.valueNumeric ?? 0) >= 35
+  );
+  if (highTemperatures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "device_temperature_high",
+      severity: highTemperatures.some(
+        metric => (metric.valueNumeric ?? 0) >= 45
+      )
+        ? "critical"
+        : "warning",
+      description: `${highTemperatures.length} sensor(es) com temperatura elevada`,
+      details: {
+        sensors: highTemperatures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
+    });
+  } else if (temperatureMetrics.length) {
+    await resolveOperationalAlert(device.id, "device_temperature_high");
+  }
+
+  const mikrotikTemperatures = metrics.filter(metric =>
+    /^mikrotik_(?:cpu_temperature|board_temperature|sensor_temperature|temperature|processor_temperature)$/.test(
+      metric.metricKey
+    )
+  );
+  const highMikrotikTemperatures = mikrotikTemperatures.filter(
+    metric => (metric.valueNumeric ?? 0) >= 70
+  );
+  if (highMikrotikTemperatures.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_temperature_high",
+      severity: highMikrotikTemperatures.some(
+        metric => (metric.valueNumeric ?? 0) >= 85
+      )
+        ? "critical"
+        : "warning",
+      description: `${highMikrotikTemperatures.length} sensor(es) MikroTik acima de 70 °C`,
+      details: {
+        sensors: highMikrotikTemperatures.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+          unit: metric.unit,
+        })),
+        warningThreshold: 70,
+        criticalThreshold: 85,
+      },
+    });
+  } else if (mikrotikTemperatures.length) {
+    await resolveOperationalAlert(device.id, "mikrotik_temperature_high");
+  }
+
+  const mikrotikVoltage = metrics.find(
+    metric => metric.metricKey === "mikrotik_voltage"
+  )?.valueNumeric;
+  if (
+    mikrotikVoltage !== undefined &&
+    mikrotikVoltage !== null &&
+    (mikrotikVoltage < 10 || mikrotikVoltage > 60)
+  ) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_voltage_out_of_range",
+      severity:
+        mikrotikVoltage < 8 || mikrotikVoltage > 65 ? "critical" : "warning",
+      description: `Tensão principal MikroTik fora da faixa segura: ${mikrotikVoltage.toFixed(1)} V`,
+      details: { value: mikrotikVoltage, minimum: 10, maximum: 60 },
+    });
+  } else if (mikrotikVoltage !== undefined) {
+    await resolveOperationalAlert(device.id, "mikrotik_voltage_out_of_range");
+  }
+
+  const mikrotikLinkDowns = metrics.filter(
+    metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_") &&
+      metric.metricKey.endsWith("_linkDowns") &&
+      (metric.valueNumeric ?? 0) > 0
+  );
+  if (mikrotikLinkDowns.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_link_down",
+      severity: "warning",
+      description: `${mikrotikLinkDowns.length} interface(s) MikroTik registraram link down`,
+      details: {
+        interfaces: mikrotikLinkDowns.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+        })),
+      },
+    });
+  } else if (
+    metrics.some(metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_")
+    )
+  ) {
+    await resolveOperationalAlert(device.id, "mikrotik_link_down");
+  }
+
+  const mikrotikErrors = metrics.filter(
+    metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_") &&
+      /_(?:rxFcsErrors|rxAlignErrors|rxDrop|txDrop|txCollisions)$/.test(
+        metric.metricKey
+      ) &&
+      (metric.valueNumeric ?? 0) > 0
+  );
+  if (mikrotikErrors.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "mikrotik_interface_errors",
+      severity: "warning",
+      description: `${mikrotikErrors.length} contador(es) MikroTik de erros ou descartes acima de zero`,
+      details: {
+        interfaces: mikrotikErrors
+          .slice(0, 24)
+          .map(metric => ({ label: metric.label, value: metric.valueNumeric })),
+      },
+    });
+  } else if (
+    metrics.some(metric =>
+      metric.metricKey.startsWith("mikrotik_interface_stats_")
+    )
+  ) {
+    await resolveOperationalAlert(device.id, "mikrotik_interface_errors");
+  }
+
+  const latency = metrics.find(
+    metric => metric.metricKey === "device_snmp_latency"
+  )?.valueNumeric;
+  if (latency !== undefined && latency !== null && latency >= 500) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "latency_high",
+      severity: latency >= 1500 ? "critical" : "warning",
+      description: `Latência SNMP acima do normal: ${Math.round(latency)} ms`,
+      details: { valueMs: latency, thresholdMs: 500 },
+    });
+  } else if (latency !== undefined) {
+    await resolveOperationalAlert(device.id, "latency_high");
+  }
+
+  const currentInterfaces = new Map<string, string>();
+  for (const metric of metrics) {
+    const match = metric.metricKey.match(/^(port_\d+)_(status|speed|duplex)$/);
+    if (!match) continue;
+    const value =
+      metric.valueText ??
+      (metric.valueNumeric === null ? "" : String(metric.valueNumeric));
+    currentInterfaces.set(metric.metricKey, value);
+  }
+  const previousInterfaces = interfaceSamples.get(device.id);
+  const linkChanges = [...currentInterfaces.keys()]
+    .filter(
+      key =>
+        previousInterfaces &&
+        /_(speed|duplex)$/.test(key) &&
+        previousInterfaces.get(key) !== currentInterfaces.get(key)
+    )
+    .map(key => ({
+      key,
+      previous: previousInterfaces?.get(key) ?? null,
+      current: currentInterfaces.get(key) ?? null,
+    }));
+  const now = Date.now();
+  let flappingPorts: string[] = [];
+  for (const [key, current] of currentInterfaces) {
+    if (
+      !key.endsWith("_status") ||
+      !previousInterfaces ||
+      previousInterfaces.get(key) === current
+    )
+      continue;
+    const historyKey = `${device.id}:${key}`;
+    const recent = (interfaceTransitions.get(historyKey) ?? []).filter(
+      time => now - time <= FLAPPING_WINDOW_MS
+    );
+    recent.push(now);
+    interfaceTransitions.set(historyKey, recent);
+    if (recent.length >= 4) flappingPorts.push(key.replace(/_status$/, ""));
+  }
+  interfaceSamples.set(device.id, currentInterfaces);
+  if (flappingPorts.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "interface_flapping",
+      severity: "critical",
+      description: `${flappingPorts.length} interface(s) oscilando constantemente`,
+      details: { ports: flappingPorts, windowMinutes: 10, transitions: 4 },
+    });
+  } else if (currentInterfaces.size) {
+    await resolveOperationalAlert(device.id, "interface_flapping");
+  }
+  if (linkChanges.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "interface_link_change",
+      severity: "warning",
+      description: `${linkChanges.length} interface(s) mudou velocidade ou duplex`,
+      details: { changes: linkChanges.slice(0, 12) },
+      recordOccurrence: true,
+    });
+  } else if (currentInterfaces.size) {
+    await resolveOperationalAlert(device.id, "interface_link_change");
+  }
+
+  const lowSupplies = metrics.filter(
+    metric =>
+      metric.category === "supplies" &&
+      metric.valueNumeric !== null &&
+      metric.valueNumeric <= 10
+  );
+  if (lowSupplies.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "printer_low_supply",
+      severity: "warning",
+      description: `${lowSupplies.length} suprimento(s) em nível baixo`,
+      details: {
+        supplies: lowSupplies.map(metric => ({
+          label: metric.label,
+          value: metric.valueNumeric,
+          unit: metric.unit,
+        })),
+      },
+    });
+  } else if (device.deviceType === "printer") {
+    await resolveOperationalAlert(device.id, "printer_low_supply");
+  }
+
+  const trayLevels = metrics.filter(
+    metric =>
+      metric.category === "trays" &&
+      /_level$/.test(metric.metricKey) &&
+      metric.valueNumeric !== null
+  );
+  const printerErrorText =
+    metrics.find(metric => metric.metricKey === "printer_errors")?.valueText ??
+    "";
+  // Bandeja manual/bypass costuma ficar em 0 com a impressora normal; só
+  // alerta quando todas as bandejas com leitura estão vazias ou quando o
+  // próprio equipamento informa "sem papel".
+  const allTraysEmpty =
+    trayLevels.length > 0 &&
+    trayLevels.every(metric => (metric.valueNumeric ?? 0) <= 0);
+  const reportsNoPaper = /Sem papel|Bandeja de entrada vazia/.test(
+    printerErrorText
+  );
+  if (allTraysEmpty || reportsNoPaper) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "printer_no_paper",
+      severity: "warning",
+      description: reportsNoPaper
+        ? "Impressora informa falta de papel"
+        : `${trayLevels.length} bandeja(s) sem papel`,
+      details: { trays: trayLevels.map(metric => metric.label) },
+    });
+  } else if (device.deviceType === "printer") {
+    await resolveOperationalAlert(device.id, "printer_no_paper");
+  }
+
+  if (
+    device.deviceType === "printer" &&
+    metrics.some(m => m.metricKey === "printer_status")
+  ) {
+    const faults = printerErrorText
+      .split(" · ")
+      .filter(item =>
+        /atolado|porta aberta|sem toner|offline|manuten/i.test(item)
+      );
+    if (faults.length) {
+      await openOperationalAlert({
+        deviceId: device.id,
+        type: "printer_fault",
+        severity: "critical",
+        description: `Impressora com falha: ${faults.join(", ")}`,
+        details: { faults },
+      });
+    } else {
+      await resolveOperationalAlert(device.id, "printer_fault");
+    }
+  }
+
+  if (device.deviceType === "ups") {
+    const source = metrics.find(
+      metric => metric.metricKey === "ups_output_source"
+    )?.valueText;
+    const batteryStatus = metrics.find(
+      metric => metric.metricKey === "ups_battery_status"
+    )?.valueText;
+    const hasUpsMetrics = source !== undefined || batteryStatus !== undefined;
+    const sourceKnown = Boolean(source?.trim());
+    const onBattery = sourceKnown
+      ? /bateria/i.test(source ?? "")
+      : /bateria/i.test(batteryStatus ?? "");
+    if (onBattery) {
+      await openOperationalAlert({
+        deviceId: device.id,
+        type: "ups_on_battery",
+        severity: "warning",
+        description: "Nobreak operando em bateria",
+        details: {
+          source: source ?? null,
+          batteryStatus: batteryStatus ?? null,
+        },
+      });
+    } else if (hasUpsMetrics) {
+      await resolveOperationalAlert(device.id, "ups_on_battery");
+    }
+  }
+
+  const temperature = metrics.find(metric =>
+    /temperature|temperatura/i.test(`${metric.metricKey} ${metric.label}`)
+  )?.valueNumeric;
+  const humidity = metrics.find(metric =>
+    /humidity|umidade/i.test(`${metric.metricKey} ${metric.label}`)
+  )?.valueNumeric;
+  const environmentOutOfRange =
+    (temperature !== undefined &&
+      temperature !== null &&
+      (temperature > 35 || temperature < 5)) ||
+    (humidity !== undefined &&
+      humidity !== null &&
+      (humidity > 80 || humidity < 20));
+  if (environmentOutOfRange) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "environment_out_of_range",
+      severity:
+        temperature !== null && temperature !== undefined && temperature > 45
+          ? "critical"
+          : "warning",
+      description: "Métrica ambiental fora da faixa operacional",
+      details: { temperature: temperature ?? null, humidity: humidity ?? null },
+    });
+  } else if (temperature !== undefined || humidity !== undefined) {
+    await resolveOperationalAlert(device.id, "environment_out_of_range");
+  }
+}
+
+export async function evaluateTopologyAlert(
+  device: PollableDevice,
+  topology: TopologyCollection,
+  previous: {
+    rootBridgeId?: string | null;
+    topologyChanges?: number | null;
+  } | null | undefined
+) {
+  const previousChanges = previous?.topologyChanges ?? null;
+  const currentChanges = topology.stp.topologyChanges;
+  const rootChanged = Boolean(
+    previous?.rootBridgeId &&
+      topology.stp.rootBridgeId &&
+      previous.rootBridgeId !== topology.stp.rootBridgeId
+  );
+  const changesIncreased =
+    previousChanges !== null &&
+    currentChanges !== null &&
+    currentChanges > previousChanges;
+  const blockedPorts = topology.stp.ports.filter(port =>
+    /blocking|discarding|broken/i.test(port.state)
+  );
+  if (rootChanged || changesIncreased) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "stp_topology_change",
+      severity: rootChanged ? "critical" : "warning",
+      description: rootChanged
+        ? "Root Bridge diferente do snapshot anterior"
+        : "Contador de mudanças do Spanning Tree aumentou",
+      details: {
+        previousRootBridgeId: previous?.rootBridgeId ?? null,
+        currentRootBridgeId: topology.stp.rootBridgeId,
+        previousTopologyChanges: previousChanges,
+        currentTopologyChanges: currentChanges,
+      },
+      recordOccurrence: true,
+    });
+  } else {
+    await resolveOperationalAlert(device.id, "stp_topology_change");
+  }
+  if (blockedPorts.length) {
+    await openOperationalAlert({
+      deviceId: device.id,
+      type: "stp_blocked_port",
+      severity: "info",
+      description: `${blockedPorts.length} porta(s) STP em Blocking/Discarding`,
+      details: {
+        ports: blockedPorts.map(port => ({
+          portIndex: port.portIndex,
+          state: port.state,
+          role: port.role,
+        })),
+      },
+    });
+  } else {
+    await resolveOperationalAlert(device.id, "stp_blocked_port");
+  }
+}
