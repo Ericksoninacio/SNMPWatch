@@ -64,6 +64,11 @@ import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { countActiveCriticalAlerts } from "@/lib/alerts";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
+import { AnimatedLogo } from "./AnimatedLogo";
+
+const LOGIN_LOGO_LAYOUT_ID = "snmpwatch-logo";
+const LOGIN_TRANSITION_KEY = "snmpwatch-login-transition";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/" },
@@ -157,14 +162,21 @@ function LocalLoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [usernameError, setUsernameError] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const utils = trpc.useUtils();
   const login = trpc.auth.localLogin.useMutation({
     onSuccess: result => {
       if (result.requiresTwoFactor) setChallengeToken(result.challengeToken);
-      else window.location.reload();
+      else {
+        sessionStorage.setItem(LOGIN_TRANSITION_KEY, "1");
+        utils.auth.me.invalidate();
+      }
     },
   });
   const verifyTwoFactor = trpc.auth.verifyTwoFactor.useMutation({
-    onSuccess: () => window.location.reload(),
+    onSuccess: () => {
+      sessionStorage.setItem(LOGIN_TRANSITION_KEY, "1");
+      utils.auth.me.invalidate();
+    },
   });
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -320,6 +332,80 @@ function LocalLoginForm() {
   );
 }
 
+function LoginScreen({ children }: { children: React.ReactNode }) {
+  return (
+    <motion.div
+      key="login"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.2 } }}
+      transition={{ duration: 0.3 }}
+      className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6 lg:p-10"
+    >
+      <div className="grid w-full max-w-6xl overflow-hidden rounded-3xl border border-border bg-card shadow-2xl lg:grid-cols-[1.05fr_.95fr]">
+        <aside className="relative hidden min-h-[640px] overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col lg:justify-between dark:bg-[#0b1220]">
+          <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/25 blur-3xl" />
+          <div className="absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-cyan-400/10 blur-3xl" />
+          <div className="relative">
+            <div className="mb-10 flex items-center gap-3">
+              <AnimatedLogo size={48} layoutId={LOGIN_LOGO_LAYOUT_ID} />
+              <div>
+                <p className="font-mono text-xs font-bold uppercase tracking-[0.28em] text-primary-foreground">
+                  SNMPWatch
+                </p>
+                <p className="mt-1 text-sm text-slate-400">
+                  Monitoramento de infraestrutura
+                </p>
+              </div>
+            </div>
+            <p className="max-w-md text-sm font-medium uppercase tracking-[0.22em] text-primary/90">
+              Console operacional
+            </p>
+            <h2 className="mt-5 max-w-lg text-4xl font-semibold leading-tight tracking-tight">
+              Visibilidade para manter sua operação sempre disponível.
+            </h2>
+            <p className="mt-6 max-w-md text-base leading-7 text-slate-400">
+              Acompanhe dispositivos, alertas e conectividade em um único
+              ambiente de monitoramento.
+            </p>
+          </div>
+          <div className="relative flex items-center gap-3 text-sm text-slate-400">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,.8)]" />
+            Ambiente protegido e monitorado
+          </div>
+        </aside>
+        <main className="flex min-h-[640px] items-center justify-center bg-card p-6 sm:p-10 lg:p-14">
+          <div className="w-full max-w-md">
+            <div className="mb-8 flex items-center gap-3 lg:hidden">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <Activity className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-primary">
+                  SNMPWatch
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Monitoramento de infraestrutura
+                </p>
+              </div>
+            </div>
+            <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">
+              Acesso operacional
+            </p>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+              Bem-vindo de volta
+            </h1>
+            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+              Entre para acompanhar os equipamentos autorizados da sua rede.
+            </p>
+            {children}
+          </div>
+        </main>
+      </div>
+    </motion.div>
+  );
+}
+
 export default function DashboardLayout({
   children,
   pageLayout = "default",
@@ -334,6 +420,11 @@ export default function DashboardLayout({
   const { loading, user } = useAuth();
   const [, setLocation] = useLocation();
   const localAuth = window.__MANUS_CONFIG__?.authMode === "local";
+  // Controla se a transição de login já foi concluída.
+  // Quando true, o LayoutGroup é desmontado e o logo vira elemento estático.
+  const [transitionDone, setTransitionDone] = useState(
+    () => !!sessionStorage.getItem(LOGIN_TRANSITION_KEY)
+  );
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -347,67 +438,16 @@ export default function DashboardLayout({
 
   if (loading) return <DashboardLayoutSkeleton />;
 
-  if (!user) {
+  // Transição de login → dashboard: LayoutGroup ativo para shared layout animation
+  if (!transitionDone) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6 lg:p-10">
-        <div className="grid w-full max-w-6xl overflow-hidden rounded-3xl border border-border bg-card shadow-2xl lg:grid-cols-[1.05fr_.95fr]">
-          <aside className="relative hidden min-h-[640px] overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col lg:justify-between dark:bg-[#0b1220]">
-            <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/25 blur-3xl" />
-            <div className="absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-cyan-400/10 blur-3xl" />
-            <div className="relative">
-              <div className="mb-10 flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30">
-                  <Activity className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="font-mono text-xs font-bold uppercase tracking-[0.28em] text-primary-foreground">
-                    SNMPWatch
-                  </p>
-                  <p className="mt-1 text-sm text-slate-400">
-                    Monitoramento de infraestrutura
-                  </p>
-                </div>
-              </div>
-              <p className="max-w-md text-sm font-medium uppercase tracking-[0.22em] text-primary/90">
-                Console operacional
-              </p>
-              <h2 className="mt-5 max-w-lg text-4xl font-semibold leading-tight tracking-tight">
-                Visibilidade para manter sua operação sempre disponível.
-              </h2>
-              <p className="mt-6 max-w-md text-base leading-7 text-slate-400">
-                Acompanhe dispositivos, alertas e conectividade em um único
-                ambiente de monitoramento.
-              </p>
-            </div>
-            <div className="relative flex items-center gap-3 text-sm text-slate-400">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,.8)]" />
-              Ambiente protegido e monitorado
-            </div>
-          </aside>
-          <main className="flex min-h-[640px] items-center justify-center bg-card p-6 sm:p-10 lg:p-14">
-            <div className="w-full max-w-md">
-              <div className="mb-8 flex items-center gap-3 lg:hidden">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-                  <Activity className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-primary">
-                    SNMPWatch
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Monitoramento de infraestrutura
-                  </p>
-                </div>
-              </div>
-              <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">
-                Acesso operacional
-              </p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
-                Bem-vindo de volta
-              </h1>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                Entre para acompanhar os equipamentos autorizados da sua rede.
-              </p>
+      <LayoutGroup id="login-transition">
+        <AnimatePresence mode="popLayout" onExitComplete={() => {
+          setTransitionDone(true);
+          try { sessionStorage.removeItem(LOGIN_TRANSITION_KEY); } catch {}
+        }}>
+          {!user ? (
+            <LoginScreen key="login">
               {localAuth ? (
                 <LocalLoginForm />
               ) : (
@@ -418,13 +458,29 @@ export default function DashboardLayout({
                   Entrar no SNMPWatch
                 </Button>
               )}
-            </div>
-          </main>
-        </div>
-      </div>
+            </LoginScreen>
+          ) : null}
+        </AnimatePresence>
+        {user && (
+          <SidebarProvider
+            style={
+              { "--sidebar-width": `${sidebarWidth}px` } as CSSProperties
+            }
+          >
+            <DashboardLayoutContent
+              setSidebarWidth={setSidebarWidth}
+              pageLayout={pageLayout}
+              useAnimatedLogo
+            >
+              {children}
+            </DashboardLayoutContent>
+          </SidebarProvider>
+        )}
+      </LayoutGroup>
     );
   }
 
+  // Navegação normal: sem LayoutGroup, logo estático, sem piscar
   return (
     <SidebarProvider
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
@@ -443,12 +499,14 @@ type DashboardLayoutContentProps = {
   children: React.ReactNode;
   setSidebarWidth: (width: number) => void;
   pageLayout: "default" | "flush";
+  useAnimatedLogo?: boolean;
 };
 
 function DashboardLayoutContent({
   children,
   setSidebarWidth,
   pageLayout,
+  useAnimatedLogo = false,
 }: DashboardLayoutContentProps) {
   const { user, logout } = useAuth();
   const [location, setLocation] = useLocation();
@@ -755,10 +813,20 @@ function DashboardLayoutContent({
             <div className="flex w-full items-center gap-3 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
               <button
                 onClick={toggleSidebar}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground transition hover:bg-sidebar-primary/90"
+                className="flex shrink-0 items-center justify-center transition"
                 aria-label="Alternar navegação"
               >
-                <Activity className="h-4 w-4" />
+                {useAnimatedLogo ? (
+                  <AnimatedLogo
+                    size={36}
+                    layoutId={LOGIN_LOGO_LAYOUT_ID}
+                    className="rounded-xl bg-sidebar-primary text-sidebar-primary-foreground"
+                  />
+                ) : (
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+                    <Activity className="h-4 w-4" />
+                  </div>
+                )}
               </button>
               {!isCollapsed && (
                 <div className="min-w-0">
