@@ -1,9 +1,9 @@
 import crypto from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
-import { ENV } from "./_core/env";
+import { ENV } from "../../../_core/env";
 import { findGlpiDeviceByName, hashAgentToken, recordAgentHeartbeat, saveAgentToken, verifyAgentToken } from "./agentDb";
-import { getDeviceById } from "./db";
+import { getDeviceById } from "../../../db";
 
 const metricSchema = z.object({
   category: z.string().trim().min(1).max(40),

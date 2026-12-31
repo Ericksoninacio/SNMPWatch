@@ -18,7 +18,7 @@ export const deviceBackupRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const { setDeviceSSHCredentials } = await import("../backup");
+      const { setDeviceSSHCredentials } = await import("../infrastructure/integrations/backup");
       await setDeviceSSHCredentials(input.deviceId, input.username, input.password);
       return { success: true };
     }),
@@ -36,7 +36,7 @@ export const deviceBackupRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const { setBackupSchedule } = await import("../backup");
+      const { setBackupSchedule } = await import("../infrastructure/integrations/backup");
       await setBackupSchedule(input.deviceId, {
         autoEnabled: input.intervalMinutes > 0,
         frequency: "hourly",
@@ -64,7 +64,7 @@ export const deviceBackupRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const { setBackupSchedule } = await import("../backup");
+      const { setBackupSchedule } = await import("../infrastructure/integrations/backup");
       await setBackupSchedule(input.deviceId, {
         autoEnabled: input.autoEnabled,
         frequency: input.frequency,
@@ -85,7 +85,7 @@ export const deviceBackupRouter = router({
     .use(auditMiddleware)
     .input(z.object({ deviceId: z.number().int().positive() }))
     .mutation(async ({ input }) => {
-      const { backupDevice } = await import("../backup");
+      const { backupDevice } = await import("../infrastructure/integrations/backup");
       const result = await backupDevice(input.deviceId);
       if (!result.success) {
         throw new TRPCError({
@@ -102,7 +102,7 @@ export const deviceBackupRouter = router({
   backupAll: localAdminProcedure
     .use(auditMiddleware)
     .mutation(async () => {
-      const { backupAllSwitches } = await import("../backup");
+      const { backupAllSwitches } = await import("../infrastructure/integrations/backup");
       return await backupAllSwitches();
     }),
 
@@ -110,7 +110,7 @@ export const deviceBackupRouter = router({
    * Lista todos os switches com suas configurações de backup
    */
   list: localProcedure.query(async () => {
-    const { listBackupDevices } = await import("../backup");
+    const { listBackupDevices } = await import("../infrastructure/integrations/backup");
     return await listBackupDevices();
   }),
 
@@ -120,7 +120,7 @@ export const deviceBackupRouter = router({
   getConfig: localProcedure
     .input(z.object({ deviceId: z.number().int().positive() }))
     .query(async ({ input }) => {
-      const { getBackupConfig } = await import("../backup");
+      const { getBackupConfig } = await import("../infrastructure/integrations/backup");
       return await getBackupConfig(input.deviceId);
     }),
 

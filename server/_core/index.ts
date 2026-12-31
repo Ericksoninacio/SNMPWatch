@@ -17,7 +17,7 @@ import { startPollingWorker } from "../infrastructure/workers/polling";
 import { startGlpiSyncWorker } from "../infrastructure/integrations/glpi/glpiSync";
 import { startEnvironmentAlertWorker } from "../infrastructure/workers/environmentAlerts";
 import { serveStatic, setupVite } from "./vite";
-import { registerAgentRoutes } from "../agent";
+import { registerAgentRoutes } from "../infrastructure/integrations/agent/agent";
 import { registerServerNetworkRoutes } from "../serverNetworkRoutes";
 import { warmUpPublicIpCache } from "../infrastructure/integrations/networkInfo";
 import { sdk } from "./sdk";
