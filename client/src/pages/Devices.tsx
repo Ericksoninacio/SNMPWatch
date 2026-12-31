@@ -1,6 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import {
-  blankDeviceForm,
   DeviceDialog,
   typeOptions,
   type DeviceFormState,
@@ -477,7 +476,6 @@ export default function Devices({
   deviceTypeFilter?: DeviceTypeFilter;
 }) {
   const [location, setLocation] = useLocation();
-  const isNewDeviceRoute = location.split("?")[0] === "/dispositivos/novo";
   const now = useNowTick(10_000);
   const query = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 15000,
@@ -711,24 +709,11 @@ export default function Devices({
                 : deviceTypeFilter === "other"
                   ? "other"
                   : "ups";
-  useEffect(() => {
-    if (!isNewDeviceRoute) return;
-    setDialog({
-      form: { ...blankDeviceForm(), deviceType: newDeviceType },
-    });
-  }, [isNewDeviceRoute, newDeviceType]);
-  const closeDialog = () => {
-    setDialog(null);
-    if (isNewDeviceRoute) setLocation("/dispositivos");
-  };
+  const closeDialog = () => setDialog(null);
   const openNewDevice = () => {
-    if (deviceTypeFilter === "all") {
-      setLocation("/dispositivos/novo");
-      return;
-    }
-    setDialog({
-      form: { ...blankDeviceForm(), deviceType: newDeviceType },
-    });
+    const query =
+      deviceTypeFilter === "all" ? "" : `?tipo=${encodeURIComponent(newDeviceType)}`;
+    setLocation(`/dispositivos/novo${query}`);
   };
   const inventoryLabel = isPrinterModule ? "cadastradas" : "cadastrados";
   const refreshDevice = trpc.devices.refresh.useMutation({

@@ -9,67 +9,19 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  buildDevicePayload,
+  snmpCommunityPresets,
+  typeOptions,
+  type DeviceFormState,
+} from "@/lib/deviceForm";
 import { trpc } from "@/lib/trpc";
 import { TestTube2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-export const typeOptions = [
-  ["printer", "Impressora"],
-  ["network", "Switch"],
-  ["router", "Roteador"],
-  ["access_point", "Access point"],
-  ["ups", "Nobreak"],
-  ["server", "Servidor"],
-  ["hyper_v", "Hyper-V"],
-  ["vmware", "VMware"],
-  ["desktop", "Desktop"],
-  ["notebook", "Notebook"],
-  ["qemu", "QEMU"],
-  ["docking_station", "Docking Station"],
-  ["rack_mount_chassis", "Rack Mount Chassis"],
-  ["facial", "iDFace Facial"],
-  ["thermostat", "Termostato"],
-  ["other", "Outro dispositivo"],
-] as const;
-
-const snmpCommunityPresets = ["public", "zabbix"] as const;
-
-export type DeviceFormState = {
-  name: string;
-  ipAddress: string;
-  port: string;
-  deviceType: string;
-  snmpVersion: "v1" | "v2c";
-  snmpCommunity: string;
-  snmpProfileMode: "automatic" | "manual";
-  manualSnmpProfileKey: string;
-  manufacturer: string;
-  model: string;
-  location: string;
-  department: string;
-  topologyRole: "automatic" | "core" | "access_point" | "wireless_client";
-  ignoreAlerts: boolean;
-  monitoringIntervalSec: string;
-};
-
-export const blankDeviceForm = (): DeviceFormState => ({
-  name: "",
-  ipAddress: "",
-  port: "161",
-  deviceType: "ups",
-  snmpVersion: "v2c",
-  snmpCommunity: "public",
-  snmpProfileMode: "automatic",
-  manualSnmpProfileKey: "",
-  manufacturer: "",
-  model: "",
-  location: "",
-  department: "",
-  topologyRole: "automatic",
-  ignoreAlerts: false,
-  monitoringIntervalSec: "300",
-});
+export { blankDeviceForm, typeOptions } from "@/lib/deviceForm";
+export type { DeviceFormState } from "@/lib/deviceForm";
 
 export function DeviceDialog({
   state,
@@ -116,44 +68,7 @@ export function DeviceDialog({
     onSuccess: onSaved,
     onError: error => toast.error(error.message),
   });
-  const basePayload = {
-    name: form.name,
-    ipAddress: form.ipAddress,
-    port: Number(form.port),
-    deviceType: form.deviceType as
-      | "printer"
-      | "network"
-      | "router"
-      | "access_point"
-      | "ups"
-      | "server"
-      | "facial"
-      | "thermostat"
-      | "other",
-    snmpVersion: form.snmpVersion,
-    snmpProfileMode: form.snmpProfileMode,
-    manualSnmpProfileKey:
-      form.snmpProfileMode === "manual" && form.manualSnmpProfileKey
-        ? form.manualSnmpProfileKey
-        : null,
-    manufacturer: form.manufacturer || undefined,
-    model: form.model || undefined,
-    location: form.location || undefined,
-    department: form.department || undefined,
-    topologyRole: form.topologyRole,
-    ignoreAlerts: form.ignoreAlerts,
-    monitoringIntervalSec: Number(form.monitoringIntervalSec),
-  };
-  const createPayload = {
-    ...basePayload,
-    snmpCommunity: form.snmpCommunity.trim(),
-  };
-  const editPayload = {
-    ...basePayload,
-    ...(form.snmpCommunity.trim()
-      ? { snmpCommunity: form.snmpCommunity.trim() }
-      : {}),
-  };
+  const { createPayload, editPayload } = buildDevicePayload(form);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (state.id) edit.mutate({ id: state.id, ...editPayload });

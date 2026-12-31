@@ -2,6 +2,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import Devices from "@/pages/Devices";
+import NewDevice from "@/pages/NewDevice";
 import Home from "@/pages/Home";
 import Groups from "@/pages/Groups";
 import NetworkRanges from "@/pages/NetworkRanges";
@@ -60,9 +61,7 @@ function Router() {
       <Route path="/assistencia">
         <Assistencia />
       </Route>
-      <Route path="/dispositivos/novo">
-        <Devices />
-      </Route>
+      <Route path="/dispositivos/novo" component={NewDevice} />
       <Route path="/dispositivos">
         <Devices />
       </Route>
