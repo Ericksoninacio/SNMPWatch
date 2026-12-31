@@ -19,7 +19,7 @@ import { startEnvironmentAlertWorker } from "../environmentAlerts";
 import { serveStatic, setupVite } from "./vite";
 import { registerAgentRoutes } from "../agent";
 import { registerServerNetworkRoutes } from "../serverNetworkRoutes";
-import { warmUpPublicIpCache } from "../networkInfo";
+import { warmUpPublicIpCache } from "../infrastructure/integrations/networkInfo";
 import { sdk } from "./sdk";
 import {
   resolveSafeWhatsAppMediaFile,

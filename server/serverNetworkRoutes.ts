@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { getServerNetworkInfo, refreshServerNetworkInfo } from "./networkInfo";
+import { getServerNetworkInfo, refreshServerNetworkInfo } from "./infrastructure/integrations/networkInfo";
 import { sdk } from "./_core/sdk";
 
 /**

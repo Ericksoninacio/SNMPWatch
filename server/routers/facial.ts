@@ -1,6 +1,6 @@
 import { router } from "../_core/trpc";
 import { getDeviceById } from "../db";
-import { openIdFaceDoor } from "../idface";
+import { openIdFaceDoor } from "../infrastructure/integrations/idface";
 import { z } from "zod";
 import { auditMiddleware, localProcedure } from "./shared";
 
