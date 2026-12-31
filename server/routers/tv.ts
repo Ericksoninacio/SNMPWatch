@@ -1,7 +1,7 @@
 import { publicProcedure, router } from "../_core/trpc";
 import { countGlpiConnectivity, getOverview, listAlerts } from "../db";
-import { getShiftOverview } from "../shifts";
-import { buildTvSummary, getTvEnvironment, getTvUpsStatus } from "../tv";
+import { getShiftOverview } from "../services/shifts";
+import { buildTvSummary, getTvEnvironment, getTvUpsStatus } from "../services/tv";
 
 export const tvRouter = router({
   summary: publicProcedure.query(async () => {

@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { users, InsertUser } from "../../../drizzle/schema";
-import { hashPassword } from "../../passwords";
+import { hashPassword } from "../../services/passwords";
 import { getDb } from "./core";
 
 export async function upsertUser(user: InsertUser): Promise<void> {

@@ -1,5 +1,5 @@
 import { router } from "../_core/trpc";
-import { addShiftCoverage, addVacation, createWorkShift, deleteWorkShift, getShiftOverview, removeShiftCoverage, removeVacation, setEmployeeShift, setShiftDayStatus, toISODateLocal, updateWorkShift } from "../shifts";
+import { addShiftCoverage, addVacation, createWorkShift, deleteWorkShift, getShiftOverview, removeShiftCoverage, removeVacation, setEmployeeShift, setShiftDayStatus, toISODateLocal, updateWorkShift } from "../services/shifts";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure, localProcedure, shiftTimeSchema } from "./shared";

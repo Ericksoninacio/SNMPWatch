@@ -10,8 +10,8 @@ import {
   type UserShiftDay,
   type UserVacation,
   type WorkShift,
-} from "../drizzle/schema";
-import { getDb } from "./db";
+} from "../../drizzle/schema";
+import { getDb } from "../db";
 
 /** Status de um dia da semana na escala do funcionário. */
 export type ShiftDayStatus = "work" | "home" | "off";

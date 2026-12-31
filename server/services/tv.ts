@@ -6,12 +6,12 @@
  * são informação operacional não sensível e ajudam a identificar o problema.
  */
 import { asc, eq, inArray } from "drizzle-orm";
-import { deviceMetrics, devices } from "../drizzle/schema";
+import { deviceMetrics, devices } from "../../drizzle/schema";
 import {
   getDb,
   getEnvironmentAlertSettings,
   listEnvironmentReadings,
-} from "./db";
+} from "../db";
 import {
   parseAlertInterfaces,
   type AlertInterfaceDetail,

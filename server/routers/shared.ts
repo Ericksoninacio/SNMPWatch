@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { adminProcedure, protectedProcedure, t } from "../_core/trpc";
-import { auditInfo } from "../auditTrail";
-import { recordAudit } from "../security";
+import { auditInfo } from "../services/auditTrail";
+import { recordAudit } from "../services/security";
 
 export const deviceTypeSchema = z.enum([
   "printer",

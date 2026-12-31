@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { appRouter } from "./routers";
-import { closeDb, getDb } from "./db";
+import { appRouter } from "../routers";
+import { closeDb, getDb } from "../db";
 import { hashPassword } from "./passwords";
-import type { TrpcContext } from "./_core/context";
+import type { TrpcContext } from "../_core/context";
 import {
   decryptSecret,
   enableTwoFactor,
@@ -17,7 +17,7 @@ import {
   totpCode,
   verifyTotp,
 } from "./security";
-import { users } from "../drizzle/schema";
+import { users } from "../../drizzle/schema";
 
 const testDatabasePath = `/tmp/snmpwatch-2fa-test-${process.pid}.sqlite`;
 const previousDatabasePath = process.env.SQLITE_DATABASE_PATH;

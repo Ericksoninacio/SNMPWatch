@@ -7,7 +7,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
-import { getDb } from "./db";
+import { getDb } from "../db";
 import {
   authSessions,
   loginAttempts,
@@ -15,7 +15,7 @@ import {
   securityAuditLogs,
   userTwoFactor,
   users,
-} from "../drizzle/schema";
+} from "../../drizzle/schema";
 
 const SECURITY_KEY = createHash("sha256")
   .update(

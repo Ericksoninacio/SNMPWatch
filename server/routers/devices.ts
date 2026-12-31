@@ -1,7 +1,7 @@
 import { router } from "../_core/trpc";
 import { getComputerAnalytics, listDeviceAuditSnapshots, listDeviceMetricSnapshots } from "../infrastructure/integrations/agent/agentDb";
 import { createDevice, deleteDevice, getDeviceById, getPrinterCollectionState, getWindowsComputerOverview, listDeviceMetrics, listDevices, listEnvironmentMetricHistory, listInterfaceMetricHistory, listNetworkTrafficSummaries, listTopologyGraph, recordDeviceCheck, replaceDeviceMetrics, replaceTopology, resolveOperationalAlert, updateDevice, upsertPrinterCollectionState } from "../db";
-import { runDiagnostic } from "../diagnostics";
+import { runDiagnostic } from "../infrastructure/integrations/diagnostics";
 import { inferManufacturer, pollDevice, testSnmpConnection } from "../infrastructure/integrations/snmp/snmp";
 import { collectNetworkLocator } from "../infrastructure/integrations/snmp/snmpLocator";
 import { BUILTIN_SNMP_PROFILES } from "../domain/snmpProfiles";

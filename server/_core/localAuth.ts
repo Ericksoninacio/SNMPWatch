@@ -3,8 +3,8 @@ import { and, eq, isNull, gt } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
 import { getUserByUsername, getDb } from "../db";
 import { authSessions } from "../../drizzle/schema";
-import { verifyPassword } from "../passwords";
-import { getTwoFactor, decryptSecret, verifyTotp, consumeTotp, consumeRecoveryCode } from "../security";
+import { verifyPassword } from "../services/passwords";
+import { getTwoFactor, decryptSecret, verifyTotp, consumeTotp, consumeRecoveryCode } from "../services/security";
 
 export const LOCAL_COOKIE_NAME = "snmpwatch_local_session";
 const SESSION_MS = 8 * 60 * 60 * 1000;
