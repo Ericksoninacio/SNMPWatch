@@ -2,7 +2,7 @@ import { router } from "../_core/trpc";
 import { getEnvironmentAlertSettings, saveEnvironmentAlertSettings } from "../infrastructure/repositories/environment";
 
 import { listEnvironmentAlertTargets, normalizeEnvironmentAlertTarget } from "../infrastructure/workers/environmentAlerts";
-import { whatsappService } from "../whatsapp/service";
+import { whatsappService } from "../infrastructure/integrations/whatsapp/service";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware, localAdminProcedure, localProcedure } from "./shared";

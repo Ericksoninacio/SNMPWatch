@@ -1,10 +1,10 @@
 import { normalizeBrazilianAlertPhone, normalizeBrazilianPhone } from "./domain/phone";
-import { toWhatsAppJid } from "./whatsapp/service";
+import { toWhatsAppJid } from "./infrastructure/integrations/whatsapp/service";
 import { describe, expect, it } from "vitest";
 import {
   isEligibleForWhatsAppAlert,
   type WhatsAppAlertRecipient,
-} from "./whatsapp/alerts";
+} from "./infrastructure/integrations/whatsapp/alerts";
 
 const baseUser: WhatsAppAlertRecipient = {
   id: 1,

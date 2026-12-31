@@ -19,7 +19,7 @@ import {
   toWhatsAppJid,
   toWhatsAppMessageKey,
   toPersistedWhatsAppMessage,
-} from "./whatsapp/service";
+} from "./infrastructure/integrations/whatsapp/service";
 
 describe("WhatsApp formatting and validation", () => {
   it("normalizes a Brazilian phone number to digits with country code", () => {
@@ -567,7 +567,7 @@ describe("Baileys SQLite auth state", () => {
 describe("WhatsApp safe media file resolution", () => {
   let temporaryDirectory: string;
   let mediaDirectory: string;
-  let resolveSafeWhatsAppMediaFile: typeof import("./whatsapp/service").resolveSafeWhatsAppMediaFile;
+  let resolveSafeWhatsAppMediaFile: typeof import("./infrastructure/integrations/whatsapp/service").resolveSafeWhatsAppMediaFile;
   let createWhatsAppMessage: typeof import("./infrastructure/repositories/whatsapp").createWhatsAppMessage;
   let findWhatsAppMessageByWaId: typeof import("./infrastructure/repositories/whatsapp").findWhatsAppMessageByWaId;
   let markWhatsAppMessageDeletedByWaId: typeof import("./infrastructure/repositories/whatsapp").markWhatsAppMessageDeletedByWaId;
@@ -645,7 +645,7 @@ describe("WhatsApp safe media file resolution", () => {
       recordWhatsAppContactSync,
     } = await import("./infrastructure/repositories/whatsapp"));
     ({ closeDb } = await import("./infrastructure/repositories/core"));
-    ({ resolveSafeWhatsAppMediaFile } = await import("./whatsapp/service"));
+    ({ resolveSafeWhatsAppMediaFile } = await import("./infrastructure/integrations/whatsapp/service"));
   });
 
   afterAll(() => {

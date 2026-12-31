@@ -8,7 +8,7 @@ import {
   type TopologyCollection,
 } from "../integrations/snmp/snmp";
 import { checkHostReachable, type HostReachability } from "../integrations/reachability";
-import { notifyWhatsAppUsers } from "../../whatsapp/alerts";
+import { notifyWhatsAppUsers } from "../integrations/whatsapp/alerts";
 import {
   evaluateMetricAlerts,
   evaluateTopologyAlert,

@@ -15,8 +15,8 @@ import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { convertWebmOpusToOgg } from "@shared/webmToOgg";
-import { maskPhone } from "../domain/phone";
-import { createIncomingWhatsAppMessage, createWhatsAppMessage, findWhatsAppMessageByWaId, getWhatsAppContactByPhone, getWhatsAppContactSyncState, getWhatsAppMessageById, listWhatsAppContacts, listWhatsAppMessages, markWhatsAppMessageDeletedByWaId, recordWhatsAppContactSync, updateWhatsAppMessage, updateWhatsAppMessageMediaByWaId, updateWhatsAppMessageReactionsByWaId, updateWhatsAppMessageStatusById, upsertWhatsAppContacts } from "../infrastructure/repositories/whatsapp";
+import { maskPhone } from "../../../domain/phone";
+import { createIncomingWhatsAppMessage, createWhatsAppMessage, findWhatsAppMessageByWaId, getWhatsAppContactByPhone, getWhatsAppContactSyncState, getWhatsAppMessageById, listWhatsAppContacts, listWhatsAppMessages, markWhatsAppMessageDeletedByWaId, recordWhatsAppContactSync, updateWhatsAppMessage, updateWhatsAppMessageMediaByWaId, updateWhatsAppMessageReactionsByWaId, updateWhatsAppMessageStatusById, upsertWhatsAppContacts } from "../../repositories/whatsapp";
 
 
 export type WhatsAppConnectionStatus =

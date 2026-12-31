@@ -5,7 +5,7 @@ import { listWhatsAppGroupConversationIds } from "../repositories/whatsapp";
 import {
   normalizeWhatsAppConversationId,
   whatsappService,
-} from "../../whatsapp/service";
+} from "../integrations/whatsapp/service";
 
 export type EnvironmentReadingInput = {
   deviceName: string | null;

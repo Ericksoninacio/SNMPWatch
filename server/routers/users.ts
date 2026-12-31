@@ -5,7 +5,7 @@ import { encryptGlpiSecret } from "../infrastructure/integrations/glpi/glpi";
 import { hashPassword } from "../services/passwords";
 import { isValidBrazilianPhone, normalizeBrazilianAlertPhone, normalizeBrazilianPhone } from "../domain/phone";
 import { createRecoveryCodes, decryptSecret, enableTwoFactor, generateTotpSecret, getTwoFactor, recordAudit, saveTwoFactorSecret, verifyTotp } from "../services/security";
-import { whatsappService } from "../whatsapp/service";
+import { whatsappService } from "../infrastructure/integrations/whatsapp/service";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware } from "./shared";

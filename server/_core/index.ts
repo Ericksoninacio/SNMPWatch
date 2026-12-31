@@ -23,7 +23,7 @@ import { sdk } from "./sdk";
 import {
   resolveSafeWhatsAppMediaFile,
   whatsappService,
-} from "../whatsapp/service";
+} from "../infrastructure/integrations/whatsapp/service";
 
 async function runDatabaseMigrations() {
   const db = await getDb();

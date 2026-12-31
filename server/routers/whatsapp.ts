@@ -2,7 +2,7 @@ import { router } from "../_core/trpc";
 import { getDb } from "../infrastructure/repositories/core";
 import { resetWhatsAppData } from "../infrastructure/repositories/whatsapp";
 
-import { whatsappService } from "../whatsapp/service";
+import { whatsappService } from "../infrastructure/integrations/whatsapp/service";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { z } from "zod";

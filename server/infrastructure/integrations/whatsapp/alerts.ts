@@ -1,7 +1,7 @@
-import { listUsers } from "../infrastructure/repositories/users";
+import { listUsers } from "../../repositories/users";
 
-import { isLocalUserLoggedIn } from "../_core/localAuth";
-import { isValidBrazilianPhone, normalizeBrazilianAlertPhone } from "../domain/phone";
+import { isLocalUserLoggedIn } from "../../../_core/localAuth";
+import { isValidBrazilianPhone, normalizeBrazilianAlertPhone } from "../../../domain/phone";
 import { whatsappService } from "./service";
 
 export type WhatsAppAlertRecipient = {
