@@ -102,7 +102,20 @@ export async function migrateGroqAiSettingsToProviders() {
     .where(eq(aiProviders.provider, "groq"))
     .limit(1);
   if (existing.length > 0) return;
-  const legacy = await db.select().from(groqAiSettings).limit(1);
+  // A tabela legada `groqAiSettings` não faz parte do schema atual (foi
+  // substituída por `aiProviders`); acessamos via SQL cru para não acoplar o
+  // modelo de domínio a uma tabela que só existe para migração de dados.
+  const legacy = await db.all<{
+    apiBaseUrl: string;
+    model: string;
+    apiTokenEncrypted: string | null;
+    temperature: number;
+    maxCompletionTokens: number;
+    enabled: boolean;
+    requestCount: number | null;
+    lastRequestAt: Date | null;
+    lastError: string | null;
+  }>(sql`SELECT * FROM groqAiSettings LIMIT 1`);
   const row = legacy[0];
   if (!row) return;
   await db.insert(aiProviders).values({
