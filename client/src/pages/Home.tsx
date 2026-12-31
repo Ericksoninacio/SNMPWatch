@@ -1,4 +1,8 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import {
+  blankDeviceForm,
+  DeviceDialog,
+} from "@/components/DeviceDialog";
 import { ShiftTodayCard } from "@/components/ShiftTodayCard";
 import { KPIStrip, StatusStrip } from "@/components/KPIStrip";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +46,7 @@ import {
   Wind,
   Zap,
 } from "lucide-react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
@@ -132,6 +137,8 @@ type RecurringAlertItem = {
 export default function Home() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
+  const utils = trpc.useUtils();
+  const [deviceDialogOpen, setDeviceDialogOpen] = useState(false);
   const now = useNowTick(10_000);
   const summaryQuery = trpc.overview.summary.useQuery(undefined, {
     enabled: Boolean(user),
@@ -697,7 +704,7 @@ export default function Home() {
                 ))}
               </div>
             ) : recentDevices.length === 0 ? (
-              <EmptyInventory onAdd={() => setLocation("/dispositivos")} />
+              <EmptyInventory onAdd={() => setDeviceDialogOpen(true)} />
             ) : (
               <div className="divide-y divide-border">
                 {recentDevices.map(device => (
@@ -734,6 +741,18 @@ export default function Home() {
           </CardContent>
         </Card>
       </section>
+      {deviceDialogOpen && (
+        <DeviceDialog
+          state={{ form: blankDeviceForm() }}
+          onClose={() => setDeviceDialogOpen(false)}
+          onSaved={() => {
+            setDeviceDialogOpen(false);
+            void utils.devices.list.invalidate();
+            void utils.overview.summary.invalidate();
+            void utils.alerts.list.invalidate();
+          }}
+        />
+      )}
     </DashboardLayout>
   );
 }
