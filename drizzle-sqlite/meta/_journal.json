@@ -232,13 +232,6 @@
       "when": 1798440000000,
       "tag": "0032_ai_providers",
       "breakpoints": true
-    },
-    {
-      "idx": 33,
-      "version": "7",
-      "when": 1798500000000,
-      "tag": "0033_device_backup_ssh",
-      "breakpoints": true
     }
   ]
 }
