@@ -29,6 +29,7 @@ CREATE TABLE `shiftCoverages` (
   `coverUserId` integer NOT NULL,
   `coveredUserId` integer NOT NULL,
   `weekday` integer NOT NULL,
+  `coverageType` text DEFAULT 'replace' NOT NULL,
   `createdAt` integer DEFAULT (unixepoch() * 1000) NOT NULL,
   FOREIGN KEY (`coverUserId`) REFERENCES `users`(`id`) ON DELETE cascade,
   FOREIGN KEY (`coveredUserId`) REFERENCES `users`(`id`) ON DELETE cascade

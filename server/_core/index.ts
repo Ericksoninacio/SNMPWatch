@@ -12,6 +12,7 @@ import {
   getDb,
   migrateGroqAiSettingsToProviders,
 } from "../db";
+import { ensureSchemaCompatibility } from "../infrastructure/schemaCompatibility";
 import { startPollingWorker } from "../polling";
 import { startGlpiSyncWorker } from "../glpiSync";
 import { startEnvironmentAlertWorker } from "../environmentAlerts";
@@ -31,6 +32,7 @@ async function runDatabaseMigrations() {
   await migrate(db, {
     migrationsFolder: path.resolve(process.cwd(), "drizzle-sqlite"),
   });
+  await ensureSchemaCompatibility(db);
   await ensureLocalAdmin();
   await migrateGroqAiSettingsToProviders();
   console.log("[Database] Migrações aplicadas");

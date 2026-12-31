@@ -239,6 +239,13 @@
       "when": 1798500000000,
       "tag": "0033_device_backup_ssh",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798500000001,
+      "tag": "0034_conversation_participants",
+      "breakpoints": true
     }
   ]
 }
