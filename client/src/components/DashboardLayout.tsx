@@ -871,7 +871,11 @@ function DashboardLayoutContent({
                   )}
                   <SidebarMenu className="px-2">
                     {filteredItems.map(item => {
-                      const isActive = location === item.path;
+                      const isActive =
+                        location === item.path ||
+                        location.startsWith(`${item.path}?`) ||
+                        (item.path !== "/" &&
+                          location.startsWith(`${item.path}/`));
                       const badgeCount =
                         item.path === "/alertas"
                           ? criticalAlertsCount

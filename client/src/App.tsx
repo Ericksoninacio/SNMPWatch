@@ -60,6 +60,9 @@ function Router() {
       <Route path="/assistencia">
         <Assistencia />
       </Route>
+      <Route path="/dispositivos/novo">
+        <Devices />
+      </Route>
       <Route path="/dispositivos">
         <Devices />
       </Route>

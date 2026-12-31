@@ -476,7 +476,8 @@ export default function Devices({
 }: {
   deviceTypeFilter?: DeviceTypeFilter;
 }) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
+  const isNewDeviceRoute = location.split("?")[0] === "/dispositivos/novo";
   const now = useNowTick(10_000);
   const query = trpc.devices.list.useQuery(undefined, {
     refetchInterval: 15000,
@@ -710,6 +711,25 @@ export default function Devices({
                 : deviceTypeFilter === "other"
                   ? "other"
                   : "ups";
+  useEffect(() => {
+    if (!isNewDeviceRoute) return;
+    setDialog({
+      form: { ...blankDeviceForm(), deviceType: newDeviceType },
+    });
+  }, [isNewDeviceRoute, newDeviceType]);
+  const closeDialog = () => {
+    setDialog(null);
+    if (isNewDeviceRoute) setLocation("/dispositivos");
+  };
+  const openNewDevice = () => {
+    if (deviceTypeFilter === "all") {
+      setLocation("/dispositivos/novo");
+      return;
+    }
+    setDialog({
+      form: { ...blankDeviceForm(), deviceType: newDeviceType },
+    });
+  };
   const inventoryLabel = isPrinterModule ? "cadastradas" : "cadastrados";
   const refreshDevice = trpc.devices.refresh.useMutation({
     onSuccess: data => {
@@ -773,14 +793,7 @@ export default function Devices({
                 </Button>
               )}
               <Button
-                onClick={() =>
-                  setDialog({
-                    form: {
-                      ...blankDeviceForm(),
-                      deviceType: newDeviceType,
-                    },
-                  })
-                }
+                onClick={openNewDevice}
                 className="h-10 w-full rounded-xl bg-primary px-4 text-white hover:bg-primary/90 sm:w-auto"
               >
                 <Plus className="mr-2 h-4 w-4" />
@@ -1121,9 +1134,9 @@ export default function Devices({
       {dialog && (
         <DeviceDialog
           state={dialog}
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
           onSaved={() => {
-            setDialog(null);
+            closeDialog();
             void utils.devices.list.invalidate();
             void utils.overview.summary.invalidate();
           }}
