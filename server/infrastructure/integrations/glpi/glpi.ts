@@ -311,6 +311,68 @@ export async function listGlpiComputers(input: {
           // Ignora erro de usuário
         }
       }
+
+      // 5. Busca comentários
+      try {
+        type CommentRow = { comment?: string };
+        const commentData = await glpiRequest<CommentRow>(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Computer/${computer.id}`
+        );
+        if (commentData.comment) {
+          comp.comment = commentData.comment;
+        }
+      } catch {
+        // Ignora erro de comentário
+      }
+
+      // 6. Busca contagem de softwares
+      try {
+        type SoftwareRow = { id?: number };
+        const swData = await glpiRequest<SoftwareRow[] | { data?: SoftwareRow[] }>(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Computer/${computer.id}/Software?range=0-9999`
+        );
+        const softwareList = collectionRows(swData);
+        comp.softwareCount = softwareList.length;
+      } catch {
+        // Ignora erro de softwares
+      }
+
+      // 7. Busca contagem de portas de rede
+      try {
+        type NetworkPortRow = { id?: number };
+        const npData = await glpiRequest<NetworkPortRow[] | { data?: NetworkPortRow[] }>(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Computer/${computer.id}/NetworkPort?range=0-9999`
+        );
+        const networkPorts = collectionRows(npData);
+        comp.networkPortsCount = networkPorts.length;
+      } catch {
+        // Ignora erro de portas de rede
+      }
+
+      // 8. Busca todos os IPs (já buscamos acima, mas guardamos a lista completa)
+      // A lista de IPs já está em comp.ipaddress (string), mas vamos guardar a lista também
+      try {
+        type IpRow = { ipnetworks_id?: string; completename?: string; itemtype?: string; name?: string };
+        const ipData = await glpiRequest<IpRow[] | { data?: IpRow[] }>(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Computer/${computer.id}/IPNetwork?range=0-50`
+        );
+        const ips = collectionRows(ipData);
+        comp.ipAddresses = ips.map(ip => ip.name || ip.completename || "").filter(Boolean);
+      } catch {
+        // Ignora erro de IPs
+      }
     });
     
     await Promise.all(detailPromises);
@@ -366,6 +428,11 @@ export type ImportedGlpiComputer = {
   uuid: string | null;
   dateCreation: string | null;
   isDynamic: number | null;
+  // Campos adicionais do GLPI
+  comment: string | null;
+  softwareCount: number | null;
+  networkPortsCount: number | null;
+  ipAddresses: string[] | null;
 };
 
 function textField(value: unknown) {
@@ -495,5 +562,10 @@ export function mapGlpiComputer(
     uuid: textField(row.uuid),
     dateCreation: textField(row.date_creation),
     isDynamic: typeof row.is_dynamic === "number" ? row.is_dynamic : null,
+    // Campos adicionais do GLPI
+    comment: textField(row.comment),
+    softwareCount: typeof row.softwareCount === "number" ? row.softwareCount : null,
+    networkPortsCount: typeof row.networkPortsCount === "number" ? row.networkPortsCount : null,
+    ipAddresses: Array.isArray(row.ipAddresses) ? row.ipAddresses : null,
   };
 }

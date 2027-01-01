@@ -306,6 +306,11 @@ export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
     glpiUuid: input.uuid,
     glpiDateCreation: input.dateCreation,
     glpiIsDynamic: input.isDynamic,
+    // Campos adicionais do GLPI
+    glpiComment: input.comment,
+    glpiSoftwareCount: input.softwareCount,
+    glpiNetworkPortsCount: input.networkPortsCount,
+    glpiIpAddresses: input.ipAddresses ? JSON.stringify(input.ipAddresses) : null,
   };
   if (current[0]) {
     await db.update(devices).set(values).where(eq(devices.id, current[0].id));

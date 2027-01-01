@@ -180,6 +180,11 @@ export const devices = sqliteTable("devices", {
   glpiUuid: text("glpiUuid"),
   glpiDateCreation: text("glpiDateCreation"),
   glpiIsDynamic: integer("glpiIsDynamic"),
+  // Campos adicionais do GLPI
+  glpiComment: text("glpiComment"),
+  glpiSoftwareCount: integer("glpiSoftwareCount"),
+  glpiNetworkPortsCount: integer("glpiNetworkPortsCount"),
+  glpiIpAddresses: text("glpiIpAddresses"), // JSON array de IPs
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)
