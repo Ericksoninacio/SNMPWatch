@@ -1,4 +1,4 @@
-import { adminProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { createLocalUser, getUserById, listUsers, updateLocalUser, updateUserRole } from "../infrastructure/repositories/users";
 
 import { encryptGlpiSecret } from "../infrastructure/integrations/glpi/glpi";
@@ -10,11 +10,26 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditMiddleware } from "./shared";
 
+function assertCanManageUser(
+  actor: { id: number; role: "user" | "admin" },
+  targetUserId: number
+) {
+  if (actor.role !== "admin" && actor.id !== targetUserId) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Você só pode acessar ou editar seu próprio usuário",
+    });
+  }
+}
+
 export const usersRouter = router({
-  list: adminProcedure.query(() => listUsers()),
-  twoFactorSetup: adminProcedure
+  list: protectedProcedure.query(({ ctx }) =>
+    ctx.user.role === "admin" ? listUsers() : listUsers(ctx.user.id)
+  ),
+  twoFactorSetup: protectedProcedure
     .input(z.object({ userId: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
+      assertCanManageUser(ctx.user, input.userId);
       const target = await getUserById(input.userId);
       if (!target)
         throw new TRPCError({
@@ -36,7 +51,7 @@ export const usersRouter = router({
         otpauthUrl: `otpauth://totp/SNMPWatch:${encodeURIComponent(target.username || String(target.id))}?secret=${secret}&issuer=SNMPWatch`,
       };
     }),
-  twoFactorConfirm: adminProcedure
+  twoFactorConfirm: protectedProcedure
     .input(
       z.object({
         userId: z.number().int().positive(),
@@ -44,6 +59,7 @@ export const usersRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      assertCanManageUser(ctx.user, input.userId);
       const target = await getUserById(input.userId);
       if (!target)
         throw new TRPCError({
@@ -116,9 +132,10 @@ export const usersRouter = router({
           : null,
       })
     ),
-  testWhatsApp: adminProcedure
+  testWhatsApp: protectedProcedure
     .input(z.object({ userId: z.number().int().positive() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      assertCanManageUser(ctx.user, input.userId);
       const user = await getUserById(input.userId);
       if (
         !user ||
@@ -155,7 +172,7 @@ export const usersRouter = router({
         });
       return updateUserRole(input.userId, input.role);
     }),
-  update: adminProcedure
+  update: protectedProcedure
     .use(auditMiddleware)
     .input(
       z.object({
@@ -183,6 +200,32 @@ export const usersRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const isAdmin = ctx.user.role === "admin";
+      if (!isAdmin) {
+        assertCanManageUser(ctx.user, input.userId);
+        const current = await getUserById(input.userId);
+        if (!current)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Usuário não encontrado",
+          });
+        await updateLocalUser({
+          userId: input.userId,
+          username: input.username,
+          name: input.name,
+          email: input.email ? input.email.toLowerCase() : null,
+          // Perfil, status e vínculo GLPI só podem ser alterados por
+          // administradores; o assistente edita apenas os próprios dados.
+          role: current.role,
+          isActive: Boolean(current.isActive),
+          phone: input.phone ? normalizeBrazilianPhone(input.phone) : null,
+          whatsappAlerts: input.whatsappAlerts,
+          passwordHash: input.password
+            ? await hashPassword(input.password)
+            : undefined,
+        });
+        return { success: true as const };
+      }
       if (input.userId === ctx.user.id && !input.isActive)
         throw new TRPCError({
           code: "FORBIDDEN",

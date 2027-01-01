@@ -531,8 +531,9 @@ function UsersSkeletonRows() {
 
 export default function Users() {
   const me = trpc.auth.me.useQuery();
+  const isAdminViewer = me.data?.role === "admin";
   const users = trpc.users.list.useQuery(undefined, {
-    enabled: me.data?.role === "admin",
+    enabled: Boolean(me.data),
   });
   const utils = trpc.useUtils();
 
@@ -876,9 +877,13 @@ export default function Users() {
       <PageHeader
         kicker="Controle de acesso"
         title="Usuários e permissões"
-        description="Administre o acesso ao SNMPWatch, a adoção de 2FA, os canais de alerta e o estado operacional das contas."
+        description={
+          isAdminViewer
+            ? "Administre o acesso ao SNMPWatch, a adoção de 2FA, os canais de alerta e o estado operacional das contas."
+            : "Atualize seus dados de acesso, contato, canais de alerta e autenticação em dois fatores."
+        }
         actions={
-          me.data?.role === "admin" ? (
+          isAdminViewer ? (
             <>
               <Button
                 variant="outline"
@@ -918,23 +923,9 @@ export default function Users() {
             </p>
           </CardContent>
         </Card>
-      ) : me.data.role !== "admin" ? (
-        <Card className="rounded-2xl border-border bg-card shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
-              <ShieldAlert className="h-5 w-5" />
-            </div>
-            <p className="text-base font-semibold text-foreground">
-              Acesso restrito a administradores
-            </p>
-            <p className="max-w-md text-sm text-muted-foreground">
-              Seu usuário não possui permissão de administrador para acessar a
-              gestão de contas.
-            </p>
-          </CardContent>
-        </Card>
       ) : (
         <div className="flex flex-col gap-[var(--section-gap)]">
+          {isAdminViewer && (
           <div
             className="flex w-fit items-center gap-1 rounded-xl border border-border bg-card p-1 shadow-sm"
             role="tablist"
@@ -969,11 +960,13 @@ export default function Users() {
               Escalas
             </button>
           </div>
+          )}
 
-          {activeTab === "escalas" ? (
+          {activeTab === "escalas" && isAdminViewer ? (
             <ShiftsPanel />
           ) : (
             <>
+              {isAdminViewer && (
               <section
                 aria-label="Resumo de usuários"
                 className="grid gap-[var(--card-gap)] sm:grid-cols-2 xl:grid-cols-4"
@@ -1042,6 +1035,7 @@ export default function Users() {
                   onClick={() => setWhatsappOnly(prev => !prev)}
                 />
               </section>
+              )}
 
               {/* Modal de criação */}
               <Dialog
@@ -1112,13 +1106,15 @@ export default function Users() {
                           autoComplete="off"
                         />
                       </label>
-                      <GlpiUserLinkField
-                        glpiUserId={glpiUserId}
-                        hasGlpiUserToken={false}
-                        tokenValue={glpiUserToken}
-                        onSelectUser={setGlpiUserId}
-                        onTokenChange={setGlpiUserToken}
-                      />
+                      {isAdminViewer && (
+                        <GlpiUserLinkField
+                          glpiUserId={glpiUserId}
+                          hasGlpiUserToken={false}
+                          tokenValue={glpiUserToken}
+                          onSelectUser={setGlpiUserId}
+                          onTokenChange={setGlpiUserToken}
+                        />
+                      )}
                       <label className={labelClass}>
                         Senha *
                         <div className="relative">
@@ -1388,17 +1384,19 @@ export default function Users() {
                                 autoComplete="off"
                               />
                             </label>
-                            <GlpiUserLinkField
-                              glpiUserId={editing.glpiUserId ?? null}
-                              hasGlpiUserToken={Boolean(
-                                editing.hasGlpiUserToken
-                              )}
-                              tokenValue={editGlpiToken}
-                              onSelectUser={value =>
-                                setEditing({ ...editing, glpiUserId: value })
-                              }
-                              onTokenChange={setEditGlpiToken}
-                            />
+                            {isAdminViewer && (
+                              <GlpiUserLinkField
+                                glpiUserId={editing.glpiUserId ?? null}
+                                hasGlpiUserToken={Boolean(
+                                  editing.hasGlpiUserToken
+                                )}
+                                tokenValue={editGlpiToken}
+                                onSelectUser={value =>
+                                  setEditing({ ...editing, glpiUserId: value })
+                                }
+                                onTokenChange={setEditGlpiToken}
+                              />
+                            )}
                             <label className={labelClass}>
                               Nova senha
                               <div className="relative">
@@ -1828,8 +1826,9 @@ export default function Users() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <CardTitle className="flex items-center gap-2 text-base font-semibold">
                       <ShieldCheck className="h-4 w-4 text-primary" />
-                      Usuários cadastrados
+                      {isAdminViewer ? "Usuários cadastrados" : "Meu cadastro"}
                     </CardTitle>
+                    {isAdminViewer && (
                     <div className="flex items-center gap-2">
                       {hasActiveFilters && (
                         <Button
@@ -1850,8 +1849,10 @@ export default function Users() {
                         {filteredUsers.length} de {allUsers.length}
                       </Badge>
                     </div>
+                    )}
                   </div>
 
+                  {isAdminViewer && (
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                     <label className="relative min-w-0 flex-1">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -1940,6 +1941,7 @@ export default function Users() {
                       </select>
                     </div>
                   </div>
+                  )}
                 </CardHeader>
 
                 <CardContent className="p-0">
@@ -1982,7 +1984,7 @@ export default function Users() {
                         >
                           Limpar filtros
                         </Button>
-                      ) : (
+                      ) : isAdminViewer ? (
                         <Button
                           size="sm"
                           className="mt-1 rounded-xl"
@@ -1991,7 +1993,7 @@ export default function Users() {
                           <UserPlus className="mr-2 h-4 w-4" />
                           Novo usuário
                         </Button>
-                      )}
+                      ) : null}
                     </div>
                   ) : (
                     <>

@@ -130,10 +130,10 @@ export async function getUserById(userId: number) {
   return rows[0];
 }
 
-export async function listUsers() {
+export async function listUsers(onlyUserId?: number) {
   const db = await getDb();
   if (!db) return [];
-  return db
+  const query = db
     .select({
       id: users.id,
       openId: users.openId,
@@ -156,8 +156,11 @@ export async function listUsers() {
       createdAt: users.createdAt,
       lastSignedIn: users.lastSignedIn,
     })
-    .from(users)
-    .orderBy(asc(users.id));
+    .from(users);
+  if (onlyUserId !== undefined) {
+    return query.where(eq(users.id, onlyUserId)).orderBy(asc(users.id));
+  }
+  return query.orderBy(asc(users.id));
 }
 
 export async function updateUserRole(userId: number, role: "user" | "admin") {

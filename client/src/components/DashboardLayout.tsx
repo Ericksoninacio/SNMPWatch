@@ -856,7 +856,7 @@ function DashboardLayoutContent({
             {menuSections.map(section => {
               const filteredItems =
                 section.title === "Administração" && user?.role !== "admin"
-                  ? []
+                  ? section.items.filter(item => item.path === "/usuarios")
                   : section.items;
               
               if (filteredItems.length === 0) return null;

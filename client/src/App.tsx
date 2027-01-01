@@ -139,9 +139,7 @@ function Router() {
         </AdminRoute>
       </Route>
       <Route path="/usuarios">
-        <AdminRoute>
-          <Users />
-        </AdminRoute>
+        <Users />
       </Route>
       <Route path="/seguranca-auditoria">
         <AdminRoute>
