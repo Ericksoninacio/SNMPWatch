@@ -1,13 +1,15 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ComputerAlertSettingsPanel from "@/components/ComputerAlertSettingsPanel";
 import { trpc } from "@/lib/trpc";
 import { useStableOrder } from "@/lib/stableOrder";
-import { BellRing, Globe2, Monitor, Search, ShieldCheck, Wifi } from "lucide-react";
+import { toast } from "sonner";
+import { BellRing, Globe2, Monitor, RefreshCw, Search, ShieldCheck, Wifi } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -119,6 +121,19 @@ export default function WindowsComputers() {
   const overviewQuery = trpc.devices.windowsOverview.useQuery(undefined, {
     refetchInterval: 30_000,
   });
+  
+  // Mutation para sincronizar o GLPI
+  const syncGlpi = trpc.glpi.sync.useMutation({
+    onSuccess: data => {
+      toast.success(
+        `${data.imported} computador(es) sincronizado(s), ${data.classified} classificado(s).`
+      );
+      overviewQuery.refetch();
+    },
+    onError: error => {
+      toast.error(error.message);
+    },
+  });
   const allComputers = overviewQuery.data?.computers ?? [];
   const stableComputers = useStableOrder(
     allComputers,
@@ -224,11 +239,21 @@ export default function WindowsComputers() {
 
   return (
     <DashboardLayout>
-      <PageHeader
-        kicker="Monitoramento de estações"
-        title="Computadores"
-        description="Computadores Windows importados do GLPI e preparados para receber métricas do agente."
-      />
+      <div className="flex items-start justify-between gap-4">
+        <PageHeader
+          kicker="Monitoramento de estações"
+          title="Computadores"
+          description="Computadores Windows importados do GLPI e preparados para receber métricas do agente."
+        />
+        <Button
+          onClick={() => syncGlpi.mutate()}
+          disabled={syncGlpi.isPending}
+          className="mt-6 shrink-0"
+        >
+          <RefreshCw className={`mr-2 h-4 w-4 ${syncGlpi.isPending ? "animate-spin" : ""}`} />
+          {syncGlpi.isPending ? "Sincronizando..." : "Sincronizar GLPI"}
+        </Button>
+      </div>
 
       <Tabs
         value={tab}
