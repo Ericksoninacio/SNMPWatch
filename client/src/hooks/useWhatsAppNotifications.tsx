@@ -9,6 +9,7 @@ import {
 } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useLocation } from "wouter";
 import {
   WhatsAppNotificationPayload,
   WhatsAppNotificationToast,
@@ -52,6 +53,13 @@ export function WhatsAppNotificationsProvider({
     WhatsAppNotificationPayload[]
   >([]);
   const { user } = useAuth();
+  const [location] = useLocation();
+  // O painel público da TV não deve exibir nenhum aviso ou consulta do WhatsApp.
+  const isTvRoute =
+    location === "/tv" ||
+    location === "/tv/" ||
+    location.startsWith("/tv?") ||
+    location.startsWith("/tv/");
 
   // Chaves "conversationId:timestamp" das notificações já descartadas (pelo
   // botão de fechar ou pelo auto-fechamento). O servidor devolve as mensagens
@@ -125,13 +133,18 @@ export function WhatsAppNotificationsProvider({
     [markDismissed]
   );
 
+  // Limpa toasts ao entrar na TV para que nada do WhatsApp sobreponha o painel.
+  useEffect(() => {
+    if (isTvRoute) setNotifications([]);
+  }, [isTvRoute]);
+
   // Escuta novas mensagens via polling (já que não há WebSocket). Só roda com
-  // usuário autenticado: a consulta exige sessão, e um erro de autorização
-  // aqui dispararia o redirect de login global do main.tsx até na tela de
-  // login.
+  // usuário autenticado e fora da tela da TV: a consulta exige sessão, e um
+  // erro de autorização aqui dispararia o redirect de login global do main.tsx
+  // até na tela de login.
   const checkQuery = trpc.whatsapp.checkNotifications.useQuery(undefined, {
     refetchInterval: 5_000,
-    enabled: Boolean(user),
+    enabled: Boolean(user) && !isTvRoute,
     retry: false,
   });
 
@@ -174,19 +187,21 @@ export function WhatsAppNotificationsProvider({
       value={{ notifications, addNotification, removeNotification }}
     >
       {children}
-      {/* Container de notificações */}
-      <div
-        className="pointer-events-none fixed right-4 top-4 z-[100] flex flex-col gap-2"
-        aria-label="Notificações de novas mensagens"
-      >
-        {notifications.map(notification => (
-          <WhatsAppNotificationToast
-            key={`${notification.conversationId}:${notification.timestamp}`}
-            notification={notification}
-            onClose={() => removeNotification(notification.conversationId)}
-          />
-        ))}
-      </div>
+      {/* Container de notificações (oculto no painel da TV) */}
+      {!isTvRoute && (
+        <div
+          className="pointer-events-none fixed right-4 top-4 z-[100] flex flex-col gap-2"
+          aria-label="Notificações de novas mensagens"
+        >
+          {notifications.map(notification => (
+            <WhatsAppNotificationToast
+              key={`${notification.conversationId}:${notification.timestamp}`}
+              notification={notification}
+              onClose={() => removeNotification(notification.conversationId)}
+            />
+          ))}
+        </div>
+      )}
     </WhatsAppNotificationsContext.Provider>
   );
 }
