@@ -69,7 +69,7 @@ jmlink.corp/JMLINK/ROO/TI/COMPUTADORES
 Em **Configuração do Computador → Políticas → Configurações do Windows → Scripts → Inicialização**, adicione um script que execute:
 
 ```text
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\jmlink.corp\\netlogon\\snmpwatch-agent\\Install-SNMPWatchAgent.ps1" -ServerUrl "http://IP-DO-SNMPWATCH:3000" -EnrollmentToken "SEGREDO_DE_IMPLANTACAO" -SourceRoot "\\jmlink.corp\\netlogon\\snmpwatch-agent" -IntervalMinutes 5
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\jmlink.corp\\netlogon\\snmpwatch-agent\\Install-SNMPWatchAgent.ps1" -ServerUrl "http://IP-DO-SNMPWATCH" -EnrollmentToken "SEGREDO_DE_IMPLANTACAO" -SourceRoot "\\jmlink.corp\\netlogon\\snmpwatch-agent" -IntervalMinutes 5
 ```
 
 Para uma implantação permanente, não deixe o segredo exposto em um script acessível a todos os usuários. O ideal é usar uma GPO de inicialização com permissões somente para `Domain Computers` ou criar tokens individuais antecipadamente. Use HTTPS quando o SNMPWatch estiver fora de uma rede de administração confiável.

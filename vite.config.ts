@@ -20,7 +20,8 @@ export default defineConfig({
   },
   server: {
     host: true,
-    allowedHosts: ["localhost", "127.0.0.1"],
+    // Inclui o IP local para permitir o acesso via http://192.168.1.163/ (porta 80).
+    allowedHosts: ["localhost", "127.0.0.1", "192.168.1.163"],
     fs: {
       strict: true,
       // Definir `deny` substitui os padrões do Vite, por isso eles são repetidos.

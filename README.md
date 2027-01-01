@@ -29,7 +29,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Abra [http://localhost:3000](http://localhost:3000) no navegador. O segundo `pnpm install` não é necessário quando a instalação inicial terminou com sucesso.
+Abra [http://localhost](http://localhost) no navegador. O segundo `pnpm install` não é necessário quando a instalação inicial terminou com sucesso.
 
 Se o `git pull` informar que existem alterações locais que seriam sobrescritas, preserve-as com `git stash` ou faça commit antes de atualizar:
 
@@ -45,7 +45,7 @@ git pull origin main
 ```bash
 pnpm install
 cp .env.example .env      # no Windows: copy .env.example .env
-pnpm dev                  # http://localhost:3000
+pnpm dev                  # http://localhost
 ```
 
 As migrações também são aplicadas automaticamente quando o servidor inicia; `pnpm db:migrate` permite aplicá-las explicitamente antes de iniciar. O banco é criado em `./data/snmpwatch.sqlite` (ajustável por `SQLITE_DATABASE_PATH`).
@@ -56,7 +56,7 @@ Primeiro acesso: usuário `admin`, senha `admin`. **Troque a senha logo após en
 
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `PORT` | `3000` | Porta HTTP |
+| `PORT` | `80` | Porta HTTP |
 | `SQLITE_DATABASE_PATH` | `./data/snmpwatch.sqlite` | Caminho do arquivo SQLite |
 | `WHATSAPP_AUTH_DATABASE_PATH` | `./data/whatsapp-auth/session.sqlite` | Caminho local do banco privado da sessão Baileys |
 | `SNMPWATCH_AUTH_SECRET` | *(vazio)* | Segredo que assina as sessões. **Defina uma chave aleatória longa.** Sem ela o sistema usa um valor padrão público, o que não é seguro fora de desenvolvimento |
