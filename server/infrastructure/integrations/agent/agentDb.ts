@@ -195,7 +195,7 @@ export async function recordAgentHeartbeat(input: {
       await openOperationalAlert({
         deviceId: input.deviceId,
         type: "computer_hardware_change",
-        severity: "warning",
+        severity: "critical",
         description: `${hardwareChanges.length} alteração(ões) de hardware detectada(s)`,
         details: { changes: hardwareChanges.slice(0, 20) },
         recordOccurrence: true,
@@ -266,9 +266,7 @@ export async function recordAgentHeartbeat(input: {
       await openOperationalAlert({
         deviceId: input.deviceId,
         type: "computer_security_attention",
-        severity: securityFindings.some(item => item.severity === "critical")
-          ? "critical"
-          : "warning",
+        severity: "critical",
         description: `${securityFindings.length} ponto(s) de atenção de segurança ou estabilidade`,
         details: { findings: securityFindings },
       });
