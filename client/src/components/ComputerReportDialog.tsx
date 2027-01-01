@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -363,9 +362,6 @@ export default function ComputerReportDialog({
                 Texto puro
               </TabsTrigger>
             </TabsList>
-            <Badge variant="outline" className="hidden sm:inline-flex">
-              pronto para copiar e colar
-            </Badge>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
