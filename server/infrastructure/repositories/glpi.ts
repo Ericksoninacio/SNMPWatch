@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import {
+  computerSoftware,
   deviceMetrics,
   devices,
   glpiComputerTypes,
@@ -312,10 +313,37 @@ export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
     glpiNetworkPortsCount: input.networkPortsCount,
     glpiIpAddresses: input.ipAddresses ? JSON.stringify(input.ipAddresses) : null,
   };
+
+  let deviceId: number;
   if (current[0]) {
     await db.update(devices).set(values).where(eq(devices.id, current[0].id));
-    return current[0].id;
+    deviceId = current[0].id;
+  } else {
+    const result = await db.insert(devices).values(values);
+    deviceId = Number(result.lastInsertRowid);
   }
-  const result = await db.insert(devices).values(values);
-  return Number(result.lastInsertRowid);
+
+  // Sincroniza softwares instalados
+  if (input.softwareList && input.softwareList.length > 0) {
+    // Remove softwares existentes
+    await db.delete(computerSoftware).where(eq(computerSoftware.deviceId, deviceId));
+
+    // Insere novos softwares
+    for (const software of input.softwareList) {
+      await db.insert(computerSoftware).values({
+        deviceId,
+        glpiSoftwareId: software.glpiSoftwareId,
+        name: software.name,
+        manufacturer: software.manufacturer,
+        version: software.version,
+        installDate: software.installDate,
+        comment: software.comment,
+        isDynamic: software.isDynamic,
+        dateMod: software.dateMod,
+        dateCreation: software.dateCreation,
+      });
+    }
+  }
+
+  return deviceId;
 }

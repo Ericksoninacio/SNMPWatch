@@ -193,6 +193,31 @@ export const devices = sqliteTable("devices", {
 });
 
 /**
+ * Softwares instalados em cada computador (sincronizados do GLPI).
+ * Cada linha representa um software instalado em um dispositivo.
+ */
+export const computerSoftware = sqliteTable("computerSoftware", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deviceId: integer("deviceId")
+    .notNull()
+    .references(() => devices.id, { onDelete: "cascade" }),
+  glpiSoftwareId: integer("glpiSoftwareId"),
+  name: text("name").notNull(),
+  manufacturer: text("manufacturer"),
+  version: text("version"),
+  installDate: text("installDate"),
+  comment: text("comment"),
+  isDynamic: integer("isDynamic").default(1),
+  dateMod: text("dateMod"),
+  dateCreation: text("dateCreation"),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
+/**
  * Exceção semanal de escala por funcionário: status de um dia da semana
  * (0 = domingo … 6 = sábado, mesmo convenção de `Date.getDay()`). Ausência de
  * linha usa o padrão 5x2: dias úteis presenciais, fins de semana de folga.
