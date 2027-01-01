@@ -232,20 +232,44 @@ export async function listGlpiComputers(input: {
         // Ignora erro de IP para computadores especificos
       }
       
-      // 2. Busca Sistema Operacional (sub-recurso OperatingSystem)
+      // 2. Busca Sistema Operacional REAL via Item_OperatingSystem
+      // O endpoint /Computer/{id}/OperatingSystem retorna o CATÁLOGO de SOs conhecidos,
+      // não o SO instalado. O SO real está em Item_OperatingSystem vinculado por items_id.
       try {
-        type OsRow = { id?: number; name?: string; version?: string; completename?: string };
-        const osData = await glpiRequest<OsRow[] | { data?: OsRow[] }>(
+        type ItemOsRow = {
+          items_id?: number;
+          operatingsystems_id?: number;
+          operatingsystemversions_id?: number;
+        };
+        const itemOsData = await glpiRequest<ItemOsRow[] | { data?: ItemOsRow[] }>(
           input.baseUrl,
           input.appToken,
           sessionToken,
-          `/Computer/${computer.id}/OperatingSystem?range=0-4`
+          `/Item_OperatingSystem?range=0-9999`
         );
-        const osList = collectionRows(osData);
-        if (osList.length > 0) {
-          const os = osList[0];
-          comp.operatingsystems_id = os.name || os.completename || "";
-          if (os.version) comp.operatingsystemversions_id = os.version;
+        const itemOsList = collectionRows(itemOsData);
+        // Filtra pelo items_id (ID do computador)
+        const itemOs = itemOsList.find((ios) => ios.items_id === computer.id);
+        if (itemOs?.operatingsystems_id) {
+          // Resolve o nome do SO
+          const osRes = await glpiRequest<{ id?: number; name?: string }>(
+            input.baseUrl,
+            input.appToken,
+            sessionToken,
+            `/OperatingSystem/${itemOs.operatingsystems_id}`
+          );
+          comp.operatingsystems_id = osRes.name || "";
+          
+          // Resolve a versão do SO
+          if (itemOs.operatingsystemversions_id) {
+            const osvRes = await glpiRequest<{ id?: number; name?: string; resource_name?: string }>(
+              input.baseUrl,
+              input.appToken,
+              sessionToken,
+              `/OperatingSystemVersion/${itemOs.operatingsystemversions_id}`
+            );
+            comp.operatingsystemversions_id = osvRes.name || osvRes.resource_name || "";
+          }
         }
       } catch {
         // Ignora erro de SO
