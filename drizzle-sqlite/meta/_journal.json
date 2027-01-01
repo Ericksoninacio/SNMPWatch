@@ -246,6 +246,13 @@
       "when": 1798500000001,
       "tag": "0034_conversation_participants",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798500000002,
+      "tag": "0035_computer_alert_settings",
+      "breakpoints": true
     }
   ]
 }

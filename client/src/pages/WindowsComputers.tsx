@@ -3,9 +3,11 @@ import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import ComputerAlertSettingsPanel from "@/components/ComputerAlertSettingsPanel";
 import { trpc } from "@/lib/trpc";
 import { useStableOrder } from "@/lib/stableOrder";
-import { Globe2, Monitor, Search, ShieldCheck, Wifi } from "lucide-react";
+import { BellRing, Globe2, Monitor, Search, ShieldCheck, Wifi } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -106,6 +108,7 @@ function hardwareHealth(device: {
 }
 
 export default function WindowsComputers() {
+  const [tab, setTab] = useState<"inventory" | "alerts">("inventory");
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<
     "all" | "online" | "pending" | "local" | "vpn"
@@ -226,18 +229,37 @@ export default function WindowsComputers() {
         title="Computadores"
         description="Computadores Windows importados do GLPI e preparados para receber métricas do agente."
         actions={
-          <div className="relative w-full sm:w-[320px] lg:w-[360px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              placeholder="Pesquisar máquina, IP, serial ou domínio..."
-              className="h-10 rounded-xl pl-9"
-            />
-          </div>
+          tab === "inventory" ? (
+            <div className="relative w-full sm:w-[320px] lg:w-[360px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="Pesquisar máquina, IP, serial ou domínio..."
+                className="h-10 rounded-xl pl-9"
+              />
+            </div>
+          ) : undefined
         }
       />
 
+      <Tabs
+        value={tab}
+        onValueChange={value => setTab(value as "inventory" | "alerts")}
+        className="space-y-6"
+      >
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-muted/60 p-1 sm:w-fit">
+          <TabsTrigger value="inventory" className="gap-1.5 rounded-lg px-4 py-2">
+            <Monitor className="h-4 w-4" />
+            Inventário
+          </TabsTrigger>
+          <TabsTrigger value="alerts" className="gap-1.5 rounded-lg px-4 py-2">
+            <BellRing className="h-4 w-4" />
+            Alertas e verificações
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="inventory" className="space-y-6">
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
         <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[220px]">
           <span className="whitespace-nowrap">Ordenar por</span>
@@ -424,6 +446,12 @@ export default function WindowsComputers() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="alerts">
+          <ComputerAlertSettingsPanel />
+        </TabsContent>
+      </Tabs>
     </DashboardLayout>
   );
 }

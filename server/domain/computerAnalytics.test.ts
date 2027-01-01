@@ -45,5 +45,34 @@ describe("computer analytics", () => {
   it("aponta riscos de segurança e estabilidade", () => {
     const result = buildComputerAnalytics([snapshot("2026-01-01T10:00:00.000Z", 1000, 10, 30, "alice", "Desativado"), snapshot("2026-01-01T10:05:00.000Z", 1300, 10, 30, "alice", "Desativado")]);
     expect(result.securityFindings.some(item => item.key === "secure_boot")).toBe(true);
+    expect(result.securityFindings.every(item => item.rule === "security_windows")).toBe(true);
+  });
+
+  it("classifica mudanças de hardware removido e de rede nas regras configuráveis", () => {
+    const hardwareSnapshot = (observedAt: string, ipAddress: string, memoryModel: string, includeGpu: boolean) => ({
+      observedAt,
+      currentUser: "alice",
+      lastUser: "alice",
+      snapshot: {
+        computer: { hostname: "PC-01", serialNumber: "SERIAL-1", ipAddress },
+        metrics: [
+          { category: "cpu", metricKey: "cpu_usage_percent", label: "CPU", valueNumeric: 12, valueText: null },
+          { category: "memory", metricKey: "memory_module_1_part_number", label: "Modelo do módulo 1", valueNumeric: null, valueText: memoryModel },
+          ...(includeGpu
+            ? [{ category: "gpu", metricKey: "gpu_1_model", label: "GPU 1", valueNumeric: null, valueText: "RTX 3060" }]
+            : []),
+          { category: "network", metricKey: "network_active_ip", label: "IP ativo", valueNumeric: null, valueText: ipAddress },
+        ],
+      },
+    });
+    const result = buildComputerAnalytics([
+      hardwareSnapshot("2026-01-01T10:00:00.000Z", "10.0.0.10", "MEM-A", true),
+      hardwareSnapshot("2026-01-01T10:05:00.000Z", "10.0.0.11", "MEM-B", false),
+    ]);
+    expect(result.configurationChanges.find(item => item.key === "metric.memory_module_1_part_number")?.rule).toBe("hardware_memory");
+    expect(result.configurationChanges.find(item => item.key === "metric.gpu_1_model")?.rule).toBe("hardware_gpu");
+    expect(result.configurationChanges.find(item => item.key === "config.ipAddress")?.rule).toBe("network_change");
+    expect(result.configurationChanges.find(item => item.key === "metric.network_active_ip")?.rule).toBe("network_change");
+    expect(result.usageChanges.some(item => item.rule === "hardware_gpu")).toBe(false);
   });
 });

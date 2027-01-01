@@ -120,6 +120,8 @@ const typeLabels: Record<string, string> = {
   ups_on_battery: "Nobreak em bateria",
   computer_reboot: "Reinicialização do computador",
   computer_configuration_change: "Alteração de configuração",
+  computer_hardware_change: "Alteração de hardware",
+  computer_user_change: "Troca de usuário do computador",
   computer_collection_gap: "Lacuna na coleta do computador",
   computer_resource_peak: "Pico de CPU ou disco",
   computer_security_attention: "Atenção de segurança e estabilidade",

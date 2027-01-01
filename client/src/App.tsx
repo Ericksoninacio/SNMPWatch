@@ -78,6 +78,8 @@ function Router() {
       <Route path="/nobreaks">
         <Devices deviceTypeFilter="ups" />
       </Route>
+      <Route path="/computadores/glpi" component={WindowsComputers} />
+      <Route path="/computadores/GLPI" component={WindowsComputers} />
       <Route path="/computadores/:id" component={WindowsComputerDetail} />
       <Route path="/computadores" component={WindowsComputers} />
       <Route path="/facial">

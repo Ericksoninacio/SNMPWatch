@@ -20,6 +20,7 @@ import { whatsappRouter } from "./whatsapp";
 import { backupRouter } from "./backup";
 import { discoveryRouter } from "./discovery";
 import { deviceBackupRouter } from "./deviceBackup";
+import { computerAlertsRouter } from "./computerAlerts";
 
 export const appRouter = router({
   system: systemRouter,
@@ -43,6 +44,7 @@ export const appRouter = router({
   backup: backupRouter,
   discovery: discoveryRouter,
   deviceBackup: deviceBackupRouter,
+  computerAlerts: computerAlertsRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -486,6 +486,18 @@ export const environmentAlertSettings = sqliteTable(
   }
 );
 
+/** Verificações do agente Windows que devem gerar alarmes (globais). */
+export const computerAlertSettings = sqliteTable("computerAlertSettings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  checksJson: text("checksJson").default("{}").notNull(),
+  updatedBy: text("updatedBy"),
+  createdAt: timestamp("createdAt").default(now).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .default(now)
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
 export const networkRanges = sqliteTable("networkRanges", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   cidr: text("cidr").notNull().unique(),
@@ -804,6 +816,7 @@ export type InsertNetworkRange = typeof networkRanges.$inferInsert;
 export type WeatherSetting = typeof weatherSettings.$inferSelect;
 export type EnvironmentAlertSetting =
   typeof environmentAlertSettings.$inferSelect;
+export type ComputerAlertSetting = typeof computerAlertSettings.$inferSelect;
 export type DeviceIdentitySetting = typeof deviceIdentitySettings.$inferSelect;
 export type GlpiSetting = typeof glpiSettings.$inferSelect;
 export type GlpiComputerType = typeof glpiComputerTypes.$inferSelect;

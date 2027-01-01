@@ -10,8 +10,10 @@ import {
 import { getDb } from "../../repositories/core";
 
 import { openOperationalAlert } from "../../repositories/alerts";
+import { getComputerAlertSettings } from "../../repositories/computerAlerts";
 
 import { buildComputerAnalytics } from "../../../domain/computerAnalytics";
+import type { ComputerAlertCheckId } from "../../../domain/computerAlertRules";
 
 export function hashAgentToken(token: string) {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");
@@ -184,7 +186,49 @@ export async function recordAgentHeartbeat(input: {
         },
       },
     ]);
-    if (analysis.reboots.length)
+    const { checks } = await getComputerAlertSettings();
+    const enabled = (id: ComputerAlertCheckId) => checks[id] !== false;
+    const hardwareChanges = analysis.configurationChanges.filter(
+      change => change.rule?.startsWith("hardware_") && enabled(change.rule)
+    );
+    if (hardwareChanges.length)
+      await openOperationalAlert({
+        deviceId: input.deviceId,
+        type: "computer_hardware_change",
+        severity: "warning",
+        description: `${hardwareChanges.length} alteração(ões) de hardware detectada(s)`,
+        details: { changes: hardwareChanges.slice(0, 20) },
+        recordOccurrence: true,
+      });
+    const configChanges = analysis.configurationChanges.filter(change => {
+      if (!change.rule || change.rule.startsWith("hardware_")) return false;
+      if (
+        change.rule !== "network_change" &&
+        change.rule !== "system_change" &&
+        change.rule !== "security_windows"
+      )
+        return false;
+      return enabled(change.rule);
+    });
+    if (configChanges.length)
+      await openOperationalAlert({
+        deviceId: input.deviceId,
+        type: "computer_configuration_change",
+        severity: "info",
+        description: `${configChanges.length} alteração(ões) de configuração detectada(s)`,
+        details: { changes: configChanges.slice(0, 20) },
+        recordOccurrence: true,
+      });
+    if (enabled("user_change") && analysis.userTimeline.length)
+      await openOperationalAlert({
+        deviceId: input.deviceId,
+        type: "computer_user_change",
+        severity: "info",
+        description: "Troca de usuário interativo detectada no computador",
+        details: { changes: analysis.userTimeline.slice(0, 20) },
+        recordOccurrence: true,
+      });
+    if (enabled("reboot") && analysis.reboots.length)
       await openOperationalAlert({
         deviceId: input.deviceId,
         type: "computer_reboot",
@@ -193,16 +237,7 @@ export async function recordAgentHeartbeat(input: {
         details: { reboots: analysis.reboots },
         recordOccurrence: true,
       });
-    if (analysis.configurationChanges.length)
-      await openOperationalAlert({
-        deviceId: input.deviceId,
-        type: "computer_configuration_change",
-        severity: "info",
-        description: `${analysis.configurationChanges.length} alteração(ões) de configuração detectada(s)`,
-        details: { changes: analysis.configurationChanges.slice(0, 20) },
-        recordOccurrence: true,
-      });
-    if (analysis.collection.gaps.length)
+    if (enabled("collection_gap") && analysis.collection.gaps.length)
       await openOperationalAlert({
         deviceId: input.deviceId,
         type: "computer_collection_gap",
@@ -212,7 +247,7 @@ export async function recordAgentHeartbeat(input: {
         recordOccurrence: true,
       });
     const latestPeak = analysis.resources.peaks.at(-1);
-    if (latestPeak)
+    if (enabled("resource_peak") && latestPeak)
       await openOperationalAlert({
         deviceId: input.deviceId,
         type: "computer_resource_peak",
@@ -224,17 +259,18 @@ export async function recordAgentHeartbeat(input: {
         details: latestPeak,
         recordOccurrence: true,
       });
-    if (analysis.securityFindings.length)
+    const securityFindings = analysis.securityFindings.filter(finding =>
+      enabled(finding.rule)
+    );
+    if (securityFindings.length)
       await openOperationalAlert({
         deviceId: input.deviceId,
         type: "computer_security_attention",
-        severity: analysis.securityFindings.some(
-          item => item.severity === "critical"
-        )
+        severity: securityFindings.some(item => item.severity === "critical")
           ? "critical"
           : "warning",
-        description: `${analysis.securityFindings.length} ponto(s) de atenção de segurança ou estabilidade`,
-        details: { findings: analysis.securityFindings },
+        description: `${securityFindings.length} ponto(s) de atenção de segurança ou estabilidade`,
+        details: { findings: securityFindings },
       });
   }
   const retentionDays = Math.min(

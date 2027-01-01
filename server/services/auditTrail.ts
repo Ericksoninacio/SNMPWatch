@@ -140,6 +140,10 @@ const AUDIT_TRAIL_LABELS: Record<string, AuditTrailInfo> = {
     eventType: "ENVIRONMENT_ALERT_SETTINGS_SAVED",
     description: "Configurações de alerta ambiental salvas",
   },
+  "computerAlerts.save": {
+    eventType: "COMPUTER_ALERT_SETTINGS_SAVED",
+    description: "Verificações de alertas dos computadores salvas",
+  },
   "whatsapp.resetEverything": {
     eventType: "WHATSAPP_DATA_RESET",
     description: "Dados do WhatsApp apagados",
