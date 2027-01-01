@@ -854,11 +854,10 @@ function DashboardLayoutContent({
           </SidebarHeader>
           <SidebarContent className="gap-0 py-3">
             {menuSections.map(section => {
-              const filteredItems = section.items.filter(item =>
-                ["/usuarios", "/seguranca-auditoria"].includes(item.path)
-                  ? user?.role === "admin"
-                  : true
-              );
+              const filteredItems =
+                section.title === "Administração" && user?.role !== "admin"
+                  ? []
+                  : section.items;
               
               if (filteredItems.length === 0) return null;
               

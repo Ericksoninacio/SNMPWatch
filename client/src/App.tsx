@@ -22,7 +22,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import DashboardLayout from "./components/DashboardLayout";
 import { useAuth } from "./_core/hooks/useAuth";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useWakeLock } from "./hooks/useWakeLock";
 import { WhatsAppNotificationsProvider } from "./hooks/useWhatsAppNotifications";
@@ -50,6 +50,37 @@ function LoginRoute() {
       <div />
     </DashboardLayout>
   );
+}
+
+function AdminRoute({ children }: { children: ReactNode }) {
+  const { loading, user } = useAuth();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (!loading && user && user.role !== "admin") setLocation("/");
+  }, [loading, setLocation, user]);
+
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="rounded-2xl border border-border bg-card p-[var(--card-padding)] text-sm text-muted-foreground">
+          Carregando…
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  if (!user || user.role !== "admin") {
+    return (
+      <DashboardLayout>
+        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+          Acesso restrito a administradores.
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  return <>{children}</>;
 }
 
 function Router() {
@@ -98,15 +129,25 @@ function Router() {
         <Alertas />
       </Route>
       <Route path="/grupos">
-        <Groups />
+        <AdminRoute>
+          <Groups />
+        </AdminRoute>
       </Route>
       <Route path="/configuracoes">
-        <Settings />
+        <AdminRoute>
+          <Settings />
+        </AdminRoute>
       </Route>
       <Route path="/usuarios">
-        <Users />
+        <AdminRoute>
+          <Users />
+        </AdminRoute>
       </Route>
-      <Route path="/seguranca-auditoria" component={SecurityAudit} />
+      <Route path="/seguranca-auditoria">
+        <AdminRoute>
+          <SecurityAudit />
+        </AdminRoute>
+      </Route>
       <Route path="/whatsapp">
         <WhatsApp />
       </Route>
