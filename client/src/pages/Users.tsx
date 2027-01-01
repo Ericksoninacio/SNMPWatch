@@ -1307,7 +1307,7 @@ export default function Users() {
                                 >
                                   {editing.role === "admin"
                                     ? "Administrador"
-                                    : "Operador"}
+                                    : "Assistente"}
                                 </Badge>
                                 <Badge
                                   variant="outline"
@@ -1920,7 +1920,7 @@ export default function Users() {
                       >
                         <option value="all">Todos os perfis</option>
                         <option value="admin">Administradores</option>
-                        <option value="user">Operadores</option>
+                        <option value="user">Assistentes</option>
                       </select>
 
                       <select
@@ -2055,7 +2055,7 @@ export default function Users() {
                                   )}
                                   {user.role === "admin"
                                     ? "Administrador"
-                                    : "Operador"}
+                                    : "Assistente"}
                                 </Badge>
                               </div>
 
@@ -2239,7 +2239,7 @@ export default function Users() {
                                   )}
                                   {user.role === "admin"
                                     ? "Administrador"
-                                    : "Operador"}
+                                    : "Assistente"}
                                 </Badge>
                                 <Badge
                                   variant="outline"
