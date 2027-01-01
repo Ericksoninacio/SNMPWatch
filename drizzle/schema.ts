@@ -170,6 +170,16 @@ export const devices = sqliteTable("devices", {
   /** Última confirmação de alcançabilidade via ping (host up, SNMP falhou). */
   lastReachableAt: timestamp("lastReachableAt"),
   lastError: text("lastError"),
+  // Campos sincronizados do GLPI
+  glpiDateMod: text("glpiDateMod"),
+  glpiLastInventoryUpdate: text("glpiLastInventoryUpdate"),
+  glpiLastBoot: text("glpiLastBoot"),
+  glpiState: text("glpiState"),
+  glpiContact: text("glpiContact"),
+  glpiUser: text("glpiUser"),
+  glpiUuid: text("glpiUuid"),
+  glpiDateCreation: text("glpiDateCreation"),
+  glpiIsDynamic: integer("glpiIsDynamic"),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)

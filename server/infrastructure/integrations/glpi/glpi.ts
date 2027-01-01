@@ -207,7 +207,32 @@ export async function listGlpiComputers(input: {
       sessionToken,
       "/Computer?range=0-9999&expand_dropdowns=true"
     );
-    return collectionRows(rows);
+    const computers = collectionRows(rows);
+    // Busca IPs em lote para todos os computadores (sub-recurso IPNetwork)
+    // GLPI nao retorna IP no endpoint Computer, precisa de chamada separada
+    const ipPromises = computers.map(async (computer) => {
+      try {
+        type IpRow = { ipnetworks_id?: string; completename?: string; itemtype?: string; name?: string };
+        const ipData = await glpiRequest<IpRow[] | { data?: IpRow[] }>(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Computer/${computer.id}/IPNetwork?range=0-4`
+        );
+        const ips = collectionRows(ipData);
+        // Pega o primeiro IP disponivel (prioriza IPv4)
+        const ip = ips.find((i) => i.itemtype === "IPv4" || !i.itemtype)?.name
+          ?? ips[0]?.name
+          ?? "";
+        if (ip) {
+          (computer as Record<string, unknown>).ipaddress = ip;
+        }
+      } catch {
+        // Ignora erro de IP para computadores especificos
+      }
+    });
+    await Promise.all(ipPromises);
+    return computers;
   });
 }
 
@@ -249,6 +274,16 @@ export type ImportedGlpiComputer = {
   ipAddress: string;
   location: string | null;
   deviceType: GlpiMappedDeviceType;
+  // Novos campos sincronizados do GLPI
+  dateMod: string | null;
+  lastInventoryUpdate: string | null;
+  lastBoot: string | null;
+  state: string | null;
+  contact: string | null;
+  user: string | null;
+  uuid: string | null;
+  dateCreation: string | null;
+  isDynamic: number | null;
 };
 
 function textField(value: unknown) {
@@ -357,13 +392,26 @@ export function mapGlpiComputer(
     glpiTypeName,
     name,
     serialNumber,
-    manufacturer: textField(row.manufacturer),
+    // GLPI retorna manufacturers_id (expandido para o nome com expand_dropdowns=true)
+    manufacturer: textField(row.manufacturers_id) ?? textField(row.manufacturer),
     model: textField(row.computermodels_id),
+    // Campos de SO podem nao existir em VMs sem inventario completo
     osName: textField(row.operatingsystems_id),
     osVersion: textField(row.operatingsystemversions_id),
     domainName: textField(row.domains_id),
     ipAddress,
     location: textField(row.locations_id),
     deviceType: normalizeGlpiComputerType(glpiTypeName),
+    // Novos campos sincronizados do GLPI
+    dateMod: textField(row.date_mod),
+    lastInventoryUpdate: textField(row.last_inventory_update),
+    lastBoot: textField(row.last_boot),
+    state: textField(row.states_id),
+    contact: textField(row.contact),
+    // users_id vem como "0" quando nao ha usuario vinculado
+    user: textField(row.users_id) === "0" ? null : textField(row.users_id),
+    uuid: textField(row.uuid),
+    dateCreation: textField(row.date_creation),
+    isDynamic: typeof row.is_dynamic === "number" ? row.is_dynamic : null,
   };
 }
