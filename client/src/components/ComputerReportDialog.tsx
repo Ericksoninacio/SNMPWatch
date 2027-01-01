@@ -14,7 +14,10 @@ import { toast } from "sonner";
 type ComputerReportDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Relatório completo para o assistente (texto puro, cópia e download). */
   report: string;
+  /** Versão resumida para leitura humana (aba Visualização). Opcional. */
+  previewReport?: string;
   filenameBase: string;
   loading?: boolean;
 };
@@ -94,9 +97,7 @@ function MarkdownPreview({ text }: { text: string }) {
       }
 
       if (trimmed === "---") {
-        rendered.push(
-          <hr key={`hr-${index}`} className="border-border/70" />
-        );
+        rendered.push(<hr key={`hr-${index}`} className="border-border/70" />);
         index += 1;
         continue;
       }
@@ -128,9 +129,7 @@ function MarkdownPreview({ text }: { text: string }) {
           tableLines.push(lines[index].trim());
           index += 1;
         }
-        const nonSeparator = tableLines.filter(
-          row => !isTableSeparator(row)
-        );
+        const nonSeparator = tableLines.filter(row => !isTableSeparator(row));
         if (!nonSeparator.length) continue;
         const headers = splitTableRow(nonSeparator[0]);
         const rows = nonSeparator.slice(1).map(splitTableRow);
@@ -181,7 +180,10 @@ function MarkdownPreview({ text }: { text: string }) {
         rendered.push(
           <ul key={`ul-${index}`} className="list-disc space-y-1 pl-5 text-sm">
             {items.map((item, itemIndex) => (
-              <li key={itemIndex} className="leading-relaxed text-foreground/90">
+              <li
+                key={itemIndex}
+                className="leading-relaxed text-foreground/90"
+              >
                 {renderInline(item)}
               </li>
             ))}
@@ -253,6 +255,7 @@ export default function ComputerReportDialog({
   open,
   onOpenChange,
   report,
+  previewReport,
   filenameBase,
   loading = false,
 }: ComputerReportDialogProps) {
@@ -283,7 +286,7 @@ export default function ComputerReportDialog({
     } else {
       selectRawText();
       toast.error(
-        "Cópia automática bloqueada pelo navegador. O texto foi selecionado na aba \"Texto puro\": pressione Ctrl+C."
+        'Cópia automática bloqueada pelo navegador. O texto foi selecionado na aba "Texto puro": pressione Ctrl+C.'
       );
     }
   };
@@ -304,9 +307,9 @@ export default function ComputerReportDialog({
                 Relatório do computador para análise
               </DialogTitle>
               <DialogDescription className="mt-1 max-w-2xl text-sm">
-                Relatório estruturado com contexto, evidências, limiares e
-                instruções para um assistente. Visualize aqui mesmo ou copie e
-                baixe em Markdown.
+                Visualização resumida para leitura humana. A aba "Texto puro"
+                traz o relatório completo com instruções e chaves para o
+                assistente, pronto para copiar ou baixar em Markdown.
               </DialogDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -373,7 +376,7 @@ export default function ComputerReportDialog({
             ) : (
               <>
                 <TabsContent value="preview" className="mt-0">
-                  <MarkdownPreview text={report} />
+                  <MarkdownPreview text={previewReport ?? report} />
                 </TabsContent>
                 <TabsContent value="raw" className="mt-0">
                   <pre

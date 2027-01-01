@@ -105,9 +105,25 @@ const snapshots: ComputerReportSnapshot[] = [
     snapshot: {
       computer: { hostname: "PC-FINANCEIRO-01" },
       metrics: [
-        { category: "cpu", metricKey: "cpu_name", label: "Processador", valueText: "Intel i5" },
-        { category: "cpu", metricKey: "cpu_usage_percent", label: "Uso de CPU", valueNumeric: 91, unit: "%" },
-        { category: "memory", metricKey: "memory_module_1_part_number", label: "Modelo do módulo 1", valueText: "MEM-B" },
+        {
+          category: "cpu",
+          metricKey: "cpu_name",
+          label: "Processador",
+          valueText: "Intel i5",
+        },
+        {
+          category: "cpu",
+          metricKey: "cpu_usage_percent",
+          label: "Uso de CPU",
+          valueNumeric: 91,
+          unit: "%",
+        },
+        {
+          category: "memory",
+          metricKey: "memory_module_1_part_number",
+          label: "Modelo do módulo 1",
+          valueText: "MEM-B",
+        },
       ],
     },
   },
@@ -122,10 +138,34 @@ const audits: ComputerReportAudit[] = [
     snapshot: {
       computer: { hostname: "PC-FINANCEIRO-01" },
       metrics: [
-        { category: "cpu", metricKey: "cpu_usage_percent", label: "Uso de CPU", valueNumeric: 91, unit: "%" },
-        { category: "memory", metricKey: "memory_used_percent", label: "Uso de memória", valueNumeric: 60, unit: "%" },
-        { category: "disk", metricKey: "disk_C_used_percent", label: "Disco C:", valueNumeric: 70, unit: "%" },
-        { category: "system", metricKey: "uptime_seconds", label: "Uptime", valueNumeric: 7200, unit: "s" },
+        {
+          category: "cpu",
+          metricKey: "cpu_usage_percent",
+          label: "Uso de CPU",
+          valueNumeric: 91,
+          unit: "%",
+        },
+        {
+          category: "memory",
+          metricKey: "memory_used_percent",
+          label: "Uso de memória",
+          valueNumeric: 60,
+          unit: "%",
+        },
+        {
+          category: "disk",
+          metricKey: "disk_C_used_percent",
+          label: "Disco C:",
+          valueNumeric: 70,
+          unit: "%",
+        },
+        {
+          category: "system",
+          metricKey: "uptime_seconds",
+          label: "Uptime",
+          valueNumeric: 7200,
+          unit: "s",
+        },
       ],
     },
   },
@@ -140,7 +180,9 @@ describe("buildComputerReportMarkdown", () => {
       audits,
       generatedAt: new Date("2026-01-01T10:06:00.000Z"),
     });
-    expect(report).toContain("# Relatório do computador para análise por assistente");
+    expect(report).toContain(
+      "# Relatório do computador para análise por assistente"
+    );
     expect(report).toContain("## 1. Objetivo e instruções para o assistente");
     expect(report).toContain("**Tarefa:**");
     expect(report).toContain("PC-FINANCEIRO-01");
@@ -157,9 +199,35 @@ describe("buildComputerReportMarkdown", () => {
     expect(report).toContain("Reinicializações estimadas");
     expect(report).toContain("Lacunas de coleta");
     expect(report).toContain("Regras, limiares e dicionário de dados");
+    expect(report).toContain("| Chave | Rótulo | Valor");
     expect(report).toContain("`hardware_memory`");
     expect(report).toContain("Processador");
     expect(report).toContain("CPU");
+  });
+
+  it("versão humana omite conteúdo do assistente, coluna Chave e datas ISO", () => {
+    const report = buildComputerReportMarkdown(
+      {
+        device,
+        analysis,
+        snapshots,
+        audits,
+        generatedAt: new Date("2026-01-01T10:06:00.000Z"),
+      },
+      "humano"
+    );
+    expect(report).toContain("# Relatório do computador\n");
+    expect(report).toContain("## 1. Contexto do computador");
+    expect(report).not.toContain("para análise por assistente");
+    expect(report).not.toContain("Objetivo e instruções para o assistente");
+    expect(report).not.toContain("Regras, limiares e dicionário de dados");
+    expect(report).not.toContain("| Chave |");
+    expect(report).not.toContain("Fim do relatório. Use as seções");
+    // Datas normalizadas: sem timestamp ISO no corpo do relatório humano.
+    expect(report).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/);
+    // Métricas agrupadas por item (como na página de detalhes).
+    expect(report).toContain("#### Memória (1)");
+    expect(report).toContain("| Módulo | Modelo do módulo |");
   });
 
   it("lida com análise ausente e listas vazias", () => {

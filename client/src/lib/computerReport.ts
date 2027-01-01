@@ -1,3 +1,10 @@
+import {
+  GROUP_ID_HEADERS,
+  METRIC_FIELD_LABELS,
+  groupedFieldSuffixes,
+  groupMetricsByItem,
+} from "./metricGroups";
+
 type Nullable<T> = T | null | undefined;
 
 export type ComputerReportMetric = {
@@ -99,7 +106,11 @@ export type ComputerReportAnalysis = {
     diskUsedPercent: NumericStats;
     diskFreeGb: NumericStats;
     processes: NumericStats;
-    peaks: Array<{ observedAt: string; cpu: number | null; disk: number | null }>;
+    peaks: Array<{
+      observedAt: string;
+      cpu: number | null;
+      disk: number | null;
+    }>;
   };
   securityFindings: Array<{
     key: string;
@@ -149,10 +160,7 @@ const RULE_DESCRIPTIONS: Array<[string, string]> = [
     "hardware_cpu",
     "Mudança em modelo, núcleos, threads, cache ou virtualização do processador.",
   ],
-  [
-    "hardware_board",
-    "Mudança em placa-mãe, BIOS ou tipo de firmware.",
-  ],
+  ["hardware_board", "Mudança em placa-mãe, BIOS ou tipo de firmware."],
   [
     "security_windows",
     "Mudanças em TPM, Secure Boot, BitLocker, Defender ou Firewall.",
@@ -196,6 +204,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   memory: "Memória",
   motherboard: "Placa-mãe",
   network: "Rede",
+  programs: "Programas instalados",
   security: "Segurança",
   storage: "Armazenamento",
   system: "Sistema",
@@ -329,21 +338,30 @@ function resolveLabel(
   return key.replace(/^config\./, "");
 }
 
-function buildLatestSnapshotSection(snapshot: ComputerReportSnapshot | undefined) {
+function buildLatestSnapshotSection(
+  snapshot: ComputerReportSnapshot | undefined,
+  formatDate: (value: Date | string | null | undefined) => string,
+  showKeys: boolean
+) {
   if (!snapshot) return ["Nenhum snapshot de agente disponível."];
   const lines: string[] = [
-    `Leitura mais recente: **${dateWithIso(snapshot.observedAt)}**`,
+    `Leitura mais recente: **${formatDate(snapshot.observedAt)}**`,
     "",
   ];
-  if (snapshot.snapshot.computer && Object.keys(snapshot.snapshot.computer).length) {
+  if (
+    snapshot.snapshot.computer &&
+    Object.keys(snapshot.snapshot.computer).length
+  ) {
     lines.push("### Campos do computador no último snapshot", "");
-    lines.push(...table(
-      ["Campo", "Valor"],
-      Object.entries(snapshot.snapshot.computer).map(([key, value]) => [
-        cell(key),
-        cell(value),
-      ])
-    ));
+    lines.push(
+      ...table(
+        ["Campo", "Valor"],
+        Object.entries(snapshot.snapshot.computer).map(([key, value]) => [
+          cell(key),
+          cell(value),
+        ])
+      )
+    );
     lines.push("");
   }
 
@@ -363,61 +381,128 @@ function buildLatestSnapshotSection(snapshot: ComputerReportSnapshot | undefined
   for (const [category, metrics] of [...grouped.entries()].sort(([a], [b]) =>
     a.localeCompare(b, "pt-BR")
   )) {
-    lines.push(`#### ${CATEGORY_LABELS[category] || category} (${metrics.length})`, "");
     lines.push(
-      ...table(
-        ["Chave", "Rótulo", "Valor"],
-        metrics
-          .slice()
-          .sort((a, b) => a.metricKey.localeCompare(b.metricKey))
-          .map(metric => [
-            `\`${metric.metricKey}\``,
-            cell(metric.label || metric.metricKey),
-            cell(metricText(metric)),
-          ])
-      )
+      `#### ${CATEGORY_LABELS[category] || category} (${metrics.length})`,
+      ""
     );
+    if (showKeys) {
+      // Versão do assistente: tabela plana com a metricKey (referência
+      // máquina-legível para o diagnóstico).
+      lines.push(
+        ...table(
+          ["Chave", "Rótulo", "Valor"],
+          metrics
+            .slice()
+            .sort((a, b) => a.metricKey.localeCompare(b.metricKey))
+            .map(metric => [
+              `\`${metric.metricKey}\``,
+              cell(metric.label || metric.metricKey),
+              cell(metricText(metric)),
+            ])
+        )
+      );
+    } else {
+      // Versão humana: campos individuais separados e itens agrupados
+      // (módulos, GPUs, interfaces, unidades), como na página de detalhes.
+      const groups = groupMetricsByItem(category, metrics);
+      if (groups.general.length) {
+        lines.push(
+          ...table(
+            ["Rótulo", "Valor"],
+            groups.general.map(metric => [
+              cell(metric.label || metric.metricKey),
+              cell(metricText(metric)),
+            ])
+          ),
+          ""
+        );
+      }
+      if (groups.items.length) {
+        const suffixes = groupedFieldSuffixes(category, groups.items);
+        const valueOf = (
+          item: (typeof groups.items)[number],
+          suffix: string
+        ) => {
+          const field = item.fields.find(f => f.suffix === suffix);
+          if (!field) return "—";
+          // metricText já inclui a unidade em valores numéricos.
+          return metricText(field.metric);
+        };
+        lines.push(
+          ...table(
+            [
+              GROUP_ID_HEADERS[category] ?? "Item",
+              ...suffixes.map(suffix => METRIC_FIELD_LABELS[suffix] ?? suffix),
+            ],
+            groups.items.map(item => [
+              cell(item.badge),
+              ...suffixes.map(suffix => cell(valueOf(item, suffix))),
+            ])
+          )
+        );
+      }
+    }
     lines.push("");
   }
   return lines;
 }
 
-export function buildComputerReportMarkdown(input: ComputerReportInput): string {
+export type ComputerReportAudience = "assistente" | "humano";
+
+export function buildComputerReportMarkdown(
+  input: ComputerReportInput,
+  audience: ComputerReportAudience = "assistente"
+): string {
   const { device, analysis, snapshots, audits } = input;
   const latest = snapshots[0];
   const generatedAt = input.generatedAt ?? new Date();
+  const isHuman = audience === "humano";
   const lines: string[] = [];
+  // Numeração dinâmica: a versão humana omite seções voltadas ao assistente.
+  let sectionNumber = 0;
+  const section = (title: string) => `## ${++sectionNumber}. ${title}`;
+  // Datas: ISO + local para o assistente; apenas data e hora local para humanos.
+  const formatDate = (value: Date | string | null | undefined) =>
+    isHuman ? localDate(value) : dateWithIso(value);
 
-  lines.push("# Relatório do computador para análise por assistente", "");
   lines.push(
-    `Gerado pelo SNMPWatch em **${dateWithIso(generatedAt)}**.`,
+    isHuman
+      ? "# Relatório do computador"
+      : "# Relatório do computador para análise por assistente",
     ""
   );
+  lines.push(`Gerado pelo SNMPWatch em **${formatDate(generatedAt)}**.`, "");
   lines.push(
-    "Este documento foi estruturado para ser copiado e enviado a um assistente ou modelo de IA. Ele reúne o contexto da máquina, o resumo calculado e as evidências necessárias para diagnóstico, sem exigir o download dos arquivos CSV.",
+    isHuman
+      ? "Resumo do estado da máquina, evidências e histórico coletados pelo agente SNMPWatch."
+      : "Este documento foi estruturado para ser copiado e enviado a um assistente ou modelo de IA. Ele reúne o contexto da máquina, o resumo calculado e as evidências necessárias para diagnóstico, sem exigir o download dos arquivos CSV.",
     ""
   );
 
-  lines.push("## 1. Objetivo e instruções para o assistente", "");
-  lines.push("- **Papel:** atuar como analista sênior de infraestrutura Windows.");
-  lines.push(
-    "- **Tarefa:** avaliar o estado do computador e explicar o que merece atenção usando somente os dados deste relatório."
-  );
-  lines.push(
-    "- **Formato de resposta esperado:** (1) resumo do estado geral; (2) principais riscos ou problemas com evidências; (3) causas prováveis sem afirmar o que os dados não provam; (4) ações recomendadas em ordem de prioridade; (5) dados ausentes que impedem uma conclusão melhor."
-  );
-  lines.push(
-    "- **Cuidados:** não invente leituras, não trate variação normal de uso como alteração de configuração e diferencie fatos coletados de hipóteses."
-  );
-  lines.push(
-    "- **Critério de gravidade:** priorize achados marcados como `critical` e valores de disco/CPU persistentemente altos; valores em `%` estão na escala de 0 a 100."
-  );
-  lines.push(
-    "- **Limiares do SNMPWatch:** consulte a seção \"Regras, limiares e dicionário de dados\" antes de interpretar achados."
-  );
-  lines.push("");
+  if (!isHuman) {
+    lines.push(section("Objetivo e instruções para o assistente"), "");
+    lines.push(
+      "- **Papel:** atuar como analista sênior de infraestrutura Windows."
+    );
+    lines.push(
+      "- **Tarefa:** avaliar o estado do computador e explicar o que merece atenção usando somente os dados deste relatório."
+    );
+    lines.push(
+      "- **Formato de resposta esperado:** (1) resumo do estado geral; (2) principais riscos ou problemas com evidências; (3) causas prováveis sem afirmar o que os dados não provam; (4) ações recomendadas em ordem de prioridade; (5) dados ausentes que impedem uma conclusão melhor."
+    );
+    lines.push(
+      "- **Cuidados:** não invente leituras, não trate variação normal de uso como alteração de configuração e diferencie fatos coletados de hipóteses."
+    );
+    lines.push(
+      "- **Critério de gravidade:** priorize achados marcados como `critical` e valores de disco/CPU persistentemente altos; valores em `%` estão na escala de 0 a 100."
+    );
+    lines.push(
+      '- **Limiares do SNMPWatch:** consulte a seção "Regras, limiares e dicionário de dados" antes de interpretar achados.'
+    );
+    lines.push("");
+  }
 
-  lines.push("## 2. Contexto do computador", "");
+  lines.push(section("Contexto do computador"), "");
   lines.push(
     ...table(
       ["Campo", "Valor"],
@@ -437,26 +522,20 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
         ["Status atual", cell(device.status)],
         [
           "Último contato do agente",
-          device.agentLastSeenAt ? dateWithIso(device.agentLastSeenAt) : "—",
+          device.agentLastSeenAt ? formatDate(device.agentLastSeenAt) : "—",
         ],
         [
           "Última verificação",
-          device.lastCheckedAt ? dateWithIso(device.lastCheckedAt) : "—",
+          device.lastCheckedAt ? formatDate(device.lastCheckedAt) : "—",
         ],
-        [
-          "Usuário atual (último snapshot)",
-          cell(latest?.currentUser ?? "—"),
-        ],
-        [
-          "Último usuário (último snapshot)",
-          cell(latest?.lastUser ?? "—"),
-        ],
+        ["Usuário atual (último snapshot)", cell(latest?.currentUser ?? "—")],
+        ["Último usuário (último snapshot)", cell(latest?.lastUser ?? "—")],
       ]
     )
   );
   lines.push("");
 
-  lines.push("## 3. Resumo executivo", "");
+  lines.push(section("Resumo executivo"), "");
   if (!analysis) {
     lines.push(
       "A análise consolidada ainda não está disponível para esta máquina."
@@ -478,7 +557,7 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
         : "Operação estável";
     lines.push(`- **Estado calculado:** ${state}`);
     lines.push(
-      `- **Período analisado:** ${dateWithIso(analysis.period?.from)} até ${dateWithIso(analysis.period?.to)}`
+      `- **Período analisado:** ${formatDate(analysis.period?.from)} até ${formatDate(analysis.period?.to)}`
     );
     lines.push(`- **Snapshots analisados:** ${analysis.sampleCount}`);
     lines.push(
@@ -501,28 +580,49 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
       ...table(
         ["Indicador", "Valor"],
         [
-          ["Alterações reais de configuração/hardware", String(analysis.configurationChanges.length)],
+          [
+            "Alterações reais de configuração/hardware",
+            String(analysis.configurationChanges.length),
+          ],
           ["Reinicializações estimadas", String(analysis.reboots.length)],
           ["Trocas/eventos de usuário", String(analysis.userTimeline.length)],
           ["Lacunas de coleta", String(analysis.collection.gaps.length)],
           ["Picos de CPU/disco ≥ 80%", String(analysis.resources.peaks.length)],
-          ["Achados de segurança/estabilidade", String(analysis.securityFindings.length)],
-          ["Achados críticos", String(analysis.securityFindings.filter(item => item.severity === "critical").length)],
+          [
+            "Achados de segurança/estabilidade",
+            String(analysis.securityFindings.length),
+          ],
+          [
+            "Achados críticos",
+            String(
+              analysis.securityFindings.filter(
+                item => item.severity === "critical"
+              ).length
+            ),
+          ],
           ["Eventos de auditoria de usuário", String(audits.length)],
         ]
       )
     );
     lines.push("");
 
-    lines.push("## 4. Recursos (estatísticas do período)", "");
+    lines.push(section("Recursos (estatísticas do período)"), "");
     lines.push(
       ...table(
         ["Recurso", "Mínimo", "Média", "Máximo", "Amostras", "Unidade"],
         [
           formatStatsRow("CPU", analysis.resources.cpu, "%"),
           formatStatsRow("Memória", analysis.resources.memory, "%"),
-          formatStatsRow("Disco usado (pior disco)", analysis.resources.diskUsedPercent, "%"),
-          formatStatsRow("Disco livre (C:)", analysis.resources.diskFreeGb, "GB"),
+          formatStatsRow(
+            "Disco usado (pior disco)",
+            analysis.resources.diskUsedPercent,
+            "%"
+          ),
+          formatStatsRow(
+            "Disco livre (C:)",
+            analysis.resources.diskFreeGb,
+            "GB"
+          ),
           formatStatsRow("Processos", analysis.resources.processes, "contagem"),
         ]
       )
@@ -534,7 +634,7 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
         ...table(
           ["Data", "CPU", "Disco"],
           analysis.resources.peaks.map(item => [
-            dateWithIso(item.observedAt),
+            formatDate(item.observedAt),
             percentText(item.cpu),
             percentText(item.disk),
           ])
@@ -545,7 +645,7 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
       lines.push("Nenhum pico de CPU ou disco ≥ 80% foi registrado.", "");
     }
 
-    lines.push("## 5. Segurança e estabilidade", "");
+    lines.push(section("Segurança e estabilidade"), "");
     if (analysis.securityFindings.length) {
       lines.push(
         ...table(
@@ -559,17 +659,25 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
         )
       );
     } else {
-      lines.push("Nenhum ponto de atenção de segurança ou estabilidade foi detectado.");
+      lines.push(
+        "Nenhum ponto de atenção de segurança ou estabilidade foi detectado."
+      );
     }
     lines.push("");
 
-    lines.push("## 6. Alterações reais de configuração e hardware", "");
+    lines.push(section("Alterações reais de configuração e hardware"), "");
     lines.push(
       "Somente mudanças classificadas como configuração/hardware entram aqui; variações de uso (CPU, memória, disco, processos) ficam nas estatísticas e picos.",
       ""
     );
     if (analysis.configurationChanges.length) {
-      const categories = ["Hardware", "Rede", "Segurança do Windows", "Sistema e identificação", "Outros"];
+      const categories = [
+        "Hardware",
+        "Rede",
+        "Segurança do Windows",
+        "Sistema e identificação",
+        "Outros",
+      ];
       for (const category of categories) {
         const changes = analysis.configurationChanges.filter(
           item => ruleCategory(item.rule) === category
@@ -580,7 +688,7 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
           ...table(
             ["Data", "Regra", "Campo", "Antes", "Depois"],
             changes.map(item => [
-              dateWithIso(item.observedAt),
+              formatDate(item.observedAt),
               cell(normalizeRuleLabel(item.rule)),
               cell(item.label),
               cell(item.before),
@@ -597,7 +705,7 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
       );
     }
 
-    lines.push("## 7. Linha do tempo de usuários", "");
+    lines.push(section("Linha do tempo de usuários"), "");
     if (analysis.userTimeline.length) {
       lines.push(
         "O primeiro evento pode representar apenas a leitura inicial do usuário conectado, e não necessariamente uma troca.",
@@ -607,7 +715,7 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
         ...table(
           ["Data", "Usuário anterior", "Usuário atual", "Último usuário"],
           analysis.userTimeline.map(item => [
-            dateWithIso(item.observedAt),
+            formatDate(item.observedAt),
             cell(item.previousUser ?? "Sem usuário"),
             cell(item.currentUser ?? "Sem usuário"),
             cell(item.lastUser ?? "—"),
@@ -619,7 +727,7 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
     }
     lines.push("");
 
-    lines.push("## 8. Reinicializações estimadas", "");
+    lines.push(section("Reinicializações estimadas"), "");
     if (analysis.reboots.length) {
       lines.push(
         "A estimativa usa a queda do uptime entre snapshots consecutivos; pode haver pequena imprecisão no horário de boot.",
@@ -627,10 +735,15 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
       );
       lines.push(
         ...table(
-          ["Leitura", "Início estimado", "Uptime anterior (s)", "Uptime atual (s)"],
+          [
+            "Leitura",
+            "Início estimado",
+            "Uptime anterior (s)",
+            "Uptime atual (s)",
+          ],
           analysis.reboots.map(item => [
-            dateWithIso(item.observedAt),
-            dateWithIso(item.estimatedBootAt),
+            formatDate(item.observedAt),
+            formatDate(item.estimatedBootAt),
             numberText(item.previousUptimeSeconds, 0),
             numberText(item.currentUptimeSeconds, 0),
           ])
@@ -641,14 +754,14 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
     }
     lines.push("");
 
-    lines.push("## 9. Lacunas de coleta", "");
+    lines.push(section("Lacunas de coleta"), "");
     if (analysis.collection.gaps.length) {
       lines.push(
         ...table(
           ["De", "Até", "Intervalo", "Limiar normal"],
           analysis.collection.gaps.map(item => [
-            dateWithIso(item.from),
-            dateWithIso(item.to),
+            formatDate(item.from),
+            formatDate(item.to),
             `${numberText(item.intervalSeconds, 0)} s (${numberText(item.intervalSeconds / 60, 1)} min)`,
             `${numberText(analysis.collection.gapThresholdSeconds ?? null, 0)} s`,
           ])
@@ -662,20 +775,37 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
     lines.push("");
   }
 
-  lines.push("## 10. Auditoria de trocas de usuário (com snapshot da coleta)", "");
+  lines.push(
+    section("Auditoria de trocas de usuário (com snapshot da coleta)"),
+    ""
+  );
   if (audits.length) {
     lines.push(
       ...table(
-        ["Data", "Usuário anterior", "Novo usuário", "CPU", "RAM", "Disco", "Uptime"],
+        [
+          "Data",
+          "Usuário anterior",
+          "Novo usuário",
+          "CPU",
+          "RAM",
+          "Disco",
+          "Uptime",
+        ],
         audits.slice(0, 30).map(audit => {
           const uptime = metricNumber(audit.snapshot.metrics, "uptime_seconds");
           return [
-            dateWithIso(audit.observedAt),
+            formatDate(audit.observedAt),
             cell(audit.previousUser ?? "Sem usuário"),
             cell(audit.newUser ?? "Sem usuário"),
-            percentText(metricNumber(audit.snapshot.metrics, "cpu_usage_percent")),
-            percentText(metricNumber(audit.snapshot.metrics, "memory_used_percent")),
-            percentText(metricNumber(audit.snapshot.metrics, "disk_C_used_percent")),
+            percentText(
+              metricNumber(audit.snapshot.metrics, "cpu_usage_percent")
+            ),
+            percentText(
+              metricNumber(audit.snapshot.metrics, "memory_used_percent")
+            ),
+            percentText(
+              metricNumber(audit.snapshot.metrics, "disk_C_used_percent")
+            ),
             uptime === null ? "—" : `${numberText(uptime / 3600, 1)} h`,
           ];
         })
@@ -690,19 +820,28 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
     lines.push("Nenhum evento de auditoria de usuário foi registrado.", "");
   }
 
-  lines.push("## 11. Histórico recente de snapshots", "");
+  lines.push(section("Histórico recente de snapshots"), "");
   if (snapshots.length) {
     lines.push(
       ...table(
         ["Data", "Usuário", "CPU", "RAM", "Disco C:", "Uptime (h)"],
         snapshots.slice(0, 30).map(snapshot => {
-          const uptime = metricNumber(snapshot.snapshot.metrics, "uptime_seconds");
+          const uptime = metricNumber(
+            snapshot.snapshot.metrics,
+            "uptime_seconds"
+          );
           return [
-            dateWithIso(snapshot.observedAt),
+            formatDate(snapshot.observedAt),
             cell(snapshot.currentUser ?? "Sem usuário"),
-            percentText(metricNumber(snapshot.snapshot.metrics, "cpu_usage_percent")),
-            percentText(metricNumber(snapshot.snapshot.metrics, "memory_used_percent")),
-            percentText(metricNumber(snapshot.snapshot.metrics, "disk_C_used_percent")),
+            percentText(
+              metricNumber(snapshot.snapshot.metrics, "cpu_usage_percent")
+            ),
+            percentText(
+              metricNumber(snapshot.snapshot.metrics, "memory_used_percent")
+            ),
+            percentText(
+              metricNumber(snapshot.snapshot.metrics, "disk_C_used_percent")
+            ),
             uptime === null ? "—" : numberText(uptime / 3600, 1),
           ];
         })
@@ -719,11 +858,11 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
     lines.push("Nenhum snapshot disponível.", "");
   }
 
-  lines.push("## 12. Inventário e métricas atuais (último snapshot)", "");
-  lines.push(...buildLatestSnapshotSection(latest));
+  lines.push(section("Inventário e métricas atuais (último snapshot)"), "");
+  lines.push(...buildLatestSnapshotSection(latest, formatDate, !isHuman));
   lines.push("");
 
-  lines.push("## 13. Configuração estável no período", "");
+  lines.push(section("Configuração estável no período"), "");
   if (analysis?.unchangedColumns.length) {
     const allSnapshots = [...snapshots, ...audits];
     lines.push(
@@ -740,46 +879,46 @@ export function buildComputerReportMarkdown(input: ComputerReportInput): string 
   }
   lines.push("");
 
-  lines.push("## 14. Regras, limiares e dicionário de dados", "");
-  lines.push(
-    ...table(
-      ["Identificador da regra", "Significado", "O que indica"],
-      RULE_DESCRIPTIONS.map(([rule, description]) => [
-        `\`${rule}\``,
-        RULE_LABELS[rule] ?? rule,
-        description,
-      ])
-    )
-  );
-  lines.push("");
-  lines.push("### Definições usadas no cálculo", "");
-  lines.push(
-    "- **Estatísticas:** mínimo, média e máximo calculados apenas sobre leituras numéricas válidas; \"amostras\" é a quantidade de leituras válidas."
-  );
-  lines.push(
-    "- **Pico:** leitura de CPU ≥ 80% ou de qualquer disco ≥ 80%."
-  );
-  lines.push(
-    "- **Reinicialização:** queda do uptime em mais de 20% com redução superior a 60 segundos entre snapshots consecutivos."
-  );
-  lines.push(
-    "- **Lacuna de coleta:** intervalo entre snapshots maior que o dobro do intervalo mediano, com mínimo de 600 segundos."
-  );
-  lines.push(
-    "- **Alteração de configuração:** mudança de valor em chave estática (hardware, sistema, rede ou segurança), separada de variações normais de uso."
-  );
-  lines.push(
-    "- **Unidades:** CPU, memória e disco em percentual de 0 a 100; disco livre em GB; uptime em segundos; intervalos em segundos."
-  );
-  lines.push(
-    "- **Limitações:** o relatório é derivado dos snapshots recebidos do agente; eventos entre coletas podem não aparecer, e a classificação depende das chaves enviadas pelo agente."
-  );
-  lines.push("");
-  lines.push("---", "");
-  lines.push(
-    "Fim do relatório. Use as seções 3 a 5 para o diagnóstico inicial e as seções 6 a 12 como evidência de apoio."
-  );
-  lines.push("");
+  if (!isHuman) {
+    lines.push(section("Regras, limiares e dicionário de dados"), "");
+    lines.push(
+      ...table(
+        ["Identificador da regra", "Significado", "O que indica"],
+        RULE_DESCRIPTIONS.map(([rule, description]) => [
+          `\`${rule}\``,
+          RULE_LABELS[rule] ?? rule,
+          description,
+        ])
+      )
+    );
+    lines.push("");
+    lines.push("### Definições usadas no cálculo", "");
+    lines.push(
+      '- **Estatísticas:** mínimo, média e máximo calculados apenas sobre leituras numéricas válidas; "amostras" é a quantidade de leituras válidas.'
+    );
+    lines.push("- **Pico:** leitura de CPU ≥ 80% ou de qualquer disco ≥ 80%.");
+    lines.push(
+      "- **Reinicialização:** queda do uptime em mais de 20% com redução superior a 60 segundos entre snapshots consecutivos."
+    );
+    lines.push(
+      "- **Lacuna de coleta:** intervalo entre snapshots maior que o dobro do intervalo mediano, com mínimo de 600 segundos."
+    );
+    lines.push(
+      "- **Alteração de configuração:** mudança de valor em chave estática (hardware, sistema, rede ou segurança), separada de variações normais de uso."
+    );
+    lines.push(
+      "- **Unidades:** CPU, memória e disco em percentual de 0 a 100; disco livre em GB; uptime em segundos; intervalos em segundos."
+    );
+    lines.push(
+      "- **Limitações:** o relatório é derivado dos snapshots recebidos do agente; eventos entre coletas podem não aparecer, e a classificação depende das chaves enviadas pelo agente."
+    );
+    lines.push("");
+    lines.push("---", "");
+    lines.push(
+      "Fim do relatório. Use as seções 3 a 5 para o diagnóstico inicial e as seções 6 a 12 como evidência de apoio."
+    );
+    lines.push("");
+  }
 
   return lines.join("\n");
 }
