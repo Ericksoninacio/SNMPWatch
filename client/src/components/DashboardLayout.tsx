@@ -441,9 +441,8 @@ export default function DashboardLayout({
   const [, setLocation] = useLocation();
   // Controla se a transição de login já foi concluída.
   // Quando true, o LayoutGroup é desmontado e o logo vira elemento estático.
-  const [transitionDone, setTransitionDone] = useState(
-    () => !!sessionStorage.getItem(LOGIN_TRANSITION_KEY)
-  );
+  // Sempre inicia como false para garantir que a transição seja executada.
+  const [transitionDone, setTransitionDone] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
