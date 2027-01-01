@@ -332,27 +332,24 @@ export default function NewDevice() {
                   </select>
                 </Field>
                 <Field label="Comunidade SNMP" required>
-                  <div className="space-y-2">
-                    <Input
-                      type="text"
-                      list="snmp-community-presets"
-                      value={form.snmpCommunity}
-                      onChange={e => update("snmpCommunity", e.target.value)}
-                      placeholder="public ou zabbix"
-                      className="h-10 rounded-xl border-border bg-background font-mono"
-                      required
-                    />
-                    <datalist id="snmp-community-presets">
-                      {snmpCommunityPresets.map(community => (
-                        <option key={community} value={community} />
-                      ))}
-                    </datalist>
-                    <p className="text-[11px] leading-4 text-muted-foreground">
-                      Sugestões: public e zabbix. Você também pode digitar outra
-                      comunidade — ela fica protegida no backend e não aparece
-                      na listagem.
-                    </p>
-                  </div>
+                  <select
+                    value={form.snmpCommunity}
+                    onChange={e => update("snmpCommunity", e.target.value)}
+                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                  >
+                    {snmpCommunityPresets.map(community => (
+                      <option key={community} value={community}>
+                        {community === "public" ? "public (padrão)" : community}
+                      </option>
+                    ))}
+                    {!snmpCommunityPresets.some(
+                      community => community === form.snmpCommunity
+                    ) && (
+                      <option value={form.snmpCommunity}>
+                        {form.snmpCommunity}
+                      </option>
+                    )}
+                  </select>
                 </Field>
                 <Field label="Intervalo (segundos)">
                   <Input
