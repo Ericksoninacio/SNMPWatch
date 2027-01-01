@@ -1,4 +1,4 @@
-param(
+﻿param(
   [ValidateSet("Run")]
   [string]$Mode = "Run"
 )
@@ -17,15 +17,32 @@ function Get-LocalIPv4 {
   } catch { return "" }
 }
 
+# Limites do contrato do heartbeat (server/infrastructure/integrations/agent/agent.ts):
+# category <= 40, metricKey <= 80, label <= 120, valueText <= 500, unit <= 20.
+# Truncar aqui evita que um valor longo (ex.: nome de programa) rejeite o heartbeat inteiro.
 function Add-Metric($list, $category, $key, $label, $number, $unit) {
   if ($null -ne $number -and $number -is [double] -and -not [double]::IsNaN($number) -and -not [double]::IsInfinity($number)) {
-    $list.Add(@{ category=$category; metricKey=$key; label=$label; valueNumeric=[double]$number; valueText=$null; unit=$unit })
+    $list.Add(@{
+      category = ([string]$category).Substring(0, [Math]::Min(40, ([string]$category).Length))
+      metricKey = ([string]$key).Substring(0, [Math]::Min(80, ([string]$key).Length))
+      label = ([string]$label).Substring(0, [Math]::Min(120, ([string]$label).Length))
+      valueNumeric = [double]$number
+      valueText = $null
+      unit = $unit
+    })
   }
 }
 
 function Add-TextMetric($list, $category, $key, $label, $text) {
   if ($null -ne $text -and ([string]$text).Trim().Length -gt 0) {
-    $list.Add(@{ category=$category; metricKey=$key; label=$label; valueNumeric=$null; valueText=[string]$text; unit=$null })
+    $list.Add(@{
+      category = ([string]$category).Substring(0, [Math]::Min(40, ([string]$category).Length))
+      metricKey = ([string]$key).Substring(0, [Math]::Min(80, ([string]$key).Length))
+      label = ([string]$label).Substring(0, [Math]::Min(120, ([string]$label).Length))
+      valueNumeric = $null
+      valueText = ([string]$text).Substring(0, [Math]::Min(500, ([string]$text).Length))
+      unit = $null
+    })
   }
 }
 
@@ -123,6 +140,7 @@ Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
   Add-Metric $metrics "disk" ("disk_{0}_used_percent" -f $drive) ("Uso do disco {0}" -f $_.DeviceID) ([double]$used) "%"
   Add-Metric $metrics "disk" ("disk_{0}_free_gb" -f $drive) ("Espaço livre {0}" -f $_.DeviceID) ([double]($_.FreeSpace / 1GB)) "GB"
   Add-Metric $metrics "disk" ("disk_{0}_total_gb" -f $drive) ("Capacidade {0}" -f $_.DeviceID) ([double]($_.Size / 1GB)) "GB"
+  Add-TextMetric $metrics "disk" ("disk_{0}_label" -f $drive) ("Rótulo {0}" -f $_.DeviceID) ([string]$_.VolumeName)
 }
 
 # Uptime e processos
@@ -140,6 +158,7 @@ try {
 try { Add-Metric $metrics "system" "process_count" "Processos ativos" ([double](Get-Process | Measure-Object).Count) "processos" } catch {}
 Add-TextMetric $metrics "system" "os_caption" "Sistema operacional" ([string]$os.Caption)
 Add-TextMetric $metrics "system" "os_version" "Versão do Windows" ([string]$os.Version)
+Add-TextMetric $metrics "system" "os_architecture" "Arquitetura" ([string]$os.OSArchitecture)
 Add-TextMetric $metrics "system" "computer_manufacturer" "Fabricante" ([string]$computer.Manufacturer)
 Add-TextMetric $metrics "system" "computer_model" "Modelo" ([string]$computer.Model)
 Add-TextMetric $metrics "system" "computer_serial" "Número de série" ([string](Get-CimInstance Win32_BIOS | Select-Object -ExpandProperty SerialNumber -ErrorAction SilentlyContinue))
@@ -154,6 +173,10 @@ try {
       Add-TextMetric $metrics "storage" ($safeName + "_health") ("Saúde SMART {0}" -f $_.FriendlyName) ([string]$_.HealthStatus)
       Add-TextMetric $metrics "storage" ($safeName + "_state") ("Estado do disco {0}" -f $_.FriendlyName) ([string]$_.OperationalStatus)
       Add-Metric $metrics "storage" ($safeName + "_size_gb") ("Tamanho do disco {0}" -f $_.FriendlyName) ([double]($_.Size / 1GB)) "GB"
+      # MediaType distingue SSD de HDD (Get-PhysicalDisk); Win32_DiskDrive não distingue.
+      Add-TextMetric $metrics "storage" ($safeName + "_media") ("Tipo de mídia {0}" -f $_.FriendlyName) ([string]$_.MediaType)
+      # Nome original da unidade (o metricKey usa versão sanitizada sem hífens/espaços).
+      Add-TextMetric $metrics "storage" ($safeName + "_name") ("Nome do disco {0}" -f $_.FriendlyName) ([string]$_.FriendlyName)
       try {
         if (Get-Command Get-StorageReliabilityCounter -ErrorAction SilentlyContinue) {
           $reliability = Get-StorageReliabilityCounter -PhysicalDisk $_ -ErrorAction Stop
@@ -228,6 +251,13 @@ try {
     Add-Metric $metrics "memory" ($moduleName + "_speed_mhz") ("Frequência do módulo {0}" -f $moduleIndex) ([double]$module.ConfiguredClockSpeed) "MHz"
     $moduleIndex++
   }
+  # Total de slots da placa-mãe (relatorio_pc.ps1: "Slots usados: X de Y").
+  try {
+    $memArray = Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop | Select-Object -First 1
+    if ($memArray -and $memArray.MemoryDevices) {
+      Add-Metric $metrics "memory" "memory_slots_total" "Total de slots de memória" ([double]$memArray.MemoryDevices) "slots"
+    }
+  } catch {}
 } catch {}
 try {
   $bios = Get-CimInstance Win32_BIOS
@@ -280,6 +310,11 @@ try {
     Add-TextMetric $metrics "network" ($adapterName + "_gateway") ("Gateway {0}" -f $adapterIndex) ([string]$ipConfig.IPv4DefaultGateway.NextHop)
     Add-TextMetric $metrics "network" ($adapterName + "_dns") ("DNS {0}" -f $adapterIndex) ((@($ipConfig.DnsServer.ServerAddresses) -join ", "))
     Add-Metric $metrics "network" ($adapterName + "_speed_mbps") ("Velocidade {0}" -f $adapterIndex) ([double]($adapter.LinkSpeed -replace '[^0-9.]', '')) "Mbps"
+    # DHCP vem da classe Win32 (Get-NetIPConfiguration não expõe); o MAC do
+    # Get-NetAdapter usa hífen e o WMI usa dois-pontos, por isso normaliza.
+    $macForWmi = ([string]$adapter.MacAddress) -replace '-', ':'
+    $dhcpConfig = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "MACAddress='$macForWmi'" -ErrorAction SilentlyContinue | Select-Object -First 1
+    Add-TextMetric $metrics "network" ($adapterName + "_dhcp") ("DHCP {0}" -f $adapterIndex) ($(if ($dhcpConfig -and $dhcpConfig.DHCPEnabled) { "Sim" } else { "Não" }))
     $adapterIndex++
   }
   $classification = Get-NetworkClassification $networkIps
@@ -308,6 +343,46 @@ try {
   Add-Metric $metrics "diagnostics" "unexpected_shutdown_count_7d" "Reinicializações inesperadas em 7 dias" ([double]$unexpectedShutdowns.Count) "eventos"
 } catch {}
 
+# Programas instalados: mesma fonte do relatorio_pc.ps1 (chaves Uninstall do registro,
+# sem atualizações do Windows, agrupados por DisplayName). Fica por último na lista para
+# que um eventual corte do limite de métricas atinja os programas antes das métricas operacionais.
+try {
+  $regPaths = @(
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+  )
+  $apps = @()
+  foreach ($path in $regPaths) {
+    if (Test-Path $path) {
+      $apps += Get-ChildItem $path -ErrorAction SilentlyContinue |
+        Get-ItemProperty -ErrorAction SilentlyContinue
+    }
+  }
+  $apps = @($apps | Where-Object {
+      $_.DisplayName -and
+      $_.DisplayName.Trim() -ne '' -and
+      -not $_.SystemComponent -and
+      -not $_.ParentKeyName -and
+      $_.DisplayName -notmatch '^(Update for|Security Update|Cumulative Update|Service Pack|Update for Microsoft)'
+    } | Group-Object DisplayName | ForEach-Object { $_.Group[0] } | Sort-Object DisplayName)
+
+  $programIndex = 0
+  foreach ($app in $apps) {
+    $programIndex++
+    $parts = @()
+    if ($app.DisplayVersion) { $parts += "Versão: $($app.DisplayVersion)" }
+    if ($app.Publisher) { $parts += [string]$app.Publisher }
+    if ($app.InstallDate -and $app.InstallDate -match '^\d{8}$') {
+      $parts += ("Instalado em: {0}/{1}/{2}" -f $app.InstallDate.Substring(4, 2), $app.InstallDate.Substring(6, 2), $app.InstallDate.Substring(0, 4))
+    }
+    # Programas sem versão/fabricante/data (ex.: "Application Compatibility Fix Database")
+    # receberiam valueText vazio e seriam descartados por Add-TextMetric; usa "N/D".
+    $programValue = if ($parts.Count -gt 0) { $parts -join " · " } else { "N/D" }
+    Add-TextMetric $metrics "programs" ("installed_program_{0:D2}" -f $programIndex) ([string]$app.DisplayName) $programValue
+  }
+} catch {}
+
 $payload = @{
   deviceId = [int]$config.deviceId
   hostname = $hostname
@@ -318,7 +393,11 @@ $payload = @{
   manufacturer = [string]$computer.Manufacturer
   model = [string]$computer.Model
   serialNumber = [string](Get-CimInstance Win32_BIOS | Select-Object -ExpandProperty SerialNumber -ErrorAction SilentlyContinue)
-  metrics = @($metrics | Select-Object -First 100)
+  metrics = @($metrics | Select-Object -First 300)
 } | ConvertTo-Json -Depth 6
 
-Invoke-RestMethod -Method Post -Uri ($config.serverUrl.TrimEnd('/') + "/api/agent/heartbeat") -Headers @{ Authorization = "Bearer $($config.token)" } -ContentType "application/json" -Body $payload -TimeoutSec 20 | Out-Null
+# O Invoke-RestMethod do Windows PowerShell 5.1 codifica o corpo string em ANSI (cp1252)
+# quando não há charset, corrompendo acentos vindos do registro (ex.: "gráficos" -> byte E1).
+# Enviando bytes UTF-8 explícitos com charset no Content-Type, o servidor recebe UTF-8 íntegro.
+$utf8SemBom = New-Object System.Text.UTF8Encoding($false)
+Invoke-RestMethod -Method Post -Uri ($config.serverUrl.TrimEnd('/') + "/api/agent/heartbeat") -Headers @{ Authorization = "Bearer $($config.token)" } -ContentType "application/json; charset=utf-8" -Body ($utf8SemBom.GetBytes($payload)) -TimeoutSec 20 | Out-Null

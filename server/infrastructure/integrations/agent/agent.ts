@@ -2,9 +2,14 @@ import crypto from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import { ENV } from "../../../_core/env";
-import { findGlpiDeviceByName, hashAgentToken, recordAgentHeartbeat, saveAgentToken, verifyAgentToken } from "./agentDb";
+import {
+  findGlpiDeviceByName,
+  hashAgentToken,
+  recordAgentHeartbeat,
+  saveAgentToken,
+  verifyAgentToken,
+} from "./agentDb";
 import { getDeviceById } from "../../repositories/devices";
-
 
 const metricSchema = z.object({
   category: z.string().trim().min(1).max(40),
@@ -25,12 +30,17 @@ const heartbeatSchema = z.object({
   manufacturer: z.string().trim().max(120).optional(),
   model: z.string().trim().max(160).optional(),
   serialNumber: z.string().trim().max(160).optional(),
-  metrics: z.array(metricSchema).max(100).default([]),
+  // 300 métricas: inventário completo + lista de programas instalados cabem
+  // folgado; o agente trunca os programas primeiro se o limite for atingido.
+  metrics: z.array(metricSchema).max(300).default([]),
 });
 
 function bearerToken(req: Request) {
-  const header = req.header("authorization") ?? req.header("x-agent-token") ?? "";
-  return header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : header.trim();
+  const header =
+    req.header("authorization") ?? req.header("x-agent-token") ?? "";
+  return header.toLowerCase().startsWith("bearer ")
+    ? header.slice(7).trim()
+    : header.trim();
 }
 
 function requireEnrollmentToken(req: Request) {
@@ -39,21 +49,38 @@ function requireEnrollmentToken(req: Request) {
   if (!configured || !received) return false;
   const actual = Buffer.from(received);
   const expected = Buffer.from(configured);
-  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  return (
+    actual.length === expected.length &&
+    crypto.timingSafeEqual(actual, expected)
+  );
 }
 
 export function registerAgentRoutes(app: Express) {
   app.post("/api/agent/enroll", async (req: Request, res: Response) => {
     try {
-      if (!requireEnrollmentToken(req)) return res.status(401).json({ error: "Token de implantação inválido" });
-      const input = z.object({ hostname: z.string().trim().min(1).max(120) }).parse(req.body);
+      if (!requireEnrollmentToken(req))
+        return res.status(401).json({ error: "Token de implantação inválido" });
+      const input = z
+        .object({ hostname: z.string().trim().min(1).max(120) })
+        .parse(req.body);
       const device = await findGlpiDeviceByName(input.hostname);
-      if (!device || device.source !== "glpi") return res.status(404).json({ error: "Computador GLPI não encontrado" });
+      if (!device || device.source !== "glpi")
+        return res
+          .status(404)
+          .json({ error: "Computador GLPI não encontrado" });
       const token = crypto.randomBytes(32).toString("base64url");
       await saveAgentToken(device.id, hashAgentToken(token));
-      return res.json({ deviceId: device.id, token, heartbeatPath: "/api/agent/heartbeat" });
+      return res.json({
+        deviceId: device.id,
+        token,
+        heartbeatPath: "/api/agent/heartbeat",
+      });
     } catch (error) {
-      return res.status(400).json({ error: error instanceof Error ? error.message : "Falha no enrollment" });
+      return res
+        .status(400)
+        .json({
+          error: error instanceof Error ? error.message : "Falha no enrollment",
+        });
     }
   });
 
@@ -61,11 +88,21 @@ export function registerAgentRoutes(app: Express) {
     try {
       const input = heartbeatSchema.parse(req.body);
       const device = await getDeviceById(input.deviceId);
-      if (!device || !verifyAgentToken(bearerToken(req), device.agentTokenHash)) return res.status(401).json({ error: "Token do agente inválido" });
+      if (!device || !verifyAgentToken(bearerToken(req), device.agentTokenHash))
+        return res.status(401).json({ error: "Token do agente inválido" });
       const observedAt = await recordAgentHeartbeat(input);
-      return res.json({ ok: true, deviceId: device.id, observedAt: observedAt.toISOString(), nextHeartbeatSeconds: 300 });
+      return res.json({
+        ok: true,
+        deviceId: device.id,
+        observedAt: observedAt.toISOString(),
+        nextHeartbeatSeconds: 300,
+      });
     } catch (error) {
-      return res.status(400).json({ error: error instanceof Error ? error.message : "Heartbeat inválido" });
+      return res
+        .status(400)
+        .json({
+          error: error instanceof Error ? error.message : "Heartbeat inválido",
+        });
     }
   });
 }
