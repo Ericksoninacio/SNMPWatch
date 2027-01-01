@@ -228,19 +228,6 @@ export default function WindowsComputers() {
         kicker="Monitoramento de estações"
         title="Computadores"
         description="Computadores Windows importados do GLPI e preparados para receber métricas do agente."
-        actions={
-          tab === "inventory" ? (
-            <div className="relative w-full sm:w-[320px] lg:w-[360px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-                placeholder="Pesquisar máquina, IP, serial ou domínio..."
-                className="h-10 rounded-xl pl-9"
-              />
-            </div>
-          ) : undefined
-        }
       />
 
       <Tabs
@@ -260,42 +247,54 @@ export default function WindowsComputers() {
         </TabsList>
 
         <TabsContent value="inventory" className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[220px]">
-          <span className="whitespace-nowrap">Ordenar por</span>
-          <select
-            value={sortBy}
-            onChange={event => setSortBy(event.target.value as ComputerSort)}
-            className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
-            aria-label="Ordenar computadores por"
-          >
-            <option value="name">Nome (A-Z)</option>
-            <option value="cpu">Uso de CPU (maior primeiro)</option>
-            <option value="memory">Uso de RAM (maior primeiro)</option>
-            <option value="disk">Uso de Disco (maior primeiro)</option>
-          </select>
-        </label>
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[180px]">
-          <span className="whitespace-nowrap">Saúde</span>
-          <select
-            value={healthFilter}
-            onChange={event =>
-              setHealthFilter(event.target.value as HardwareHealthFilter)
-            }
-            className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
-            aria-label="Filtrar saúde do hardware"
-          >
-            <option value="all">Todos</option>
-            <option value="healthy">Saudável</option>
-            <option value="alert">Alerta / crítico</option>
-          </select>
-        </label>
-        <p className="text-xs text-muted-foreground">
-          CPU, RAM e disco: alerta a partir de 75% e crítico a partir de 90%.
-        </p>
+      <div className="space-y-4 rounded-2xl border border-border bg-card p-4">
+        <div className="relative w-full">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Pesquisar máquina, IP, serial, sistema ou domínio..."
+            className="h-10 rounded-xl pl-9"
+            aria-label="Pesquisar computadores no inventário"
+          />
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[220px]">
+            <span className="whitespace-nowrap">Ordenar por</span>
+            <select
+              value={sortBy}
+              onChange={event => setSortBy(event.target.value as ComputerSort)}
+              className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+              aria-label="Ordenar computadores por"
+            >
+              <option value="name">Nome (A-Z)</option>
+              <option value="cpu">Uso de CPU (maior primeiro)</option>
+              <option value="memory">Uso de RAM (maior primeiro)</option>
+              <option value="disk">Uso de Disco (maior primeiro)</option>
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-muted-foreground sm:min-w-[180px]">
+            <span className="whitespace-nowrap">Saúde</span>
+            <select
+              value={healthFilter}
+              onChange={event =>
+                setHealthFilter(event.target.value as HardwareHealthFilter)
+              }
+              className="h-10 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+              aria-label="Filtrar saúde do hardware"
+            >
+              <option value="all">Todos</option>
+              <option value="healthy">Saudável</option>
+              <option value="alert">Alerta / crítico</option>
+            </select>
+          </label>
+          <p className="text-xs text-muted-foreground">
+            CPU, RAM e disco: alerta a partir de 75% e crítico a partir de 90%.
+          </p>
+        </div>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {summaryCards.map(
           ({ key, label, value, icon: Icon, color, valueColor }) => (
             <Card
