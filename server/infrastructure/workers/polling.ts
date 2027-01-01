@@ -1,5 +1,23 @@
-import { countRecentAlerts, openOperationalAlert, resolveOperationalAlert } from "../repositories/alerts";
-import { getDeviceIdentitySettings, expireStaleAgentDevices, getStpSnapshot, listDevicesForPolling, recordDeviceCheck, recordEnvironmentMetricHistory, recordInterfaceMetricHistory, replaceDeviceMetrics, replaceTopology, upsertPrinterCollectionState, updateDevice, setDeviceLastReachableAt } from "../repositories/devices";
+import {
+  countRecentAlerts,
+  openOperationalAlert,
+  resolveOperationalAlert,
+} from "../repositories/alerts";
+import { getDeviceConnectionLabel } from "../repositories/glpi";
+import {
+  getDeviceIdentitySettings,
+  expireStaleAgentDevices,
+  getStpSnapshot,
+  listDevicesForPolling,
+  recordDeviceCheck,
+  recordEnvironmentMetricHistory,
+  recordInterfaceMetricHistory,
+  replaceDeviceMetrics,
+  replaceTopology,
+  upsertPrinterCollectionState,
+  updateDevice,
+  setDeviceLastReachableAt,
+} from "../repositories/devices";
 
 import { notifyOwner } from "../../_core/notification";
 import {
@@ -7,7 +25,10 @@ import {
   pollDevice,
   type TopologyCollection,
 } from "../integrations/snmp/snmp";
-import { checkHostReachable, type HostReachability } from "../integrations/reachability";
+import {
+  checkHostReachable,
+  type HostReachability,
+} from "../integrations/reachability";
 import { notifyWhatsAppUsers } from "../integrations/whatsapp/alerts";
 import {
   evaluateMetricAlerts,
@@ -86,7 +107,7 @@ function isNetworkDevice(device: {
   );
 }
 
-function notifyStatusChange(
+async function notifyStatusChange(
   device: Awaited<ReturnType<typeof listDevicesForPolling>>[number],
   status: "online" | "offline",
   error?: string
@@ -94,6 +115,9 @@ function notifyStatusChange(
   if (device.ignoreAlerts) return;
   const location =
     device.location || device.department || "Local não informado";
+  // Informa se o equipamento está na rede local ou via VPN quando for possível
+  // classificar (faixas cadastradas ou tipo de conexão informado pelo agente).
+  const connection = await getDeviceConnectionLabel(device).catch(() => null);
   const title =
     status === "offline"
       ? `SNMPWatch — equipamento offline: ${device.name}`
@@ -102,6 +126,7 @@ function notifyStatusChange(
     `Equipamento: ${device.name}`,
     `IP: ${device.ipAddress}`,
     `Localização: ${location}`,
+    connection ? `Conexão: ${connection}` : null,
     `Status: ${status === "offline" ? "Offline" : "Online novamente"}`,
     `Data/hora: ${new Date().toLocaleString("pt-BR")}`,
     error ? `Motivo: ${error.slice(0, 500)}` : null,
@@ -164,18 +189,25 @@ async function markSnmpUnreachable(
 }
 
 /** Notificação do canal owner apenas na transição (não a cada ciclo). */
-function notifySnmpUnreachable(device: PollableDevice, snmpError: string) {
+async function notifySnmpUnreachable(
+  device: PollableDevice,
+  snmpError: string
+) {
   if (device.ignoreAlerts) return;
   const location =
     device.location || device.department || "Local não informado";
+  const connection = await getDeviceConnectionLabel(device).catch(() => null);
   const content = [
     `Equipamento: ${device.name}`,
     `IP: ${device.ipAddress}:${device.port}`,
     `Localização: ${location}`,
+    connection ? `Conexão: ${connection}` : null,
     `Diagnóstico: o host respondeu ao ping, mas a consulta SNMP falhou — verifique se o SNMP está desativado, a comunidade SNMP ou a porta 161.`,
     `Motivo SNMP: ${snmpError.slice(0, 500)}`,
     `Data/hora: ${new Date().toLocaleString("pt-BR")}`,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
   void notifyOwner({
     title: `SNMPWatch — SNMP indisponível (host alcançável): ${device.name}`,
     content,
@@ -200,7 +232,7 @@ async function clearSnmpUnreachable(device: PollableDevice, snmpError: string) {
   await resolveOperationalAlert(device.id, "device_snmp_unreachable");
   await setDeviceLastReachableAt(device.id, null);
   if (device.ignoreAlerts) return;
-  notifyStatusChange(device, "offline", snmpError);
+  await notifyStatusChange(device, "offline", snmpError);
   await openOperationalAlert({
     deviceId: device.id,
     type: "device_offline",
@@ -225,7 +257,7 @@ async function checkDevice(
       error: "SNMPv3 ainda não é suportado pelo coletor",
     });
     if (device.status !== "offline")
-      notifyStatusChange(
+      await notifyStatusChange(
         device,
         "offline",
         "SNMPv3 ainda não é suportado pelo coletor"
@@ -342,7 +374,7 @@ async function checkDevice(
     consecutiveFailures.delete(device.id);
     await recordDeviceCheck(device.id, { online: true });
     if (device.status === "offline") {
-      notifyStatusChange(device, "online");
+      await notifyStatusChange(device, "online");
       await resolveOperationalAlert(device.id, "device_offline");
       await resolveOperationalAlert(device.id, "device_flapping");
       await resolveOperationalAlert(device.id, "device_snmp_unreachable");
@@ -369,9 +401,9 @@ async function checkDevice(
         if (reachability.reachable) {
           // Host vivo com SNMP quebrado: não é perda total de rede.
           await markSnmpUnreachable(device, message, reachability);
-          if (isTransition) notifySnmpUnreachable(device, message);
+          if (isTransition) await notifySnmpUnreachable(device, message);
         } else if (isTransition) {
-          notifyStatusChange(device, "offline", message);
+          await notifyStatusChange(device, "offline", message);
           await openOperationalAlert({
             deviceId: device.id,
             type: "device_offline",

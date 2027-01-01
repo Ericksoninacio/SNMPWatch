@@ -9,7 +9,10 @@ import {
   normalizeGlpiComputerType,
   normalizeGlpiComputerTypeName,
 } from "../integrations/glpi/glpi";
-import type { GlpiMappedDeviceType, ImportedGlpiComputer } from "../integrations/glpi/glpi";
+import type {
+  GlpiMappedDeviceType,
+  ImportedGlpiComputer,
+} from "../integrations/glpi/glpi";
 import { getDb } from "./core";
 import { listDevices } from "./devices";
 import { listActiveNetworkScopes, matchIpRangeScope } from "./network";
@@ -46,6 +49,46 @@ export function classifyGlpiConnectivity(input: {
   if (isLocal) return "local";
   if (isVpn) return "vpn";
   return "other";
+}
+
+/**
+ * Rótulo legível ("Rede Local" / "VPN") para mensagens e registros de alerta,
+ * usando a mesma classificação da página /computadores (faixas cadastradas >
+ * tipo informado pelo agente > heurística). Retorna null quando não é possível
+ * classificar — quem consome deve omitir a informação nesse caso.
+ */
+export async function getDeviceConnectionLabel(device: {
+  id: number;
+  ipAddress: string | null | undefined;
+  status: string;
+  agentLastSeenAt: Date | null;
+}): Promise<"Rede Local" | "VPN" | null> {
+  const db = await getDb();
+  let connectionType = "";
+  if (db) {
+    const rows = await db
+      .select({ valueText: deviceMetrics.valueText })
+      .from(deviceMetrics)
+      .where(
+        and(
+          eq(deviceMetrics.deviceId, device.id),
+          eq(deviceMetrics.metricKey, "network_connection_type")
+        )
+      )
+      .limit(1);
+    connectionType = rows[0]?.valueText ?? "";
+  }
+  const ranges = await listActiveNetworkScopes();
+  const classification = classifyGlpiConnectivity({
+    ipAddress: device.ipAddress,
+    status: device.status,
+    agentLastSeenAt: device.agentLastSeenAt,
+    connectionType,
+    ranges,
+  });
+  if (classification === "local") return "Rede Local";
+  if (classification === "vpn") return "VPN";
+  return null;
 }
 
 export type GlpiConnectivitySummary = {

@@ -70,6 +70,11 @@ export async function recordAgentHeartbeat(input: {
   };
   const currentUser = textMetric("current_interactive_user");
   const lastUser = textMetric("last_interactive_user");
+  // Tipo de conexão informado pelo agente (VPN/REDE_LOCAL/...), para que os
+  // alertas registrem se o equipamento estava na rede local ou via VPN.
+  const connectionType =
+    input.metrics.find(item => item.metricKey === "network_connection_type")
+      ?.valueText ?? null;
   const previousSnapshot = await db
     .select({
       id: deviceMetricSnapshots.id,
@@ -145,15 +150,13 @@ export async function recordAgentHeartbeat(input: {
         input.metrics.map(metric => [metric.metricKey, metric])
       ).values(),
     ];
-    await db
-      .insert(deviceMetrics)
-      .values(
-        uniqueMetrics.map(metric => ({
-          ...metric,
-          deviceId: input.deviceId,
-          observedAt,
-        }))
-      );
+    await db.insert(deviceMetrics).values(
+      uniqueMetrics.map(metric => ({
+        ...metric,
+        deviceId: input.deviceId,
+        observedAt,
+      }))
+    );
   }
   if (previousSnapshot[0]) {
     const analysis = buildComputerAnalytics([
@@ -197,7 +200,7 @@ export async function recordAgentHeartbeat(input: {
         type: "computer_hardware_change",
         severity: "critical",
         description: `${hardwareChanges.length} alteração(ões) de hardware detectada(s)`,
-        details: { changes: hardwareChanges.slice(0, 20) },
+        details: { connectionType, changes: hardwareChanges.slice(0, 20) },
         recordOccurrence: true,
       });
     const configChanges = analysis.configurationChanges.filter(change => {
@@ -216,7 +219,7 @@ export async function recordAgentHeartbeat(input: {
         type: "computer_configuration_change",
         severity: "info",
         description: `${configChanges.length} alteração(ões) de configuração detectada(s)`,
-        details: { changes: configChanges.slice(0, 20) },
+        details: { connectionType, changes: configChanges.slice(0, 20) },
         recordOccurrence: true,
       });
     if (enabled("user_change") && analysis.userTimeline.length)
@@ -225,7 +228,10 @@ export async function recordAgentHeartbeat(input: {
         type: "computer_user_change",
         severity: "info",
         description: "Troca de usuário interativo detectada no computador",
-        details: { changes: analysis.userTimeline.slice(0, 20) },
+        details: {
+          connectionType,
+          changes: analysis.userTimeline.slice(0, 20),
+        },
         recordOccurrence: true,
       });
     if (enabled("reboot") && analysis.reboots.length)
@@ -234,7 +240,7 @@ export async function recordAgentHeartbeat(input: {
         type: "computer_reboot",
         severity: "warning",
         description: "Reinicialização detectada pela queda do uptime",
-        details: { reboots: analysis.reboots },
+        details: { connectionType, reboots: analysis.reboots },
         recordOccurrence: true,
       });
     if (enabled("collection_gap") && analysis.collection.gaps.length)
@@ -243,7 +249,7 @@ export async function recordAgentHeartbeat(input: {
         type: "computer_collection_gap",
         severity: "warning",
         description: "Lacuna acima do intervalo normal de coleta",
-        details: { gaps: analysis.collection.gaps },
+        details: { connectionType, gaps: analysis.collection.gaps },
         recordOccurrence: true,
       });
     const latestPeak = analysis.resources.peaks.at(-1);
@@ -256,7 +262,7 @@ export async function recordAgentHeartbeat(input: {
             ? "critical"
             : "warning",
         description: "Pico de CPU ou disco igual/superior a 80%",
-        details: latestPeak,
+        details: { connectionType, ...latestPeak },
         recordOccurrence: true,
       });
     const securityFindings = analysis.securityFindings.filter(finding =>
@@ -268,7 +274,7 @@ export async function recordAgentHeartbeat(input: {
         type: "computer_security_attention",
         severity: "critical",
         description: `${securityFindings.length} ponto(s) de atenção de segurança ou estabilidade`,
-        details: { findings: securityFindings },
+        details: { connectionType, findings: securityFindings },
       });
   }
   const retentionDays = Math.min(
