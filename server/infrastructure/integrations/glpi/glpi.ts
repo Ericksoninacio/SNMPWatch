@@ -208,9 +208,13 @@ export async function listGlpiComputers(input: {
       "/Computer?range=0-9999&expand_dropdowns=true"
     );
     const computers = collectionRows(rows);
-    // Busca IPs em lote para todos os computadores (sub-recurso IPNetwork)
-    // GLPI nao retorna IP no endpoint Computer, precisa de chamada separada
-    const ipPromises = computers.map(async (computer) => {
+    
+    // Busca IPs, SO, Domínio e Usuário em lote para todos os computadores
+    // GLPI nao retorna esses dados no endpoint Computer principal, precisa de chamadas separadas
+    const detailPromises = computers.map(async (computer) => {
+      const comp = computer as Record<string, unknown>;
+      
+      // 1. Busca IP (sub-recurso IPNetwork)
       try {
         type IpRow = { ipnetworks_id?: string; completename?: string; itemtype?: string; name?: string };
         const ipData = await glpiRequest<IpRow[] | { data?: IpRow[] }>(
@@ -220,18 +224,72 @@ export async function listGlpiComputers(input: {
           `/Computer/${computer.id}/IPNetwork?range=0-4`
         );
         const ips = collectionRows(ipData);
-        // Pega o primeiro IP disponivel (prioriza IPv4)
         const ip = ips.find((i) => i.itemtype === "IPv4" || !i.itemtype)?.name
           ?? ips[0]?.name
           ?? "";
-        if (ip) {
-          (computer as Record<string, unknown>).ipaddress = ip;
-        }
+        if (ip) comp.ipaddress = ip;
       } catch {
         // Ignora erro de IP para computadores especificos
       }
+      
+      // 2. Busca Sistema Operacional (sub-recurso OperatingSystem)
+      try {
+        type OsRow = { id?: number; name?: string; version?: string; completename?: string };
+        const osData = await glpiRequest<OsRow[] | { data?: OsRow[] }>(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Computer/${computer.id}/OperatingSystem?range=0-4`
+        );
+        const osList = collectionRows(osData);
+        if (osList.length > 0) {
+          const os = osList[0];
+          comp.operatingsystems_id = os.name || os.completename || "";
+          if (os.version) comp.operatingsystemversions_id = os.version;
+        }
+      } catch {
+        // Ignora erro de SO
+      }
+      
+      // 3. Busca Domínio (sub-recurso Domain)
+      try {
+        type DomainRow = { id?: number; name?: string };
+        const domainData = await glpiRequest<DomainRow[] | { data?: DomainRow[] }>(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Computer/${computer.id}/Domain?range=0-4`
+        );
+        const domains = collectionRows(domainData);
+        if (domains.length > 0) {
+          comp.domains_id = domains[0].name || "";
+        }
+      } catch {
+        // Ignora erro de domínio
+      }
+      
+      // 4. Usuário já vem expandido no campo users_id (com expand_dropdowns=true)
+      // mas se for 0 ou vazio, tenta buscar no sub-recurso User
+      if (!comp.users_id || comp.users_id === "0" || comp.users_id === 0) {
+        try {
+          type UserRow = { id?: number; name?: string; realname?: string };
+          const userData = await glpiRequest<UserRow[] | { data?: UserRow[] }>(
+            input.baseUrl,
+            input.appToken,
+            sessionToken,
+            `/Computer/${computer.id}/User?range=0-4`
+          );
+          const users = collectionRows(userData);
+          if (users.length > 0) {
+            comp.users_id = users[0].name || users[0].realname || "";
+          }
+        } catch {
+          // Ignora erro de usuário
+        }
+      }
     });
-    await Promise.all(ipPromises);
+    
+    await Promise.all(detailPromises);
     return computers;
   });
 }
