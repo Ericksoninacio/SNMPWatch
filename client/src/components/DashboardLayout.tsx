@@ -441,8 +441,19 @@ export default function DashboardLayout({
   const [, setLocation] = useLocation();
   // Controla se a transição de login já foi concluída.
   // Quando true, o LayoutGroup é desmontado e o logo vira elemento estático.
-  // Sempre inicia como false para garantir que a transição seja executada.
-  const [transitionDone, setTransitionDone] = useState(false);
+  // Inicia como true se o usuário já está logado (não é uma nova sessão de login).
+  // Inicia como false apenas se o usuário acabou de fazer login (transição necessária).
+  const [transitionDone, setTransitionDone] = useState(() => {
+    // Se o usuário já está logado, a transição já foi concluída
+    if (user) return true;
+    // Se não há usuário, verificar se houve uma transição recente
+    try {
+      const transitionKey = sessionStorage.getItem(LOGIN_TRANSITION_KEY);
+      return transitionKey === "completed";
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -462,7 +473,7 @@ export default function DashboardLayout({
       <LayoutGroup id="login-transition">
         <AnimatePresence mode="popLayout" onExitComplete={() => {
           setTransitionDone(true);
-          try { sessionStorage.removeItem(LOGIN_TRANSITION_KEY); } catch {}
+          try { sessionStorage.setItem(LOGIN_TRANSITION_KEY, "completed"); } catch {}
         }}>
           {!user ? (
             <LoginScreen key="login">
