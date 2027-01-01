@@ -687,7 +687,6 @@ html[data-liquid-glass="on"] [data-slot="popover-content"],
 html[data-liquid-glass="on"] [data-slot="dropdown-menu-content"],
 html[data-liquid-glass="on"] [data-slot="sheet-content"],
 html[data-liquid-glass="on"] [data-slot="select-content"] {
-  position: relative;
   background-color: color-mix(
     in srgb,
     var(--card) var(--glass-overlay-opacity),
