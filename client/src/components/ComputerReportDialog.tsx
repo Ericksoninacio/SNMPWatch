@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Check, Copy, Download, Eye, FileText, Loader2 } from "lucide-react";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 type ComputerReportDialogProps = {
@@ -211,6 +211,35 @@ function MarkdownPreview({ text }: { text: string }) {
   return <div className="space-y-4">{blocks}</div>;
 }
 
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Continua para a alternativa com textarea.
+  }
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "-9999px";
+    textarea.style.left = "-9999px";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    const copied = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
 function downloadText(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -229,15 +258,34 @@ export default function ComputerReportDialog({
   loading = false,
 }: ComputerReportDialogProps) {
   const [copied, setCopied] = useState(false);
+  const [tab, setTab] = useState<"preview" | "raw">("preview");
+  const rawRef = useRef<HTMLPreElement>(null);
+
+  const selectRawText = () => {
+    setTab("raw");
+    window.requestAnimationFrame(() => {
+      const element = rawRef.current;
+      if (!element) return;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      element.focus();
+    });
+  };
 
   const copyReport = async () => {
-    try {
-      await navigator.clipboard.writeText(report);
+    const copiedOk = await copyToClipboard(report);
+    if (copiedOk) {
       setCopied(true);
       toast.success("Relatório copiado para a área de transferência");
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Não foi possível copiar o relatório");
+    } else {
+      selectRawText();
+      toast.error(
+        "Cópia automática bloqueada pelo navegador. O texto foi selecionado na aba \"Texto puro\": pressione Ctrl+C."
+      );
     }
   };
 
@@ -249,7 +297,7 @@ export default function ComputerReportDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[92vh] w-[calc(100%-2rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
-        <DialogHeader className="border-b border-border/70 px-6 py-5">
+        <DialogHeader className="shrink-0 border-b border-border/70 px-6 py-5">
           <div className="flex flex-wrap items-start justify-between gap-4 pr-8">
             <div className="min-w-0">
               <DialogTitle className="flex items-center gap-2 text-lg">
@@ -299,8 +347,12 @@ export default function ComputerReportDialog({
           </div>
         </DialogHeader>
 
-        <Tabs defaultValue="preview" className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center justify-between gap-3 border-b border-border/60 px-6 py-3">
+        <Tabs
+          value={tab}
+          onValueChange={value => setTab(value as "preview" | "raw")}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/60 px-6 py-3">
             <TabsList className="h-9">
               <TabsTrigger value="preview" className="gap-1.5">
                 <Eye className="h-3.5 w-3.5" />
@@ -328,7 +380,11 @@ export default function ComputerReportDialog({
                   <MarkdownPreview text={report} />
                 </TabsContent>
                 <TabsContent value="raw" className="mt-0">
-                  <pre className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-muted/20 p-4 font-mono text-xs leading-relaxed text-foreground/90">
+                  <pre
+                    ref={rawRef}
+                    tabIndex={-1}
+                    className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-muted/20 p-4 font-mono text-xs leading-relaxed text-foreground/90"
+                  >
                     {report}
                   </pre>
                 </TabsContent>

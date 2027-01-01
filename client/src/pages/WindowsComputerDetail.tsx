@@ -291,7 +291,7 @@ function AuditSnapshotDialog({ audit, onOpenChange }: { audit: AuditSnapshot | n
   ] : [];
   return <Dialog open={Boolean(audit)} onOpenChange={onOpenChange}>
     <DialogContent className="flex max-h-[88vh] w-[calc(100%-2rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-      <DialogHeader className="border-b border-border/70 px-6 py-5">
+      <DialogHeader className="shrink-0 border-b border-border/70 px-6 py-5">
         <DialogTitle className="flex items-center gap-2 text-lg"><Eye className="h-5 w-5 text-primary" />Snapshot completo da coleta</DialogTitle>
         <DialogDescription>
           {audit ? <>{audit.previousUser || "Sem usuário"} → <b>{audit.newUser || "Sem usuário"}</b> · {formatSnapshotDate(audit.observedAt)}</> : null}
