@@ -86,6 +86,7 @@ describe("selectActiveAlertsForTv", () => {
         "occurrenceCount",
         "severity",
         "status",
+        "type",
         "interfaces",
         "id",
       ].sort()

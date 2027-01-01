@@ -14,7 +14,9 @@ import {
   Droplets,
   Maximize2,
   Minimize2,
+  MonitorSmartphone,
   MoonStar,
+  Network,
   Palmtree,
   RefreshCw,
   ServerCog,
@@ -36,6 +38,7 @@ type TvAlert = {
   id: number;
   deviceName: string | null;
   deviceType: string | null;
+  type: string;
   severity: TvSeverity;
   description: string;
   status: string;
@@ -530,6 +533,18 @@ export default function TvScreen() {
       new Date(b.firstSeenAt ?? 0).getTime()
     );
   });
+  const isComputerAlert = (alert: TvAlert) =>
+    alert.type.startsWith("computer_");
+  const computerAlerts = sortedAlerts.filter(isComputerAlert);
+  const networkAlerts = sortedAlerts.filter(
+    alert => !isComputerAlert(alert)
+  );
+  const computerCriticalCount = computerAlerts.filter(
+    alert => alert.severity === "critical"
+  ).length;
+  const networkCriticalCount = networkAlerts.filter(
+    alert => alert.severity === "critical"
+  ).length;
 
   // Estado geral da sala: um semáforo legível a 3 metros de distância.
   // Regra conservadora — qualquer crítico vira "crítico"; sem crítico mas
@@ -572,6 +587,153 @@ export default function TvScreen() {
       dot: "bg-emerald-400",
     },
   }[overallState];
+
+  const renderAlertCard = (alert: TvAlert) => {
+    const meta = severityMeta(alert.severity);
+    const Icon = meta.icon;
+    const openSince = formatTimeSince(alert.firstSeenAt, now);
+    return (
+      <li
+        key={alert.id}
+        className="flex items-stretch gap-3 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]"
+      >
+        <span className={`w-1.5 shrink-0 ${meta.bar}`} />
+        <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-3 sm:gap-4 sm:pr-4">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${meta.chip}`}
+          >
+            <Icon className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`truncate font-semibold text-white ${
+                  alert.severity === "critical"
+                    ? "text-xl xl:text-2xl"
+                    : "text-base"
+                }`}
+              >
+                {alert.deviceName || `Equipamento #${alert.id}`}
+              </span>
+              <span
+                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${meta.chip}`}
+              >
+                {meta.label}
+              </span>
+              {alert.occurrenceCount > 1 && (
+                <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-300">
+                  ×{alert.occurrenceCount}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-sm text-slate-300">
+              {alert.description}
+            </p>
+            {alert.interfaces && alert.interfaces.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {alert.interfaces.slice(0, 3).map((iface, index) => (
+                  <span
+                    key={`${alert.id}-${index}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-slate-200"
+                  >
+                    {iface.label}
+                    {iface.value !== null && iface.value > 0 && (
+                      <span className="rounded-full bg-white/15 px-1.5 font-bold text-white">
+                        {iface.value}
+                      </span>
+                    )}
+                  </span>
+                ))}
+                {alert.interfaces.length > 3 && (
+                  <span className="self-center text-[11px] text-slate-500">
+                    +{alert.interfaces.length - 3}
+                  </span>
+                )}
+              </div>
+            )}
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {[alert.location, alert.department]
+                .filter(Boolean)
+                .join(" · ") || "Local não informado"}
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="font-mono text-sm font-semibold text-white tabular-nums">
+              {formatAlertDate(alert.firstSeenAt)}{" "}
+              {formatAlertTime(alert.firstSeenAt)}
+            </p>
+            <p className="text-[10px] uppercase tracking-wide text-slate-500">
+              aberto desde
+            </p>
+            {openSince && (
+              <p className="mt-0.5 font-mono text-xs font-bold text-amber-300 tabular-nums">
+                {openSince}
+              </p>
+            )}
+            <p className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-600">
+              {alert.status === "acknowledged" ? "reconhecido" : "aberto"}
+            </p>
+          </div>
+        </div>
+      </li>
+    );
+  };
+
+  const renderAlertPanel = (options: {
+    title: string;
+    icon: typeof Network;
+    list: TvAlert[];
+    critical: number;
+    emptyTitle: string;
+    emptyHint: string;
+  }) => {
+    const Icon = options.icon;
+    return (
+      <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Icon
+              className={`h-5 w-5 shrink-0 ${
+                options.critical ? "text-red-300" : "text-slate-400"
+              }`}
+            />
+            <h3 className="truncate text-base font-semibold text-white">
+              {options.title}
+            </h3>
+            <span
+              className={`rounded-full px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${
+                options.list.length
+                  ? "bg-red-500/20 text-red-200"
+                  : "bg-emerald-500/20 text-emerald-200"
+              }`}
+            >
+              {options.list.length}
+            </span>
+          </div>
+          {options.critical > 0 && (
+            <span className="shrink-0 rounded-full bg-red-500/20 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-red-200">
+              {options.critical} crítico{options.critical === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+        <div className="min-h-[220px] p-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+          {options.list.length === 0 ? (
+            <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 text-center xl:h-full">
+              <CheckCircle2 className="h-10 w-10 text-emerald-300" />
+              <p className="text-base font-semibold text-emerald-200">
+                {options.emptyTitle}
+              </p>
+              <p className="text-xs text-slate-400">{options.emptyHint}</p>
+            </div>
+          ) : (
+            <ul className="space-y-3">
+              {options.list.map(alert => renderAlertCard(alert))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     // Em telas xl+ mantém o wallboard fixo (sem rolagem, como numa TV);
@@ -841,11 +1003,10 @@ export default function TvScreen() {
           {/* Nobreaks */}
           {ups.length > 0 && <UpsStrip ups={ups} />}
 
-          {/* Alertas — largura total; escala vira faixa fina abaixo */}
+          {/* Alertas: rede e computadores lado a lado; escala vira faixa fina abaixo */}
           <section className="grid gap-4 sm:gap-5 xl:min-h-0 xl:flex-1 xl:grid-rows-[1fr_auto]">
-            {/* Feed de alertas */}
-            <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] xl:min-h-0">
-              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+            <div className="flex min-h-0 flex-col gap-4">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3">
                 <div className="flex items-center gap-3">
                   <ShieldAlert
                     className={`h-5 w-5 ${criticalCount ? "text-red-300" : "text-slate-400"}`}
@@ -869,121 +1030,23 @@ export default function TvScreen() {
                   </span>
                 )}
               </div>
-              <div className="min-h-[240px] p-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
-                {alerts.length === 0 ? (
-                  <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 text-center xl:h-full">
-                    <CheckCircle2 className="h-12 w-12 text-emerald-300" />
-                    <p className="text-lg font-semibold text-emerald-200">
-                      Nenhum alerta ativo
-                    </p>
-                    <p className="text-sm text-slate-400">
-                      Todos os equipamentos dentro da normalidade.
-                    </p>
-                  </div>
-                ) : (
-                  <ul className="space-y-3">
-                    {sortedAlerts.map(alert => {
-                      const meta = severityMeta(alert.severity);
-                      const Icon = meta.icon;
-                      const openSince = formatTimeSince(
-                        alert.firstSeenAt,
-                        now
-                      );
-                      return (
-                        <li
-                          key={alert.id}
-                          className="flex items-stretch gap-3 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]"
-                        >
-                          <span className={`w-1.5 shrink-0 ${meta.bar}`} />
-                          <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-3 sm:gap-4 sm:pr-4">
-                            <div
-                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${meta.chip}`}
-                            >
-                              <Icon className="h-5 w-5" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className={`truncate font-semibold text-white ${
-                                    alert.severity === "critical"
-                                      ? "text-xl xl:text-2xl"
-                                      : "text-base"
-                                  }`}
-                                >
-                                  {alert.deviceName ||
-                                    `Equipamento #${alert.id}`}
-                                </span>
-                                <span
-                                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${meta.chip}`}
-                                >
-                                  {meta.label}
-                                </span>
-                                {alert.occurrenceCount > 1 && (
-                                  <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-300">
-                                    ×{alert.occurrenceCount}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-0.5 truncate text-sm text-slate-300">
-                                {alert.description}
-                              </p>
-                              {alert.interfaces &&
-                                alert.interfaces.length > 0 && (
-                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                    {alert.interfaces
-                                      .slice(0, 3)
-                                      .map((iface, index) => (
-                                        <span
-                                          key={`${alert.id}-${index}`}
-                                          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-slate-200"
-                                        >
-                                          {iface.label}
-                                          {iface.value !== null &&
-                                            iface.value > 0 && (
-                                              <span className="rounded-full bg-white/15 px-1.5 font-bold text-white">
-                                                {iface.value}
-                                              </span>
-                                            )}
-                                        </span>
-                                      ))}
-                                    {alert.interfaces.length > 3 && (
-                                      <span className="self-center text-[11px] text-slate-500">
-                                        +{alert.interfaces.length - 3}
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                              <p className="mt-0.5 truncate text-xs text-slate-500">
-                                {[alert.location, alert.department]
-                                  .filter(Boolean)
-                                  .join(" · ") || "Local não informado"}
-                              </p>
-                            </div>
-                            <div className="shrink-0 text-right">
-                              <p className="font-mono text-sm font-semibold text-white tabular-nums">
-                                {formatAlertDate(alert.firstSeenAt)}{" "}
-                                {formatAlertTime(alert.firstSeenAt)}
-                              </p>
-                              <p className="text-[10px] uppercase tracking-wide text-slate-500">
-                                aberto desde
-                              </p>
-                              {openSince && (
-                                <p className="mt-0.5 font-mono text-xs font-bold text-amber-300 tabular-nums">
-                                  {openSince}
-                                </p>
-                              )}
-                              <p className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-600">
-                                {alert.status === "acknowledged"
-                                  ? "reconhecido"
-                                  : "aberto"}
-                              </p>
-                            </div>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+              <div className="grid gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-2 sm:gap-5">
+                {renderAlertPanel({
+                  title: "Rede",
+                  icon: Network,
+                  list: networkAlerts,
+                  critical: networkCriticalCount,
+                  emptyTitle: "Nenhum alerta de rede ativo",
+                  emptyHint: "Equipamentos de rede dentro da normalidade.",
+                })}
+                {renderAlertPanel({
+                  title: "Computadores",
+                  icon: MonitorSmartphone,
+                  list: computerAlerts,
+                  critical: computerCriticalCount,
+                  emptyTitle: "Nenhum alerta de computador ativo",
+                  emptyHint: "Computadores dentro da normalidade.",
+                })}
               </div>
             </div>
 

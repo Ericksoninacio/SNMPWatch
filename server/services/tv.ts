@@ -21,6 +21,7 @@ export type TvAlert = {
   id: number;
   deviceName: string | null;
   deviceType: string | null;
+  type: string;
   severity: TvAlertSeverity;
   description: string;
   status: string;
@@ -37,6 +38,7 @@ export type RawAlert = {
   id: number;
   deviceName: string | null;
   deviceType: string | null;
+  type?: string | null;
   severity: string;
   description: string;
   status: string;
@@ -87,6 +89,7 @@ export function selectActiveAlertsForTv(alerts: RawAlert[]): TvAlert[] {
       id: alert.id,
       deviceName: alert.deviceName,
       deviceType: alert.deviceType,
+      type: alert.type ?? "",
       severity: (SEVERITY_ORDER[alert.severity] !== undefined
         ? alert.severity
         : "info") as TvAlertSeverity,
