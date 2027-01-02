@@ -64,6 +64,35 @@ export type GlpiHardwareInventory = {
   }>;
 };
 
+export type HardwareSummary = {
+  cpu: string | null;
+  cpuCores?: number | null;
+  cpuThreads?: number | null;
+  memoryTotalMb: number | null;
+  memoryModules: number;
+  memoryTypes: string[];
+  memoryFrequencyMhz: number | null;
+  disks: Array<{ model: string | null; capacityGb: number | null }>;
+  motherboards: Array<{
+    model: string | null;
+    manufacturer: string | null;
+    chipset: string | null;
+  }>;
+  firmwares: Array<{
+    model: string | null;
+    version: string | null;
+    date: string | null;
+  }>;
+  gpus: Array<{ model: string | null; memoryMb: number | null }>;
+  batteries: Array<{
+    model: string | null;
+    type: string | null;
+    healthPercent: number | null;
+    designCapacityMwh: number | null;
+    realCapacityMwh: number | null;
+  }>;
+};
+
 export type HardwareMetricSource = "agent" | "glpi";
 
 export type HardwareMetric = {
@@ -75,6 +104,82 @@ export type HardwareMetric = {
   unit: string | null;
   source?: HardwareMetricSource;
 };
+
+export function formatMemoryMb(value: number | null): string | null {
+  if (value === null || !Number.isFinite(value) || value <= 0) return null;
+  if (value >= 1024)
+    return `${(value / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} MB`;
+}
+
+export function formatDiskCapacityGb(value: number | null): string | null {
+  if (value === null || !Number.isFinite(value) || value <= 0) return null;
+  if (value >= 1024)
+    return `${(value / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} TB`;
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
+}
+
+/** Remove ruído do nome do processador para caber no campo compacto. */
+export function compactProcessorLabel(value: string | null): string | null {
+  if (!value) return null;
+  const compact = value
+    .replace(/\s*@\s*[\d.,]+\s*(GHz|MHz)/i, "")
+    .replace(/\s*\((R|TM|C)\)/gi, "")
+    .replace(/\s+(CPU|Processor)\b/gi, "")
+    .trim();
+  return compact || value;
+}
+
+export function describeMemoryModules(
+  hardware: Pick<
+    HardwareSummary,
+    "memoryModules" | "memoryTypes" | "memoryFrequencyMhz"
+  > & { memoryModuleSizesMb?: number[] }
+): string | null {
+  const parts: string[] = [];
+  const sizes = hardware.memoryModuleSizesMb ?? [];
+  if (hardware.memoryModules > 0) {
+    if (sizes.length > 0 && sizes.every(size => size === sizes[0])) {
+      const sizeText = formatMemoryMb(sizes[0]);
+      parts.push(
+        sizeText
+          ? `${hardware.memoryModules} × ${sizeText}`
+          : `${hardware.memoryModules} módulos`
+      );
+    } else {
+      parts.push(
+        `${hardware.memoryModules} ${hardware.memoryModules === 1 ? "módulo" : "módulos"}`
+      );
+    }
+  }
+  if (hardware.memoryTypes.length > 0)
+    parts.push(hardware.memoryTypes.join("/"));
+  if (hardware.memoryFrequencyMhz !== null)
+    parts.push(
+      `${hardware.memoryFrequencyMhz.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} MHz`
+    );
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+export function totalDiskCapacityGb(
+  disks: Array<{ capacityGb: number | null }>
+): number | null {
+  const total = disks.reduce((sum, disk) => sum + (disk.capacityGb ?? 0), 0);
+  return total > 0 ? total : null;
+}
+
+export function describeDisks(
+  disks: Array<{
+    model?: string | null;
+    designation?: string | null;
+    capacityGb: number | null;
+  }>
+): string | null {
+  const models = disks
+    .map(disk => disk.model ?? disk.designation ?? null)
+    .filter((model): model is string => Boolean(model));
+  return models.length > 0 ? models.join(" + ") : null;
+}
 
 function formatDate(value: string | null): string | null {
   if (!value) return null;

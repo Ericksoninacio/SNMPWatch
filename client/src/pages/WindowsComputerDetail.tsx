@@ -13,8 +13,13 @@ import {
 } from "@/components/ui/dialog";
 import { buildComputerReportMarkdown } from "@/lib/computerReport";
 import {
+  describeDisks,
+  describeMemoryModules,
+  formatDiskCapacityGb,
+  formatMemoryMb,
   glpiHardwareToMetrics,
   mergeHardwareMetrics,
+  totalDiskCapacityGb,
   type GlpiHardwareInventory,
   type HardwareMetric,
 } from "@/lib/glpiHardwareMetrics";
@@ -459,20 +464,31 @@ function ResourceUsageBar({
   title,
   metric,
   detail,
+  fallbackValue,
+  fallbackDetail,
   tone = "text-primary",
 }: {
   icon: typeof Cpu;
   title: string;
   metric?: Metric;
   detail: string;
+  fallbackValue?: string | null;
+  fallbackDetail?: string | null;
   tone?: string;
 }) {
   const value = percentValue(metric);
+  const hasUsage = value !== null;
+  const hasFallback = !hasUsage && Boolean(fallbackValue);
   const state = toneFor(value);
-  const display =
-    value === null
-      ? "—"
-      : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+  const display = hasUsage
+    ? `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+    : fallbackValue || "—";
+  const shownDetail =
+    !hasUsage && fallbackDetail ? fallbackDetail : detail;
+  const stateLabel = hasUsage || !hasFallback ? state.label : "GLPI";
+  const footerLabel = hasFallback
+    ? "Inventário GLPI"
+    : "Atualizado pelo agente Windows";
 
   return (
     <Card className="rounded-2xl border-border/70 shadow-sm">
@@ -486,18 +502,22 @@ function ResourceUsageBar({
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">{title}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {shownDetail}
+              </p>
             </div>
           </div>
           <span
-            className={`font-mono text-xl font-semibold tracking-tight ${state.text}`}
+            className={`font-mono font-semibold tracking-tight ${
+              hasFallback ? "text-base" : "text-xl"
+            } ${state.text}`}
           >
             {display}
           </span>
         </div>
         <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-          <span>Uso do recurso</span>
-          <span>{state.label}</span>
+          <span>{hasFallback ? "Inventário do hardware" : "Uso do recurso"}</span>
+          <span>{stateLabel}</span>
         </div>
         <div className="h-3 overflow-hidden rounded-full bg-muted">
           <div
@@ -509,9 +529,9 @@ function ResourceUsageBar({
           />
         </div>
         <div className="mt-3 flex justify-between text-xs text-muted-foreground">
-          <span>0%</span>
-          <span>Atualizado pelo agente Windows</span>
-          <span>100%</span>
+          <span>{hasFallback ? "Sem leitura de uso" : "0%"}</span>
+          <span>{footerLabel}</span>
+          <span>{hasFallback ? "" : "100%"}</span>
         </div>
       </CardContent>
     </Card>
@@ -1424,6 +1444,44 @@ export default function WindowsComputerDetail() {
   const firewall = metricByKey.get("firewall_status");
   const currentInteractiveUser = metricByKey.get("current_interactive_user");
   const lastInteractiveUser = metricByKey.get("last_interactive_user");
+  const glpiProcessor = glpiHardware?.processors[0] ?? null;
+  const cpuHardwareDetail =
+    glpiProcessor?.designation ||
+    device?.model ||
+    "Utilização do processador";
+  const cpuHardwareValue = glpiProcessor?.cores
+    ? `${glpiProcessor.cores} núcleos`
+    : null;
+  const glpiMemoryList = glpiHardware?.memories ?? [];
+  const glpiMemoryTotalMb = glpiMemoryList.reduce(
+    (total, memory) => total + (memory.sizeMb ?? 0),
+    0
+  );
+  const memoryHardwareValue = formatMemoryMb(glpiMemoryTotalMb);
+  const memoryHardwareDetail =
+    glpiMemoryList.length > 0
+      ? describeMemoryModules({
+          memoryModules: glpiMemoryList.length,
+          memoryTypes: [
+            ...new Set(
+              glpiMemoryList
+                .map(memory => memory.type)
+                .filter((value): value is string => Boolean(value))
+            ),
+          ],
+          memoryFrequencyMhz:
+            glpiMemoryList.find(memory => memory.frequencyMhz !== null)
+              ?.frequencyMhz ?? null,
+          memoryModuleSizesMb: glpiMemoryList.map(
+            memory => memory.sizeMb ?? 0
+          ),
+        })
+      : null;
+  const glpiDiskList = glpiHardware?.disks ?? [];
+  const diskHardwareValue = formatDiskCapacityGb(
+    totalDiskCapacityGb(glpiDiskList)
+  );
+  const diskHardwareDetail = describeDisks(glpiDiskList);
   const additionalMetrics = allMetrics.filter(
     metric =>
       ![
@@ -1540,7 +1598,9 @@ export default function WindowsComputerDetail() {
           icon={Cpu}
           title="CPU"
           metric={cpu}
-          detail={device.model || "Utilização do processador"}
+          detail={cpuHardwareDetail}
+          fallbackValue={cpuHardwareValue}
+          fallbackDetail={cpuHardwareDetail}
         />
         <ResourceUsageBar
           icon={MemoryStick}
@@ -1551,6 +1611,8 @@ export default function WindowsComputerDetail() {
               ? `${metricText(metricByKey.get("memory_available_gb"))} GB disponíveis`
               : "Utilização da memória"
           }
+          fallbackValue={memoryHardwareValue}
+          fallbackDetail={memoryHardwareDetail}
           tone="text-violet-600"
         />
         <ResourceUsageBar
@@ -1564,6 +1626,8 @@ export default function WindowsComputerDetail() {
                 : `${metricText(diskTotal)} ${diskTotal.unit || "GB"} de capacidade`
               : "Utilização do armazenamento"
           }
+          fallbackValue={diskHardwareValue}
+          fallbackDetail={diskHardwareDetail}
           tone="text-amber-600"
         />
         <Card className="rounded-2xl border-border/70 shadow-sm">
@@ -1573,16 +1637,20 @@ export default function WindowsComputerDetail() {
                 <Wifi className="h-5 w-5" />
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                agente Windows
+                {networkType ? "agente Windows" : device.ipAddress ? "GLPI" : "agente Windows"}
               </span>
             </div>
             <div>
               <p className="text-sm font-semibold">Rede</p>
               <p className="mt-2 text-lg font-semibold text-sky-700">
-                {networkType?.valueText || "Sem leitura"}
+                {networkType?.valueText || device.ipAddress || "Sem leitura"}
               </p>
               <p className="mt-1 truncate text-xs text-muted-foreground">
-                {networkIp?.valueText || "IP não informado"}
+                {networkType
+                  ? networkIp?.valueText || device.ipAddress || "IP não informado"
+                  : device.ipAddress
+                    ? "IP do inventário GLPI"
+                    : "IP não informado"}
               </p>
             </div>
           </CardContent>

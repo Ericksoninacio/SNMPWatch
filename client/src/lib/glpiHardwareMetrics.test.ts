@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  compactProcessorLabel,
+  describeDisks,
+  describeMemoryModules,
+  formatDiskCapacityGb,
+  formatMemoryMb,
   glpiHardwareToMetrics,
   mergeHardwareMetrics,
+  totalDiskCapacityGb,
   type GlpiHardwareInventory,
   type HardwareMetric,
 } from "./glpiHardwareMetrics";
@@ -131,6 +137,31 @@ describe("métricas de hardware do GLPI", () => {
     // Campos que o agente não envia continuam vindo do GLPI.
     expect(merged.get("bios_manufacturer")?.valueText).toBe("Dell Inc.");
     expect(merged.get("bios_manufacturer")?.source).toBe("glpi");
+  });
+
+  it("formata os valores do inventário para os campos existentes", () => {
+    expect(formatMemoryMb(16384)).toBe("16 GB");
+    expect(formatMemoryMb(512)).toBe("512 MB");
+    expect(formatDiskCapacityGb(250.1)).toBe("250,1 GB");
+    expect(formatDiskCapacityGb(2048)).toBe("2 TB");
+    expect(compactProcessorLabel("11th Gen Intel Core i5-1135G7 @ 2.40GHz")).toBe(
+      "11th Gen Intel Core i5-1135G7"
+    );
+    expect(
+      describeMemoryModules({
+        memoryModules: 2,
+        memoryTypes: ["DDR4"],
+        memoryFrequencyMhz: 3200,
+        memoryModuleSizesMb: [8192, 8192],
+      })
+    ).toBe("2 × 8 GB · DDR4 · 3.200 MHz");
+    expect(totalDiskCapacityGb(inventory.disks)).toBe(250.1);
+    expect(describeDisks(inventory.disks)).toBe(
+      "BC711 NVMe SK hynix 256GB"
+    );
+    expect(describeDisks([{ designation: "Disco A", capacityGb: 100 }])).toBe(
+      "Disco A"
+    );
   });
 
   it("agrupa discos, módulos e GPUs do GLPI nas tabelas de itens", () => {

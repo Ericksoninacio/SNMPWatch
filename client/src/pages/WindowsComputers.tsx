@@ -10,21 +10,24 @@ import { trpc } from "@/lib/trpc";
 import { useStableOrder } from "@/lib/stableOrder";
 import { toast } from "sonner";
 import {
-  BatteryCharging,
   BellRing,
-  CircuitBoard,
-  Cpu,
   Globe2,
-  HardDrive,
-  MemoryStick,
-  Microchip,
   Monitor,
   RefreshCw,
   Search,
   ShieldCheck,
   Wifi,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
+import {
+  compactProcessorLabel,
+  describeDisks,
+  describeMemoryModules,
+  formatDiskCapacityGb,
+  formatMemoryMb,
+  totalDiskCapacityGb,
+  type HardwareSummary,
+} from "@/lib/glpiHardwareMetrics";
 import { useLocation } from "wouter";
 
 function resourceTone(value: number | null) {
@@ -38,21 +41,27 @@ function resourceTone(value: number | null) {
 function MiniResourceBar({
   label,
   value,
+  fallbackText,
+  fallbackTitle,
 }: {
   label: string;
   value: number | null;
+  fallbackText?: string | null;
+  fallbackTitle?: string | null;
 }) {
   const safeValue = value === null ? 0 : Math.max(0, Math.min(100, value));
   const tone = resourceTone(value);
+  const showingFallback = value === null && Boolean(fallbackText);
   return (
     <div className="min-w-[76px] flex-1">
       <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-[0.08em]">
         <span className="text-muted-foreground">{label}</span>
         <span
           className={`font-mono text-[11px] normal-case tracking-normal ${tone.text}`}
+          title={showingFallback ? fallbackTitle ?? fallbackText ?? undefined : undefined}
         >
           {value === null
-            ? "—"
+            ? fallbackText || "—"
             : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
         </span>
       </div>
@@ -66,6 +75,18 @@ function MiniResourceBar({
   );
 }
 
+function hardwareFallbacks(hardware: HardwareSummary | null | undefined) {
+  if (!hardware) return null;
+  return {
+    cpu: compactProcessorLabel(hardware.cpu),
+    cpuTitle: hardware.cpu,
+    memory: formatMemoryMb(hardware.memoryTotalMb),
+    memoryTitle: describeMemoryModules(hardware),
+    disk: formatDiskCapacityGb(totalDiskCapacityGb(hardware.disks)),
+    diskTitle: describeDisks(hardware.disks),
+  };
+}
+
 const computerTypeLabels: Record<string, string> = {
   hyper_v: "Hyper-V",
   vmware: "VMware",
@@ -76,229 +97,6 @@ const computerTypeLabels: Record<string, string> = {
   rack_mount_chassis: "Rack Mount Chassis",
   other: "Outro",
 };
-
-type HardwareSummary = {
-  cpu: string | null;
-  memoryTotalMb: number | null;
-  memoryModules: number;
-  memoryTypes: string[];
-  memoryFrequencyMhz: number | null;
-  disks: Array<{ model: string | null; capacityGb: number | null }>;
-  motherboards: Array<{
-    model: string | null;
-    manufacturer: string | null;
-    chipset: string | null;
-  }>;
-  firmwares: Array<{
-    model: string | null;
-    version: string | null;
-    date: string | null;
-  }>;
-  gpus: Array<{ model: string | null; memoryMb: number | null }>;
-  batteries: Array<{
-    model: string | null;
-    type: string | null;
-    healthPercent: number | null;
-    designCapacityMwh: number | null;
-    realCapacityMwh: number | null;
-  }>;
-};
-
-function formatHardwareMemory(value: number | null) {
-  if (value === null) return null;
-  if (value >= 1024)
-    return `${(value / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
-  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} MB`;
-}
-
-function formatHardwareDiskCapacity(value: number | null) {
-  if (value === null) return null;
-  if (value >= 1024)
-    return `${(value / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} TB`;
-  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
-}
-
-function formatHardwareMwh(value: number | null) {
-  if (value === null) return null;
-  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mWh`;
-}
-
-function formatHardwareDate(value: string | null) {
-  if (!value) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!match) return value;
-  return `${match[3]}/${match[2]}/${match[1]}`;
-}
-
-function HardwareChip({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <span
-      className="inline-flex max-w-full items-start gap-1.5 rounded-lg border border-border/60 bg-background/70 px-2 py-1 text-[11px] leading-4"
-      title={`${label}: ${value}`}
-    >
-      <span className="mt-0.5 shrink-0 text-primary">{icon}</span>
-      <span className="shrink-0 font-semibold uppercase tracking-[0.06em] text-muted-foreground/80">
-        {label}
-      </span>
-      <span className="min-w-0 break-words font-medium text-foreground">
-        {value}
-      </span>
-    </span>
-  );
-}
-
-function HardwareSummaryStrip({
-  hardware,
-}: {
-  hardware: HardwareSummary | null | undefined;
-}) {
-  if (!hardware) return null;
-
-  const memoryValue = (() => {
-    const parts: string[] = [];
-    const total = formatHardwareMemory(hardware.memoryTotalMb);
-    if (total) parts.push(total);
-    if (hardware.memoryModules > 0)
-      parts.push(
-        `${hardware.memoryModules} ${hardware.memoryModules === 1 ? "módulo" : "módulos"}`
-      );
-    if (hardware.memoryTypes.length > 0)
-      parts.push(hardware.memoryTypes.join("/"));
-    if (hardware.memoryFrequencyMhz !== null)
-      parts.push(
-        `${hardware.memoryFrequencyMhz.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} MHz`
-      );
-    return parts.join(" · ");
-  })();
-
-  const diskValue = hardware.disks
-    .map(disk =>
-      [disk.model, formatHardwareDiskCapacity(disk.capacityGb)]
-        .filter(Boolean)
-        .join(" · ")
-    )
-    .filter(Boolean)
-    .join(" + ");
-
-  const gpuValue = hardware.gpus
-    .map(gpu =>
-      [gpu.model, formatHardwareMemory(gpu.memoryMb)]
-        .filter(Boolean)
-        .join(" · ")
-    )
-    .filter(Boolean)
-    .join(" + ");
-
-  const motherboardValue = hardware.motherboards
-    .map(board =>
-      [board.manufacturer, board.model, board.chipset]
-        .filter(Boolean)
-        .join(" · ")
-    )
-    .filter(Boolean)
-    .join(" + ");
-
-  const biosValue = hardware.firmwares
-    .map(firmware =>
-      [
-        firmware.model,
-        firmware.version ? `v${firmware.version}` : null,
-        formatHardwareDate(firmware.date),
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    )
-    .filter(Boolean)
-    .join(" + ");
-
-  const batteryValue = hardware.batteries
-    .map(battery => {
-      const parts: string[] = [];
-      if (battery.healthPercent !== null)
-        parts.push(`${battery.healthPercent}% de saúde`);
-      if (battery.realCapacityMwh !== null && battery.designCapacityMwh !== null)
-        parts.push(
-          `${formatHardwareMwh(battery.realCapacityMwh)} de ${formatHardwareMwh(battery.designCapacityMwh)}`
-        );
-      if (parts.length === 0 && battery.model) parts.push(battery.model);
-      return parts.join(" · ");
-    })
-    .filter(Boolean)
-    .join(" + ");
-
-  if (
-    !hardware.cpu &&
-    !memoryValue &&
-    !diskValue &&
-    !gpuValue &&
-    !motherboardValue &&
-    !biosValue &&
-    !batteryValue
-  )
-    return null;
-
-  return (
-    <div className="flex flex-wrap items-start gap-1.5 border-t border-border/50 pt-3">
-      {hardware.cpu && (
-        <HardwareChip
-          icon={<Cpu className="h-3.5 w-3.5" />}
-          label="CPU"
-          value={hardware.cpu}
-        />
-      )}
-      {memoryValue && (
-        <HardwareChip
-          icon={<MemoryStick className="h-3.5 w-3.5" />}
-          label="RAM"
-          value={memoryValue}
-        />
-      )}
-      {diskValue && (
-        <HardwareChip
-          icon={<HardDrive className="h-3.5 w-3.5" />}
-          label="Disco"
-          value={diskValue}
-        />
-      )}
-      {gpuValue && (
-        <HardwareChip
-          icon={<Monitor className="h-3.5 w-3.5" />}
-          label="GPU"
-          value={gpuValue}
-        />
-      )}
-      {motherboardValue && (
-        <HardwareChip
-          icon={<CircuitBoard className="h-3.5 w-3.5" />}
-          label="Placa-mãe"
-          value={motherboardValue}
-        />
-      )}
-      {biosValue && (
-        <HardwareChip
-          icon={<Microchip className="h-3.5 w-3.5" />}
-          label="BIOS"
-          value={biosValue}
-        />
-      )}
-      {batteryValue && (
-        <HardwareChip
-          icon={<BatteryCharging className="h-3.5 w-3.5" />}
-          label="Bateria"
-          value={batteryValue}
-        />
-      )}
-    </div>
-  );
-}
 
 function formatAgentSilence(value: Date | string | null | undefined) {
   if (!value) return "sem contato registrado";
@@ -614,7 +412,9 @@ export default function WindowsComputers() {
             </p>
           ) : (
             <div className="divide-y divide-border">
-              {computers.map(device => (
+              {computers.map(device => {
+                const fallback = hardwareFallbacks(device.hardware);
+                return (
                 <div
                   key={device.id}
                   role="button"
@@ -671,14 +471,20 @@ export default function WindowsComputers() {
                       <MiniResourceBar
                         label="CPU"
                         value={device.resourceMetrics.cpu}
+                        fallbackText={fallback?.cpu}
+                        fallbackTitle={fallback?.cpuTitle}
                       />
                       <MiniResourceBar
                         label="RAM"
                         value={device.resourceMetrics.memory}
+                        fallbackText={fallback?.memory}
+                        fallbackTitle={fallback?.memoryTitle}
                       />
                       <MiniResourceBar
                         label="Disco"
                         value={device.resourceMetrics.disk}
+                        fallbackText={fallback?.disk}
+                        fallbackTitle={fallback?.diskTitle}
                       />
                     </div>
                   </div>
@@ -702,13 +508,9 @@ export default function WindowsComputers() {
                       </span>
                     </Badge>
                   )}
-                  {device.hardware && (
-                    <div className="lg:col-span-6">
-                      <HardwareSummaryStrip hardware={device.hardware} />
-                    </div>
-                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
