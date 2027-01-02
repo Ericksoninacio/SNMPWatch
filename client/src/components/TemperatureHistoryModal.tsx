@@ -635,7 +635,7 @@ export function TemperatureHistoryModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] w-[96vw] max-w-[1500px] overflow-y-auto rounded-2xl border-border bg-card p-5 sm:p-6">
+      <DialogContent className="max-h-[92vh] w-[96vw] max-w-[1500px] overflow-y-auto rounded-2xl border-border bg-card p-5 sm:max-w-[1500px] sm:p-6">
         <DialogHeader className="space-y-2 pb-1 text-left">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
