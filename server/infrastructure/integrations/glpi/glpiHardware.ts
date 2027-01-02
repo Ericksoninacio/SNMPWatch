@@ -85,6 +85,35 @@ export type GlpiHardwareInventory = {
   batteries: GlpiHardwareBattery[];
 };
 
+export type GlpiHardwareSummary = {
+  cpu: string | null;
+  cpuCores: number | null;
+  cpuThreads: number | null;
+  memoryTotalMb: number | null;
+  memoryModules: number;
+  memoryTypes: string[];
+  memoryFrequencyMhz: number | null;
+  disks: Array<{ model: string | null; capacityGb: number | null }>;
+  motherboards: Array<{
+    model: string | null;
+    manufacturer: string | null;
+    chipset: string | null;
+  }>;
+  firmwares: Array<{
+    model: string | null;
+    version: string | null;
+    date: string | null;
+  }>;
+  gpus: Array<{ model: string | null; memoryMb: number | null }>;
+  batteries: Array<{
+    model: string | null;
+    type: string | null;
+    healthPercent: number | null;
+    designCapacityMwh: number | null;
+    realCapacityMwh: number | null;
+  }>;
+};
+
 export type GlpiRequestFn = (path: string) => Promise<unknown>;
 
 type RawRow = Record<string, unknown>;
@@ -430,6 +459,64 @@ export async function fetchGlpiHardwareInventory(
     }
   }
   return result;
+}
+
+/**
+ * Reduz o inventário a um resumo compacto para a listagem de computadores,
+ * evitando trafegar o JSON completo a cada atualização da página.
+ */
+export function summarizeGlpiHardware(
+  inventory: GlpiHardwareInventory
+): GlpiHardwareSummary {
+  const firstProcessor = inventory.processors[0];
+  const totalMemoryMb = inventory.memories.reduce(
+    (total, memory) => total + (memory.sizeMb ?? 0),
+    0
+  );
+  const memoryTypes = [
+    ...new Set(
+      inventory.memories
+        .map(memory => memory.type)
+        .filter((value): value is string => Boolean(value))
+    ),
+  ];
+  const memoryFrequencyMhz =
+    inventory.memories.find(memory => memory.frequencyMhz !== null)
+      ?.frequencyMhz ?? null;
+  return {
+    cpu: firstProcessor?.designation ?? null,
+    cpuCores: firstProcessor?.cores ?? null,
+    cpuThreads: firstProcessor?.threads ?? null,
+    memoryTotalMb: totalMemoryMb > 0 ? totalMemoryMb : null,
+    memoryModules: inventory.memories.length,
+    memoryTypes,
+    memoryFrequencyMhz,
+    disks: inventory.disks.map(disk => ({
+      model: disk.designation,
+      capacityGb: disk.capacityGb,
+    })),
+    motherboards: inventory.motherboards.map(motherboard => ({
+      model: motherboard.designation,
+      manufacturer: motherboard.manufacturer,
+      chipset: motherboard.chipset,
+    })),
+    firmwares: inventory.firmwares.map(firmware => ({
+      model: firmware.designation,
+      version: firmware.version,
+      date: firmware.date,
+    })),
+    gpus: inventory.graphicCards.map(card => ({
+      model: card.designation,
+      memoryMb: card.memoryMb,
+    })),
+    batteries: inventory.batteries.map(battery => ({
+      model: battery.designation,
+      type: battery.type,
+      healthPercent: battery.healthPercent,
+      designCapacityMwh: battery.designCapacityMwh,
+      realCapacityMwh: battery.realCapacityMwh,
+    })),
+  };
 }
 
 /** Valida minimamente o JSON salvo na coluna `glpiHardwareJson`. */

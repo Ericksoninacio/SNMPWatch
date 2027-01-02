@@ -11,6 +11,11 @@ import {
 import { listDevices } from "./devices";
 import { listActiveNetworkScopes } from "./network";
 import { classifyGlpiConnectivity } from "./glpi";
+import {
+  parseGlpiHardwareJson,
+  summarizeGlpiHardware,
+  type GlpiHardwareSummary,
+} from "../integrations/glpi/glpiHardware";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let _sqlite: Database.Database | null = null;
@@ -72,6 +77,21 @@ export async function getWindowsComputerOverview() {
       },
       computers: [],
     };
+  const hardwareRows = await db
+    .select({
+      id: devices.id,
+      glpiHardwareJson: devices.glpiHardwareJson,
+    })
+    .from(devices)
+    .where(inArray(devices.id, ids));
+  const hardwareByDevice = new Map<number, GlpiHardwareSummary | null>();
+  for (const row of hardwareRows) {
+    const inventory = parseGlpiHardwareJson(row.glpiHardwareJson);
+    hardwareByDevice.set(
+      row.id,
+      inventory ? summarizeGlpiHardware(inventory) : null
+    );
+  }
   const currentMetrics = await db
     .select({
       deviceId: deviceMetrics.deviceId,
@@ -139,6 +159,7 @@ export async function getWindowsComputerOverview() {
       },
       networkConnectionType,
       connectivity: connectivityByDevice.get(device.id) ?? "other",
+      hardware: hardwareByDevice.get(device.id) ?? null,
     };
   });
   return {

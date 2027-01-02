@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   fetchGlpiHardwareInventory,
   parseGlpiHardwareJson,
+  summarizeGlpiHardware,
 } from "./glpiHardware";
 
 const rowsByPath: Record<string, unknown> = {
@@ -245,6 +246,32 @@ describe("inventário de hardware do GLPI", () => {
       designCapacityMwh: 41006,
       realCapacityMwh: 22961,
       healthPercent: 56,
+    });
+  });
+
+  it("gera resumo compacto para a listagem de computadores", async () => {
+    const inventory = await fetchGlpiHardwareInventory(fakeRequest);
+    const summary = summarizeGlpiHardware(inventory.get(3)!);
+    expect(summary).toMatchObject({
+      cpu: "11th Gen Intel Core i5-1135G7 @ 2.40GHz",
+      memoryTotalMb: 16384,
+      memoryModules: 2,
+      memoryTypes: ["DDR4"],
+      memoryFrequencyMhz: 3200,
+      disks: [{ model: "BC711 NVMe SK hynix 256GB", capacityGb: 250.1 }],
+      gpus: [
+        {
+          model: "Intel(R) Iris(R) Xe Graphics",
+          memoryMb: 2047,
+        },
+      ],
+      batteries: [
+        {
+          healthPercent: 56,
+          designCapacityMwh: 41006,
+          realCapacityMwh: 22961,
+        },
+      ],
     });
   });
 
