@@ -184,6 +184,7 @@ export const devices = sqliteTable("devices", {
   glpiComment: text("glpiComment"),
   glpiNetworkPortsCount: integer("glpiNetworkPortsCount"),
   glpiIpAddresses: text("glpiIpAddresses"), // JSON array de IPs
+  glpiHardwareJson: text("glpiHardwareJson"), // JSON do inventário de hardware do GLPI
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)

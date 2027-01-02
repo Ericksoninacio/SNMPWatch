@@ -24,14 +24,17 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  BatteryCharging,
   CheckCircle2,
   CircleAlert,
+  CircuitBoard,
   Clock3,
   Cpu,
   Download,
   Eye,
   HardDrive,
   MemoryStick,
+  Microchip,
   Monitor,
   FileText,
   Gauge,
@@ -68,6 +71,65 @@ type MetricSnapshot = {
     computer: Record<string, string | number | null> | null;
     metrics: Metric[];
   };
+};
+
+type HardwareInventory = {
+  processors: Array<{
+    designation: string | null;
+    manufacturer: string | null;
+    frequencyMhz: number | null;
+    cores: number | null;
+    threads: number | null;
+    serial: string | null;
+  }>;
+  memories: Array<{
+    designation: string | null;
+    manufacturer: string | null;
+    type: string | null;
+    sizeMb: number | null;
+    frequencyMhz: number | null;
+    serial: string | null;
+    busId: string | null;
+  }>;
+  disks: Array<{
+    designation: string | null;
+    manufacturer: string | null;
+    interfaceType: string | null;
+    capacityGb: number | null;
+    rpm: number | null;
+    serial: string | null;
+  }>;
+  motherboards: Array<{
+    designation: string | null;
+    manufacturer: string | null;
+    chipset: string | null;
+    serial: string | null;
+  }>;
+  firmwares: Array<{
+    designation: string | null;
+    manufacturer: string | null;
+    type: string | null;
+    version: string | null;
+    date: string | null;
+    serial: string | null;
+  }>;
+  graphicCards: Array<{
+    designation: string | null;
+    manufacturer: string | null;
+    chipset: string | null;
+    memoryMb: number | null;
+  }>;
+  batteries: Array<{
+    designation: string | null;
+    manufacturer: string | null;
+    type: string | null;
+    serial: string | null;
+    designCapacityMwh: number | null;
+    realCapacityMwh: number | null;
+    healthPercent: number | null;
+    manufacturingDate: string | null;
+    voltage: number | null;
+  }>;
 };
 
 type AuditSnapshot = {
@@ -1300,6 +1362,480 @@ const computerTypeLabels: Record<string, string> = {
   other: "Outro",
 };
 
+function formatHardwareNumber(value: number | null) {
+  if (value === null || value === undefined) return null;
+  return value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+}
+
+function formatHardwareMhz(value: number | null) {
+  if (value === null) return null;
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} MHz`;
+}
+
+function formatHardwareGhz(value: number | null) {
+  if (value === null) return null;
+  if (value >= 1000)
+    return `${(value / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} GHz`;
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} MHz`;
+}
+
+function formatHardwareMemory(value: number | null) {
+  if (value === null) return null;
+  if (value >= 1024)
+    return `${(value / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} MB`;
+}
+
+function formatHardwareCapacity(value: number | null) {
+  if (value === null) return null;
+  if (value >= 1024)
+    return `${(value / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} TB`;
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
+}
+
+function formatHardwareMwh(value: number | null) {
+  if (value === null) return null;
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mWh`;
+}
+
+function formatHardwareDate(value: string | null) {
+  if (!value) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return value;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function joinHardwareParts(...parts: Array<string | null | undefined>) {
+  return parts.filter(Boolean).join(" · ");
+}
+
+function HardwareField({
+  label,
+  value,
+}: {
+  label: string;
+  value: string | null;
+}) {
+  if (!value) return null;
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-xs">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="text-right font-medium text-foreground">{value}</span>
+    </div>
+  );
+}
+
+function HardwareCard({
+  icon,
+  title,
+  countLabel,
+  emptyLabel,
+  isEmpty,
+  className = "",
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  countLabel?: string;
+  emptyLabel: string;
+  isEmpty: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={`rounded-xl border border-border/70 bg-muted/20 p-5 ${className}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            {icon}
+          </span>
+          {title}
+        </h3>
+        {countLabel ? (
+          <span className="rounded-full border border-border/60 bg-background/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+            {countLabel}
+          </span>
+        ) : null}
+      </div>
+      <div className="mt-4 space-y-3 text-sm">
+        {isEmpty ? (
+          <p className="text-xs text-muted-foreground">{emptyLabel}</p>
+        ) : (
+          children
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GlpiHardwarePanel({
+  hardware,
+  loading,
+}: {
+  hardware: HardwareInventory | null;
+  loading: boolean;
+}) {
+  const memoryTotalMb =
+    hardware?.memories.reduce(
+      (total, memory) => total + (memory.sizeMb ?? 0),
+      0
+    ) ?? 0;
+
+  return (
+    <Card className="rounded-2xl border-border/70 shadow-sm">
+      <CardHeader className="border-b border-muted px-6 py-5">
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <CircuitBoard className="h-5 w-5 text-primary" />
+          Hardware (inventário GLPI)
+        </CardTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Processador, memória, disco, placa-mãe, BIOS, placa de vídeo e bateria
+          importados do GLPI.
+        </p>
+      </CardHeader>
+      <CardContent className="p-6">
+        {loading ? (
+          <p className="text-sm text-muted-foreground">
+            Carregando hardware do GLPI…
+          </p>
+        ) : !hardware ? (
+          <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
+            Nenhum componente de hardware sincronizado do GLPI para este
+            computador. Use “Sincronizar GLPI” para atualizar o inventário.
+          </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <HardwareCard
+              icon={<Cpu className="h-4 w-4" />}
+              title="Processador"
+              countLabel={
+                hardware.processors.length > 1
+                  ? `${hardware.processors.length} itens`
+                  : undefined
+              }
+              emptyLabel="Processador não informado pelo GLPI."
+              isEmpty={hardware.processors.length === 0}
+            >
+              {hardware.processors.map((processor, index) => (
+                <div
+                  key={index}
+                  className={
+                    index > 0 ? "border-t border-border/60 pt-3" : undefined
+                  }
+                >
+                  <p className="font-medium text-foreground">
+                    {processor.designation || "Processador sem descrição"}
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    <HardwareField
+                      label="Fabricante"
+                      value={processor.manufacturer}
+                    />
+                    <HardwareField
+                      label="Frequência"
+                      value={formatHardwareGhz(processor.frequencyMhz)}
+                    />
+                    <HardwareField
+                      label="Núcleos / threads"
+                      value={
+                        processor.cores || processor.threads
+                          ? `${processor.cores ?? "—"} núcleos · ${processor.threads ?? "—"} threads`
+                          : null
+                      }
+                    />
+                    <HardwareField label="Serial" value={processor.serial} />
+                  </div>
+                </div>
+              ))}
+            </HardwareCard>
+
+            <HardwareCard
+              icon={<MemoryStick className="h-4 w-4" />}
+              title="Memória"
+              countLabel={
+                hardware.memories.length > 0
+                  ? `${hardware.memories.length} ${hardware.memories.length === 1 ? "módulo" : "módulos"}`
+                  : undefined
+              }
+              emptyLabel="Memória não informada pelo GLPI."
+              isEmpty={hardware.memories.length === 0}
+            >
+              {memoryTotalMb > 0 && (
+                <p className="font-medium text-foreground">
+                  {formatHardwareMemory(memoryTotalMb)} instalados
+                </p>
+              )}
+              {hardware.memories.map((memory, index) => (
+                <div
+                  key={index}
+                  className={
+                    index > 0 || memoryTotalMb > 0
+                      ? "border-t border-border/60 pt-3"
+                      : undefined
+                  }
+                >
+                  <p className="font-medium text-foreground">
+                    {joinHardwareParts(
+                      formatHardwareMemory(memory.sizeMb),
+                      memory.type
+                    ) || `Módulo ${index + 1}`}
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    <HardwareField
+                      label="Fabricante"
+                      value={memory.manufacturer}
+                    />
+                    <HardwareField
+                      label="Frequência"
+                      value={formatHardwareMhz(memory.frequencyMhz)}
+                    />
+                    <HardwareField
+                      label="Designação"
+                      value={memory.designation}
+                    />
+                    <HardwareField label="Serial" value={memory.serial} />
+                    <HardwareField
+                      label="Banco"
+                      value={memory.busId ? `#${memory.busId}` : null}
+                    />
+                  </div>
+                </div>
+              ))}
+            </HardwareCard>
+
+            <HardwareCard
+              icon={<HardDrive className="h-4 w-4" />}
+              title="Armazenamento"
+              countLabel={
+                hardware.disks.length > 1
+                  ? `${hardware.disks.length} discos`
+                  : undefined
+              }
+              emptyLabel="Disco não informado pelo GLPI."
+              isEmpty={hardware.disks.length === 0}
+            >
+              {hardware.disks.map((disk, index) => (
+                <div
+                  key={index}
+                  className={
+                    index > 0 ? "border-t border-border/60 pt-3" : undefined
+                  }
+                >
+                  <p className="font-medium text-foreground">
+                    {disk.designation || `Disco ${index + 1}`}
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    <HardwareField
+                      label="Capacidade"
+                      value={formatHardwareCapacity(disk.capacityGb)}
+                    />
+                    <HardwareField
+                      label="Interface"
+                      value={disk.interfaceType}
+                    />
+                    <HardwareField
+                      label="Fabricante"
+                      value={disk.manufacturer}
+                    />
+                    <HardwareField
+                      label="Rotação"
+                      value={
+                        disk.rpm
+                          ? `${formatHardwareNumber(disk.rpm)} RPM`
+                          : null
+                      }
+                    />
+                    <HardwareField label="Serial" value={disk.serial} />
+                  </div>
+                </div>
+              ))}
+            </HardwareCard>
+
+            <HardwareCard
+              icon={<CircuitBoard className="h-4 w-4" />}
+              title="Placa-mãe"
+              emptyLabel="Placa-mãe não informada pelo GLPI."
+              isEmpty={hardware.motherboards.length === 0}
+            >
+              {hardware.motherboards.map((board, index) => (
+                <div
+                  key={index}
+                  className={
+                    index > 0 ? "border-t border-border/60 pt-3" : undefined
+                  }
+                >
+                  <p className="font-medium text-foreground">
+                    {board.designation || "Placa-mãe"}
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    <HardwareField
+                      label="Fabricante"
+                      value={board.manufacturer}
+                    />
+                    <HardwareField label="Chipset" value={board.chipset} />
+                    <HardwareField label="Serial" value={board.serial} />
+                  </div>
+                </div>
+              ))}
+            </HardwareCard>
+
+            <HardwareCard
+              icon={<Microchip className="h-4 w-4" />}
+              title="BIOS / Firmware"
+              emptyLabel="BIOS/firmware não informado pelo GLPI."
+              isEmpty={hardware.firmwares.length === 0}
+            >
+              {hardware.firmwares.map((firmware, index) => (
+                <div
+                  key={index}
+                  className={
+                    index > 0 ? "border-t border-border/60 pt-3" : undefined
+                  }
+                >
+                  <p className="font-medium text-foreground">
+                    {joinHardwareParts(
+                      firmware.type,
+                      firmware.designation
+                    ) || "Firmware"}
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    <HardwareField label="Versão" value={firmware.version} />
+                    <HardwareField
+                      label="Data"
+                      value={formatHardwareDate(firmware.date)}
+                    />
+                    <HardwareField
+                      label="Fabricante"
+                      value={firmware.manufacturer}
+                    />
+                    <HardwareField label="Serial" value={firmware.serial} />
+                  </div>
+                </div>
+              ))}
+            </HardwareCard>
+
+            <HardwareCard
+              icon={<Monitor className="h-4 w-4" />}
+              title="Placa de vídeo"
+              emptyLabel="Placa de vídeo não informada pelo GLPI."
+              isEmpty={hardware.graphicCards.length === 0}
+            >
+              {hardware.graphicCards.map((card, index) => (
+                <div
+                  key={index}
+                  className={
+                    index > 0 ? "border-t border-border/60 pt-3" : undefined
+                  }
+                >
+                  <p className="font-medium text-foreground">
+                    {card.designation || "Placa de vídeo"}
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    <HardwareField
+                      label="Fabricante"
+                      value={card.manufacturer}
+                    />
+                    <HardwareField label="Chipset" value={card.chipset} />
+                    <HardwareField
+                      label="Memória"
+                      value={formatHardwareMemory(card.memoryMb)}
+                    />
+                  </div>
+                </div>
+              ))}
+            </HardwareCard>
+
+            <HardwareCard
+              className="lg:col-span-2"
+              icon={<BatteryCharging className="h-4 w-4" />}
+              title="Bateria"
+              countLabel={
+                hardware.batteries.length > 0
+                  ? `${hardware.batteries.length} ${hardware.batteries.length === 1 ? "bateria" : "baterias"}`
+                  : undefined
+              }
+              emptyLabel="Bateria não informada pelo GLPI."
+              isEmpty={hardware.batteries.length === 0}
+            >
+              {hardware.batteries.map((battery, index) => (
+                <div
+                  key={index}
+                  className={
+                    index > 0 ? "border-t border-border/60 pt-4" : undefined
+                  }
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="font-medium text-foreground">
+                      {battery.designation || `Bateria ${index + 1}`}
+                    </p>
+                    {battery.manufacturer && (
+                      <span className="text-xs text-muted-foreground">
+                        {battery.manufacturer}
+                      </span>
+                    )}
+                  </div>
+                  {battery.healthPercent !== null && (
+                    <div className="mt-3">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-muted-foreground">
+                          Saúde da bateria
+                        </span>
+                        <span className="font-semibold text-foreground">
+                          {battery.healthPercent}%
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={`h-full rounded-full ${
+                            battery.healthPercent >= 80
+                              ? "bg-emerald-500"
+                              : battery.healthPercent >= 50
+                                ? "bg-amber-500"
+                                : "bg-rose-500"
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.max(0, battery.healthPercent))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+                    <HardwareField label="Tipo" value={battery.type} />
+                    <HardwareField
+                      label="Capacidade original"
+                      value={formatHardwareMwh(battery.designCapacityMwh)}
+                    />
+                    <HardwareField
+                      label="Capacidade real"
+                      value={formatHardwareMwh(battery.realCapacityMwh)}
+                    />
+                    <HardwareField
+                      label="Tensão"
+                      value={
+                        battery.voltage
+                          ? `${battery.voltage.toLocaleString("pt-BR")} mV`
+                          : null
+                      }
+                    />
+                    <HardwareField label="Serial" value={battery.serial} />
+                    <HardwareField
+                      label="Fabricação"
+                      value={formatHardwareDate(battery.manufacturingDate)}
+                    />
+                  </div>
+                </div>
+              ))}
+            </HardwareCard>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function WindowsComputerDetail() {
   const [, params] = useRoute("/computadores/:id");
   const [, setLocation] = useLocation();
@@ -1312,6 +1848,10 @@ export default function WindowsComputerDetail() {
   const metricsQuery = trpc.devices.metrics.useQuery(
     { deviceId },
     { enabled: queryEnabled, refetchInterval: 30_000 }
+  );
+  const hardwareQuery = trpc.devices.hardware.useQuery(
+    { deviceId },
+    { enabled: queryEnabled, refetchInterval: 60_000 }
   );
   const historyQuery = trpc.devices.history.useQuery(
     { deviceId, limit: 288 },
@@ -1359,6 +1899,7 @@ export default function WindowsComputerDetail() {
     void Promise.all([
       devicesQuery.refetch(),
       metricsQuery.refetch(),
+      hardwareQuery.refetch(),
       historyQuery.refetch(),
       auditQuery.refetch(),
       analysisQuery.refetch(),
@@ -1670,6 +2211,12 @@ export default function WindowsComputerDetail() {
             </div>
           </CardContent>
         </Card>
+        <GlpiHardwarePanel
+          hardware={
+            (hardwareQuery.data as HardwareInventory | null | undefined) ?? null
+          }
+          loading={hardwareQuery.isLoading}
+        />
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="rounded-2xl border-border/70 shadow-sm">
             <CardHeader className="border-b border-muted px-6 py-5">

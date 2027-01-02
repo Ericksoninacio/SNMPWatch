@@ -6,6 +6,7 @@ import { listNetworkTrafficSummaries } from "../infrastructure/repositories/netw
 import { resolveOperationalAlert } from "../infrastructure/repositories/alerts";
 
 import { runDiagnostic } from "../infrastructure/integrations/diagnostics";
+import { parseGlpiHardwareJson } from "../infrastructure/integrations/glpi/glpiHardware";
 import { inferManufacturer, pollDevice, testSnmpConnection } from "../infrastructure/integrations/snmp/snmp";
 import { collectNetworkLocator } from "../infrastructure/integrations/snmp/snmpLocator";
 import { BUILTIN_SNMP_PROFILES } from "../domain/snmpProfiles";
@@ -33,6 +34,17 @@ export const devicesRouter = router({
   metrics: localProcedure
     .input(z.object({ deviceId: z.number().int().positive() }))
     .query(({ input }) => listDeviceMetrics(input.deviceId)),
+  hardware: localProcedure
+    .input(z.object({ deviceId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const device = await getDeviceById(input.deviceId);
+      if (!device)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Dispositivo não encontrado",
+        });
+      return parseGlpiHardwareJson(device.glpiHardwareJson);
+    }),
   temperatureHistory: localProcedure
     .input(
       z.object({

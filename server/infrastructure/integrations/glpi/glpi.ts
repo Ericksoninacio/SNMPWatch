@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
 import { ENV } from "../../../_core/env";
+import {
+  fetchGlpiHardwareInventory,
+  type GlpiHardwareInventory,
+} from "./glpiHardware";
 
 const PREFIX = "snmpwatch-v1";
 const LEGACY_PREFIX = "snmpwatch:v1";
@@ -325,6 +329,22 @@ export async function listGlpiComputers(input: {
       // Ignora erro de IP; computadores seguem sem IP até a próxima sincronização
     }
 
+    // Hardware (CPU, memória, disco, placa-mãe, BIOS/firmware, GPU e bateria)
+    // em consultas em lote, uma vez por sincronização.
+    let hardwareByComputer = new Map<number, GlpiHardwareInventory>();
+    try {
+      hardwareByComputer = await fetchGlpiHardwareInventory(path =>
+        glpiRequest<unknown>(input.baseUrl, input.appToken, sessionToken, path)
+      );
+      for (const computer of computers) {
+        const hardware = hardwareByComputer.get(computer.id);
+        if (hardware)
+          (computer as Record<string, unknown>).glpiHardware = hardware;
+      }
+    } catch {
+      // Ignora erro de hardware; o restante da sincronização continua
+    }
+
     // Busca SO, Domínio e Usuário em lote para todos os computadores
     // GLPI nao retorna esses dados no endpoint Computer principal, precisa de chamadas separadas
     const detailPromises = computers.map(async (computer) => {
@@ -509,6 +529,7 @@ export type ImportedGlpiComputer = {
   comment: string | null;
   networkPortsCount: number | null;
   ipAddresses: string[] | null;
+  hardware: GlpiHardwareInventory | null;
 };
 
 function textField(value: unknown) {
@@ -642,5 +663,9 @@ export function mapGlpiComputer(
     comment: textField(row.comment),
     networkPortsCount: typeof row.networkPortsCount === "number" ? row.networkPortsCount : null,
     ipAddresses: Array.isArray(row.ipAddresses) ? row.ipAddresses : null,
+    hardware:
+      row.glpiHardware && typeof row.glpiHardware === "object"
+        ? (row.glpiHardware as GlpiHardwareInventory)
+        : null,
   };
 }

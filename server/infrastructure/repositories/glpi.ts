@@ -310,6 +310,7 @@ export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
     glpiComment: input.comment,
     glpiNetworkPortsCount: input.networkPortsCount,
     glpiIpAddresses: input.ipAddresses ? JSON.stringify(input.ipAddresses) : null,
+    glpiHardwareJson: input.hardware ? JSON.stringify(input.hardware) : null,
   };
 
   if (current[0]) {
