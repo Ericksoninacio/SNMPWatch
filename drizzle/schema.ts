@@ -182,34 +182,8 @@ export const devices = sqliteTable("devices", {
   glpiIsDynamic: integer("glpiIsDynamic"),
   // Campos adicionais do GLPI
   glpiComment: text("glpiComment"),
-  glpiSoftwareCount: integer("glpiSoftwareCount"),
   glpiNetworkPortsCount: integer("glpiNetworkPortsCount"),
   glpiIpAddresses: text("glpiIpAddresses"), // JSON array de IPs
-  createdAt: timestamp("createdAt").default(now).notNull(),
-  updatedAt: timestamp("updatedAt")
-    .default(now)
-    .notNull()
-    .$onUpdate(() => new Date()),
-});
-
-/**
- * Softwares instalados em cada computador (sincronizados do GLPI).
- * Cada linha representa um software instalado em um dispositivo.
- */
-export const computerSoftware = sqliteTable("computerSoftware", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  deviceId: integer("deviceId")
-    .notNull()
-    .references(() => devices.id, { onDelete: "cascade" }),
-  glpiSoftwareId: integer("glpiSoftwareId"),
-  name: text("name").notNull(),
-  manufacturer: text("manufacturer"),
-  version: text("version"),
-  installDate: text("installDate"),
-  comment: text("comment"),
-  isDynamic: integer("isDynamic").default(1),
-  dateMod: text("dateMod"),
-  dateCreation: text("dateCreation"),
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)

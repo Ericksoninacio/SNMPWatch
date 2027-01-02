@@ -328,42 +328,8 @@ export async function listGlpiComputers(input: {
         // Ignora erro de comentário
       }
 
-      // 6. Busca softwares instalados (lista completa)
-      try {
-        type SoftwareRow = {
-          id?: number;
-          name?: string;
-          manufacturers_id?: string;
-          version?: string;
-          installDate?: string;
-          comment?: string;
-          is_dynamic?: number;
-          date_mod?: string;
-          date_creation?: string;
-        };
-        const swData = await glpiRequest<SoftwareRow[] | { data?: SoftwareRow[] }>(
-          input.baseUrl,
-          input.appToken,
-          sessionToken,
-          `/Computer/${computer.id}/Software?range=0-9999&expand_dropdowns=true`
-        );
-        const softwareList = collectionRows(swData);
-        comp.softwareCount = softwareList.length;
-        // Armazena a lista completa de softwares
-        comp.softwareList = softwareList.map(sw => ({
-          glpiSoftwareId: sw.id,
-          name: sw.name || "",
-          manufacturer: sw.manufacturers_id || null,
-          version: sw.version || null,
-          installDate: sw.installDate || null,
-          comment: sw.comment || null,
-          isDynamic: sw.is_dynamic ?? 1,
-          dateMod: sw.date_mod || null,
-          dateCreation: sw.date_creation || null,
-        }));
-      } catch {
-        // Ignora erro de softwares
-      }
+      // 6. Softwares: sincronização desabilitada (banco ficava muito grande)
+      // Os softwares não são necessários para o monitoramento básico
 
       // 7. Busca contagem de portas de rede
       try {
@@ -426,18 +392,6 @@ export async function listGlpiComputerTypes(input: {
   });
 }
 
-export type GlpiSoftware = {
-  glpiSoftwareId: number | null;
-  name: string;
-  manufacturer: string | null;
-  version: string | null;
-  installDate: string | null;
-  comment: string | null;
-  isDynamic: number;
-  dateMod: string | null;
-  dateCreation: string | null;
-};
-
 export type ImportedGlpiComputer = {
   glpiId: number;
   glpiTypeId: number | null;
@@ -464,10 +418,8 @@ export type ImportedGlpiComputer = {
   isDynamic: number | null;
   // Campos adicionais do GLPI
   comment: string | null;
-  softwareCount: number | null;
   networkPortsCount: number | null;
   ipAddresses: string[] | null;
-  softwareList: GlpiSoftware[] | null;
 };
 
 function textField(value: unknown) {
@@ -599,9 +551,7 @@ export function mapGlpiComputer(
     isDynamic: typeof row.is_dynamic === "number" ? row.is_dynamic : null,
     // Campos adicionais do GLPI
     comment: textField(row.comment),
-    softwareCount: typeof row.softwareCount === "number" ? row.softwareCount : null,
     networkPortsCount: typeof row.networkPortsCount === "number" ? row.networkPortsCount : null,
     ipAddresses: Array.isArray(row.ipAddresses) ? row.ipAddresses : null,
-    softwareList: Array.isArray(row.softwareList) ? row.softwareList : null,
   };
 }
