@@ -1455,43 +1455,32 @@ function DeviceRow({
       data-device-id={device.id}
       className={`relative min-w-0 rounded-xl border px-3 py-3 transition-all duration-500 sm:px-4 sm:py-4 md:px-4 md:py-4 ${focused ? "z-10 border-[#d6a63d] bg-[#fff8df] ring-2 ring-[#d6a63d] shadow-[0_0_0_6px_rgba(214,166,61,0.18),0_16px_34px_rgba(166,111,20,0.22)] motion-safe:animate-pulse dark:bg-[#3a301d]" : "border-border bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)]"}`}
     >
-      {/* Em telas menores os badges ficam no fluxo (própria linha acima do
-          nome), evitando cobrir a descrição; em md+ voltam a ser absolutos
-          nos cantos do card (wrapper com display:contents não gera caixa). */}
-      {(snmpLatency !== null && snmpLatency !== undefined) ||
-      device.ignoreAlerts ? (
+      {/* Em telas menores o indicador de latência fica no fluxo (própria linha
+          acima do nome), evitando cobrir a descrição; em md+ volta a ser
+          absoluto no canto do card. O aviso de alertas ignorados fica junto
+          ao status do dispositivo, sem sobrepor os botões de ação. */}
+      {snmpLatency !== null && snmpLatency !== undefined ? (
         <div className="mb-2 flex flex-wrap items-center gap-2 md:contents">
-          {snmpLatency !== null && snmpLatency !== undefined && (
-            <div
-              className="relative flex w-fit items-center gap-1.5 rounded-full bg-card/95 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shadow-sm ring-1 ring-border md:absolute md:left-3 md:top-3 md:z-20"
-              title={`Latência SNMP: ${Math.round(snmpLatency)} ms`}
-            >
-              <span
-                className={`h-2.5 w-2.5 rounded-full ${hasHighLatency ? "bg-[#eab308] shadow-[0_0_0_3px_rgba(234,179,8,0.2)]" : "bg-[#4c9a62]"}`}
-                aria-label={
-                  hasHighLatency
-                    ? "Latência SNMP elevada"
-                    : "Latência SNMP normal"
-                }
-              />
-              <span>SNMP {Math.round(snmpLatency)} ms</span>
-            </div>
-          )}
-          {device.ignoreAlerts && (
-            <Badge
-              variant="outline"
-              className="relative w-fit gap-1 border-amber-300 bg-amber-50 text-[10px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 md:absolute md:right-4 md:top-3 md:z-20"
-              title="Alertas ignorados para este dispositivo"
-            >
-              <BellOff className="h-3 w-3" />
-              Alertas ignorados
-            </Badge>
-          )}
+          <div
+            className="relative flex w-fit items-center gap-1.5 rounded-full bg-card/95 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shadow-sm ring-1 ring-border md:absolute md:left-3 md:top-3 md:z-20"
+            title={`Latência SNMP: ${Math.round(snmpLatency)} ms`}
+          >
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${hasHighLatency ? "bg-[#eab308] shadow-[0_0_0_3px_rgba(234,179,8,0.2)]" : "bg-[#4c9a62]"}`}
+              aria-label={
+                hasHighLatency
+                  ? "Latência SNMP elevada"
+                  : "Latência SNMP normal"
+              }
+            />
+            <span>SNMP {Math.round(snmpLatency)} ms</span>
+          </div>
         </div>
       ) : null}
       {isUps ? (
         <UpsSummaryRow
           device={device}
+          ignoreAlerts={device.ignoreAlerts}
           now={now}
           metrics={metrics}
           loading={metricsQuery.isLoading}
@@ -1509,6 +1498,7 @@ function DeviceRow({
       ) : isPrinter ? (
         <PrinterSummaryRow
           device={device}
+          ignoreAlerts={device.ignoreAlerts}
           now={now}
           supplies={supplies}
           trays={trays}
@@ -1526,6 +1516,7 @@ function DeviceRow({
       ) : isNetworkDevice ? (
         <NetworkSummaryRow
           device={device}
+          ignoreAlerts={device.ignoreAlerts}
           now={now}
           trafficSummary={trafficSummary}
           trafficThresholdMbps={trafficThresholdMbps ?? 100}
@@ -1544,6 +1535,7 @@ function DeviceRow({
       ) : isThermostat ? (
         <ThermostatSummaryRow
           device={device}
+          ignoreAlerts={device.ignoreAlerts}
           now={now}
           metrics={metrics}
           loading={metricsQuery.isLoading}
@@ -1592,6 +1584,7 @@ function DeviceRow({
               snmpUnreachable={isSnmpUnreachable(device, now)}
             />
             <OfflineSinceLabel device={device} now={now} />
+            {device.ignoreAlerts && <IgnoreAlertsBadge />}
           </div>
           <CompactActionColumn
             device={device}
@@ -1848,6 +1841,7 @@ function DeviceRow({
 
 function ThermostatSummaryRow({
   device,
+  ignoreAlerts,
   now,
   metrics,
   loading,
@@ -1872,6 +1866,7 @@ function ThermostatSummaryRow({
     offlineSince: Date | string | null;
     lastReachableAt: Date | string | null;
   };
+  ignoreAlerts: boolean;
   now: number;
   metrics: Array<{
     category: string;
@@ -1938,6 +1933,7 @@ function ThermostatSummaryRow({
             snmpUnreachable={isSnmpUnreachable(device, now)}
           />
           <OfflineSinceLabel device={device} now={now} />
+          {ignoreAlerts && <IgnoreAlertsBadge />}
         </div>
       </div>
       <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-1 md:grid-cols-3">
@@ -1985,6 +1981,7 @@ function ThermostatSummaryRow({
 
 function NetworkSummaryRow({
   device,
+  ignoreAlerts,
   now,
   trafficSummary,
   trafficThresholdMbps,
@@ -2010,6 +2007,7 @@ function NetworkSummaryRow({
     offlineSince: Date | string | null;
     lastReachableAt: Date | string | null;
   };
+  ignoreAlerts: boolean;
   now: number;
   trafficSummary?: TrafficSummary;
   trafficThresholdMbps: number;
@@ -2094,6 +2092,7 @@ function NetworkSummaryRow({
             snmpUnreachable={isSnmpUnreachable(device, now)}
           />
           <OfflineSinceLabel device={device} now={now} />
+          {ignoreAlerts && <IgnoreAlertsBadge />}
         </div>
       </div>
       <div className="min-w-0">
@@ -2164,6 +2163,7 @@ function NetworkSummaryRow({
 
 function PrinterSummaryRow({
   device,
+  ignoreAlerts,
   now,
   supplies,
   trays,
@@ -2190,6 +2190,7 @@ function PrinterSummaryRow({
     offlineSince: Date | string | null;
     lastReachableAt: Date | string | null;
   };
+  ignoreAlerts: boolean;
   now: number;
   supplies: Array<{
     metricKey: string;
@@ -2357,6 +2358,11 @@ function PrinterSummaryRow({
           status={device.status}
           snmpUnreachable={isSnmpUnreachable(device, now)}
         />
+        {ignoreAlerts && (
+          <div className="mt-1">
+            <IgnoreAlertsBadge />
+          </div>
+        )}
         <p className="mt-2 text-xs text-muted-foreground">
           {device.status === "offline" ? formatContact() : "SNMP respondendo"}
         </p>
@@ -2376,6 +2382,7 @@ function PrinterSummaryRow({
 
 function UpsSummaryRow({
   device,
+  ignoreAlerts,
   now,
   metrics,
   loading,
@@ -2400,6 +2407,7 @@ function UpsSummaryRow({
     offlineSince: Date | string | null;
     lastReachableAt: Date | string | null;
   };
+  ignoreAlerts: boolean;
   now: number;
   metrics: Array<{
     metricKey: string;
@@ -2483,6 +2491,7 @@ function UpsSummaryRow({
             snmpUnreachable={isSnmpUnreachable(device, now)}
           />
           <OfflineSinceLabel device={device} now={now} />
+          {ignoreAlerts && <IgnoreAlertsBadge />}
         </div>
       </div>
       <div>
@@ -3714,6 +3723,19 @@ function StatusBadge({
       className={`rounded-full px-2.5 py-1 text-[11px] ${item.className}`}
     >
       {item.label}
+    </Badge>
+  );
+}
+
+function IgnoreAlertsBadge() {
+  return (
+    <Badge
+      variant="outline"
+      className="w-fit gap-1 rounded-full border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+      title="Alertas ignorados para este dispositivo"
+    >
+      <BellOff className="h-3 w-3 shrink-0" />
+      Alertas ignorados
     </Badge>
   );
 }
