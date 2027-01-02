@@ -38,10 +38,19 @@ export type GroupedCategory<
 
 export const METRIC_FIELD_LABELS: Record<string, string> = {
   model: "Modelo",
+  manufacturer: "Fabricante",
+  chipset: "Chipset",
   driver: "Driver",
   memory_mb: "Memória de vídeo",
   status: "Estado",
   name: "Nome",
+  type: "Tipo",
+  designation: "Designação",
+  serial: "Serial",
+  bus_id: "Banco",
+  interface: "Interface",
+  capacity_gb: "Capacidade",
+  rpm: "Rotação",
   mac: "MAC",
   ipv4: "IPv4",
   ipv6: "IPv6",
@@ -50,7 +59,6 @@ export const METRIC_FIELD_LABELS: Record<string, string> = {
   speed_mbps: "Velocidade",
   dhcp: "DHCP",
   gb: "Capacidade",
-  manufacturer: "Fabricante",
   part_number: "Modelo do módulo",
   speed_mhz: "Frequência",
   health: "Saúde SMART",
@@ -67,8 +75,17 @@ export const METRIC_FIELD_LABELS: Record<string, string> = {
 };
 
 export const GROUP_FIELD_ORDER: Record<string, string[]> = {
-  memory: ["gb", "manufacturer", "part_number", "speed_mhz"],
-  gpu: ["model", "driver", "memory_mb", "status"],
+  memory: [
+    "gb",
+    "type",
+    "manufacturer",
+    "designation",
+    "part_number",
+    "speed_mhz",
+    "serial",
+    "bus_id",
+  ],
+  gpu: ["model", "manufacturer", "chipset", "driver", "memory_mb", "status"],
   network: [
     "name",
     "mac",
@@ -82,6 +99,12 @@ export const GROUP_FIELD_ORDER: Record<string, string[]> = {
   ],
   storage: [
     "name",
+    "model",
+    "manufacturer",
+    "interface",
+    "capacity_gb",
+    "rpm",
+    "serial",
     "health",
     "state",
     "media",
@@ -175,6 +198,16 @@ export function groupMetricsByItem<TMetric extends MetricGroupMetric>(
     ) {
       itemId = `physical-disk-${match[1]}`;
       badge = match[1];
+      suffix = match[2];
+    } else if (
+      category === "storage" &&
+      (match = key.match(
+        /^glpi_disk_(\d+)_(model|manufacturer|interface|capacity_gb|rpm|serial)$/
+      ))
+    ) {
+      index = Number(match[1]);
+      itemId = `glpi-disk-${match[1]}`;
+      badge = `Disco ${match[1]}`;
       suffix = match[2];
     }
 
