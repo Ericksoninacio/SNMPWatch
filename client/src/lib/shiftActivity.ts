@@ -2,7 +2,7 @@ export type ShiftActivityState = "coming" | "going-home" | "home" | null;
 
 /** Janela, em minutos, antes do início e depois do fim do turno em que o
  *  deslocamento (van) é destacado. */
-export const DEFAULT_COMMUTE_WINDOW_MINUTES = 90;
+export const DEFAULT_COMMUTE_WINDOW_MINUTES = 40;
 
 type ActivityStatus = "work" | "home" | "off";
 
@@ -15,8 +15,8 @@ function toMinutes(time: string) {
  * Estado de deslocamento em tempo real de um funcionário escalado:
  *
  * - `home`: home office — aparece uma casa (não há deslocamento).
- * - `coming`: faltam até 90 minutos (1h30) para o turno começar — van vindo.
- * - `going-home`: passaram-se até 90 minutos (1h30) do fim do turno — van indo pra
+ * - `coming`: faltam até 40 minutos para o turno começar — van vindo.
+ * - `going-home`: passaram-se até 40 minutos do fim do turno — van indo pra
  *   casa.
  * - `null`: turno ativo (já está no posto), folga, horário variável ou fora
  *   da janela de deslocamento — nenhum indicador extra.

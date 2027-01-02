@@ -151,7 +151,7 @@ describe("isShiftActiveAt", () => {
 describe("buildShiftOverview", () => {
   it("quarta-feira: Diego aparece presencial cobrindo Erickson, que segue de folga", () => {
     // Cobertura só aparece perto do turno (Turno C 23:30): usamos 23:00,
-    // dentro da janela de chegada (90 min antes).
+    // dentro da janela de chegada (40 min antes).
     const overview = build({ now: new Date(2026, 11, 23, 23, 0) });
     expect(overview.today.weekday).toBe(3);
     const diego = overview.today.entries.find(entry => entry.userId === 4);
@@ -566,11 +566,10 @@ describe("virada da meia-noite — folguista cobrindo turno noturno", () => {
     expect(lucas?.coveredBy).toEqual(["Diego"]);
   });
 
-  it("fora da janela de deslocamento (01:45) Lucas volta à grade de quarta", () => {
-    const overview = midnightBuild(new Date(2026, 11, 30, 1, 45));
+  it("fora da janela de deslocamento (01:30) Lucas volta à grade de quarta", () => {
+    const overview = midnightBuild(new Date(2026, 11, 30, 1, 30));
     const lucas = overview.today.entries.find(entry => entry.userId === 2);
-    // Fora dos 90 min (1h30) pós-turno (Turno B sai às 00:10 → janela até 01:40),
-    // Lucas transiciona para a grade de quarta.
+    // Fora dos 40 min pós-turno, Lucas transiciona para a grade de quarta.
     expect(lucas?.status).toBe("work");
   });
 });

@@ -75,8 +75,8 @@ function statusMeta(status: ShiftStatus) {
 }
 
 /**
- * Indicador de deslocamento em tempo real: van vindo (faltando até 1h30
- * para o turno), van indo pra casa (até 1h30 após o fim) ou a casa para
+ * Indicador de deslocamento em tempo real: van vindo (faltando até 40 min
+ * para o turno), van indo pra casa (até 40 min após o fim) ou a casa para
  * quem está em home office. Retorna null quando não há deslocamento a
  * destacar (turno ativo, folga ou horário variável).
  */
@@ -84,7 +84,7 @@ function activityMeta(state: ShiftActivityState) {
   if (state === "coming")
     return {
       label: "Van vindo",
-      title: "A caminho do trabalho (faltando até 1h30 para o turno)",
+      title: "A caminho do trabalho (faltando até 40 min para o turno)",
       className:
         "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
       icon: Bus,
@@ -92,7 +92,7 @@ function activityMeta(state: ShiftActivityState) {
   if (state === "going-home")
     return {
       label: "Indo pra casa",
-      title: "Deslocamento de saída (até 1h30 após o fim do turno)",
+      title: "Deslocamento de saída (até 40 min após o fim do turno)",
       className:
         "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
       icon: Bus,
