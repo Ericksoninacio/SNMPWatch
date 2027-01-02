@@ -134,7 +134,7 @@ export function effectiveWeekdayForShift(
 }
 
 /** Janela, em minutos, após o fim do turno em que o deslocamento de saída ainda conta. */
-const COMMUTE_WINDOW_MINUTES = 40;
+const COMMUTE_WINDOW_MINUTES = 90;
 
 /**
  * Dia da semana (0=dom … 6=sáb) a que pertence a instância corrente de um
@@ -167,7 +167,7 @@ export function shiftInstanceWeekday(
  * Diz se o folguista deve ser considerado "cobrindo" alguém cujo turno é o
  * informado, numa regra de cobertura do dia `coverageWeekday`. A cobertura vale
  * quando a instância do turno herdado que pertence a esse dia está ativa ou na
- * janela de deslocamento (≤40 min antes para chegar / ≤40 min depois para ir
+ * janela de deslocamento (≤90 min antes para chegar / ≤90 min depois para ir
  * embora).
  *
  * A verificação usa o dia da instância (`shiftInstanceWeekday`) para não
@@ -192,7 +192,7 @@ export function isFolguistaCoveringNow(
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   if (endMinutes > startMinutes) {
-    // Turno diurno: ativo ou faltando ≤40 min para começar (sempre do mesmo
+    // Turno diurno: ativo ou faltando ≤90 min para começar (sempre do mesmo
     // dia, então a verificação por dia da instância é trivialmente verdadeira).
     return (
       (nowMinutes >= startMinutes && nowMinutes < endMinutes) ||
