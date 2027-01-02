@@ -14,6 +14,10 @@ import {
   InsertDeviceMetric,
 } from "../../../drizzle/schema";
 import { inferReverseNeighbors, mergeLldpLinks } from "../../domain/topologyInference";
+import {
+  GLPI_ONLINE_WINDOW_MS,
+  parseGlpiDateTime,
+} from "../../domain/deviceAvailability";
 import { getDb } from "./core";
 import { deletingDeviceIds } from "./deletingDevices";
 
@@ -55,6 +59,9 @@ export async function listDevices() {
       lastError: devices.lastError,
       createdAt: devices.createdAt,
       updatedAt: devices.updatedAt,
+      // GLPI user fallback fields
+      glpiLastUser: devices.glpiLastUser,
+      glpiCurrentUser: devices.glpiCurrentUser,
     })
     .from(devices)
     .orderBy(asc(devices.id));
@@ -700,14 +707,27 @@ export async function recordDeviceCheck(
 export async function expireStaleAgentDevices(maxAgeMs = 15 * 60 * 1000) {
   const db = await getDb();
   if (!db) return 0;
-  const cutoff = new Date(Date.now() - maxAgeMs);
+  const now = Date.now();
+  const cutoff = new Date(now - maxAgeMs);
   const candidates = await db
-    .select({ id: devices.id, agentLastSeenAt: devices.agentLastSeenAt })
+    .select({
+      id: devices.id,
+      agentLastSeenAt: devices.agentLastSeenAt,
+      glpiLastInventoryUpdate: devices.glpiLastInventoryUpdate,
+    })
     .from(devices)
     .where(and(eq(devices.source, "glpi"), eq(devices.status, "online")));
-  const stale = candidates.filter(
-    device => !device.agentLastSeenAt || device.agentLastSeenAt < cutoff
-  );
+  const stale = candidates.filter(device => {
+    // Continua online com heartbeat recente do agente Windows OU contato do
+    // GLPI dentro da janela maior (o inventário do GLPI chega com menos
+    // frequência que o heartbeat do agente).
+    if (device.agentLastSeenAt && device.agentLastSeenAt >= cutoff) return false;
+    const glpiContact = parseGlpiDateTime(device.glpiLastInventoryUpdate);
+    return !(
+      glpiContact !== null &&
+      now - glpiContact.getTime() <= GLPI_ONLINE_WINDOW_MS
+    );
+  });
   for (const device of stale) {
     await db
       .update(devices)

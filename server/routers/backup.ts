@@ -100,4 +100,34 @@ export const backupRouter = router({
       
       return { success: true };
     }),
+  
+  // Retorna o tamanho do banco de dados
+  size: localAdminProcedure.query(async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    
+    const dbPath = process.env.SQLITE_DATABASE_PATH || "./data/snmpwatch.sqlite";
+    const resolvedPath = path.resolve(dbPath);
+    
+    if (!fs.existsSync(resolvedPath)) {
+      return { sizeBytes: 0, sizeFormatted: "0 B" };
+    }
+    
+    const stats = fs.statSync(resolvedPath);
+    const sizeBytes = stats.size;
+    
+    // Formata o tamanho
+    const units = ["B", "KB", "MB", "GB"];
+    let size = sizeBytes;
+    let unitIndex = 0;
+    
+    while (size >= 1024 && unitIndex < units.length - 1) {
+      size /= 1024;
+      unitIndex++;
+    }
+    
+    const sizeFormatted = `${size.toFixed(2)} ${units[unitIndex]}`;
+    
+    return { sizeBytes, sizeFormatted };
+  }),
 });

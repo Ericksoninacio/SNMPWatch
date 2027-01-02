@@ -281,6 +281,13 @@
       "when": 1798500000006,
       "tag": "0039_add_glpi_hardware",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798500000007,
+      "tag": "0040_add_glpi_user_fields",
+      "breakpoints": true
     }
   ]
 }

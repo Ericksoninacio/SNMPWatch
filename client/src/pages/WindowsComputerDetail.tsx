@@ -1444,6 +1444,9 @@ export default function WindowsComputerDetail() {
   const firewall = metricByKey.get("firewall_status");
   const currentInteractiveUser = metricByKey.get("current_interactive_user");
   const lastInteractiveUser = metricByKey.get("last_interactive_user");
+  // Fallback para dados do GLPI (histórico de inventário) quando o agente não tem
+  const glpiCurrentUser = device?.glpiCurrentUser ?? null;
+  const glpiLastUser = device?.glpiLastUser ?? null;
   const glpiProcessor = glpiHardware?.processors[0] ?? null;
   const cpuHardwareDetail =
     glpiProcessor?.designation ||
@@ -1739,16 +1742,26 @@ export default function WindowsComputerDetail() {
                 Último usuário a acessar
               </p>
               <p className="mt-1 font-medium">
-                {metricText(lastInteractiveUser)}
+                {metricText(lastInteractiveUser) ?? glpiLastUser ?? "—"}
               </p>
+              {glpiLastUser && !lastInteractiveUser && (
+                <p className="mt-0.5 text-[10px] text-muted-foreground">
+                  (do inventário GLPI)
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">
                 Usuário atualmente conectado
               </p>
               <p className="mt-1 font-medium">
-                {metricText(currentInteractiveUser)}
+                {metricText(currentInteractiveUser) ?? glpiCurrentUser ?? "—"}
               </p>
+              {glpiCurrentUser && !currentInteractiveUser && (
+                <p className="mt-0.5 text-[10px] text-muted-foreground">
+                  (do inventário GLPI)
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>

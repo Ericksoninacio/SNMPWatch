@@ -1446,6 +1446,7 @@ export default function Settings() {
       toast.error(`Erro ao compactar: ${error.message}`);
     },
   });
+  const databaseSizeQuery = trpc.backup.size.useQuery();
   const utils = trpc.useUtils();
   const restoreInputRef = useRef<HTMLInputElement>(null);
   const [host, setHost] = useState("smtp.gmail.com");
@@ -1964,6 +1965,14 @@ export default function Settings() {
                     <p className="mb-3 text-xs text-blue-800 dark:text-blue-300">
                       Remova dados antigos para manter o banco de dados rápido e eficiente.
                     </p>
+                    <div className="mb-3 rounded-lg bg-white/50 p-3 text-xs dark:bg-black/20">
+                      <div className="flex items-center justify-between">
+                        <span className="text-blue-700 dark:text-blue-400">Tamanho atual do banco:</span>
+                        <span className="font-mono font-semibold text-blue-900 dark:text-blue-200">
+                          {databaseSizeQuery.data?.sizeFormatted || "Calculando..."}
+                        </span>
+                      </div>
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"

@@ -477,6 +477,113 @@ export async function listGlpiComputers(input: {
   });
 }
 
+/**
+ * Busca todos os logs de usuário dos computadores no GLPI (endpoint /Log).
+ * Retorna mapa: computerId -> { glpiLastUser, glpiCurrentUser }.
+ * id_search_option 7  = mudança do campo "usuário" (último usuário a acessar)
+ * id_search_option 70 = usuário principal do computador (usuário atual)
+ * O filtro por items_id no GLPI não funciona confiavelmente; buscamos tudo e filtramos localmente.
+ */
+export async function fetchAllGlpiComputerUserLogs(input: {
+  baseUrl: string;
+  appToken: string;
+  userToken: string;
+}): Promise<Map<number, { glpiLastUser: string | null; glpiCurrentUser: string | null }>> {
+  return withGlpiSession(input, async sessionToken => {
+    const result = new Map<number, { glpiLastUser: string | null; glpiCurrentUser: string | null }>();
+    try {
+      // Busca em páginas de 1000 até esgotar (o GLPI retorna ordenado por data decrescente)
+      let offset = 0;
+      const pageSize = 1000;
+      let hasMore = true;
+      while (hasMore) {
+        const logs = await glpiRequest<
+          Array<{
+            itemtype: string;
+            items_id: number;
+            id_search_option: number;
+            old_value: string;
+            new_value: string;
+            date_mod: string;
+          }> | { data?: Array<any> }
+        >(
+          input.baseUrl,
+          input.appToken,
+          sessionToken,
+          `/Log?range=${offset}-${offset + pageSize - 1}&criteria[0][field]=itemtype&criteria[0][searchtype]=equals&criteria[0][value]=Computer`
+        );
+        const logList = collectionRows(logs);
+        if (logList.length === 0) break;
+        for (const log of logList) {
+          const computerId = log.items_id;
+          if (!computerId) continue;
+          const entry = result.get(computerId) ?? { glpiLastUser: null, glpiCurrentUser: null };
+          if (log.id_search_option === 7 && log.new_value && !entry.glpiLastUser) {
+            entry.glpiLastUser = log.new_value.split("/")[0].trim();
+          }
+          if (log.id_search_option === 70 && log.new_value && !entry.glpiCurrentUser) {
+            const cleaned = log.new_value.replace(/&nbsp;/g, " ").trim();
+            entry.glpiCurrentUser = cleaned.split(" (")[0].trim();
+          }
+          result.set(computerId, entry);
+        }
+        if (logList.length < pageSize) break;
+        offset += pageSize;
+      }
+    } catch {
+      // Falha silenciosa: retorna mapa vazio
+    }
+    return result;
+  });
+}
+
+// Mantém a função antiga para compatibilidade (agora delega para o mapa em memória se disponível)
+export async function fetchGlpiComputerUserLogs(input: {
+  baseUrl: string;
+  appToken: string;
+  userToken: string;
+  computerId: number;
+}): Promise<{ glpiLastUser: string | null; glpiCurrentUser: string | null }> {
+  // Esta função não é mais usada no sync principal; mantida para uso pontual se necessário.
+  // Faz uma busca direta (menos eficiente) como fallback.
+  return withGlpiSession(input, async sessionToken => {
+    try {
+      const logs = await glpiRequest<
+        Array<{
+          itemtype: string;
+          items_id: number;
+          id_search_option: number;
+          old_value: string;
+          new_value: string;
+          date_mod: string;
+        }> | { data?: Array<any> }
+      >(
+        input.baseUrl,
+        input.appToken,
+        sessionToken,
+        `/Log?range=0-500&criteria[0][field]=itemtype&criteria[0][searchtype]=equals&criteria[0][value]=Computer`
+      );
+      const logList = collectionRows(logs);
+      let glpiLastUser: string | null = null;
+      let glpiCurrentUser: string | null = null;
+      for (const log of logList) {
+        if (log.items_id !== input.computerId) continue;
+        if (log.id_search_option === 7 && log.new_value && !glpiLastUser) {
+          glpiLastUser = log.new_value.split("/")[0].trim();
+        }
+        if (log.id_search_option === 70 && log.new_value && !glpiCurrentUser) {
+          const cleaned = log.new_value.replace(/&nbsp;/g, " ").trim();
+          glpiCurrentUser = cleaned.split(" (")[0].trim();
+        }
+        if (glpiLastUser && glpiCurrentUser) break;
+      }
+      return { glpiLastUser, glpiCurrentUser };
+    } catch {
+      return { glpiLastUser: null, glpiCurrentUser: null };
+    }
+  });
+}
+
 export async function listGlpiComputerTypes(input: {
   baseUrl: string;
   appToken: string;
@@ -530,6 +637,9 @@ export type ImportedGlpiComputer = {
   networkPortsCount: number | null;
   ipAddresses: string[] | null;
   hardware: GlpiHardwareInventory | null;
+  // Usuários do histórico de inventário do GLPI (fallback do agente)
+  glpiLastUser: string | null;
+  glpiCurrentUser: string | null;
 };
 
 function textField(value: unknown) {
@@ -667,5 +777,8 @@ export function mapGlpiComputer(
       row.glpiHardware && typeof row.glpiHardware === "object"
         ? (row.glpiHardware as GlpiHardwareInventory)
         : null,
+    // Usuários do histórico de inventário do GLPI (preenchidos no sync)
+    glpiLastUser: null,
+    glpiCurrentUser: null,
   };
 }

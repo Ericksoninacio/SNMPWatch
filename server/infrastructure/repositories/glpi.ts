@@ -17,6 +17,11 @@ import { getDb } from "./core";
 import { listDevices } from "./devices";
 import { listActiveNetworkScopes, matchIpRangeScope } from "./network";
 import type { NetworkScopeRange } from "./network";
+import {
+  laterDate,
+  parseGlpiDateTime,
+  resolveGlpiAvailability,
+} from "../../domain/deviceAvailability";
 
 /**
  * Classifica a conectividade de um computador GLPI para os contadores
@@ -277,11 +282,35 @@ export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const current = await db
-    .select({ id: devices.id })
+    .select({
+      id: devices.id,
+      status: devices.status,
+      agentLastSeenAt: devices.agentLastSeenAt,
+      lastCheckedAt: devices.lastCheckedAt,
+      lastSeenAt: devices.lastSeenAt,
+      offlineSince: devices.offlineSince,
+    })
     .from(devices)
     .where(eq(devices.glpiId, input.glpiId))
     .limit(1);
+  const previous = current[0];
+  // A "última atualização"/"último contato" do GLPI equivale ao momento em
+  // que o agente enviou os dados. O computador fica online com contato do
+  // agente Windows nos últimos 15 minutos OU do GLPI na última hora.
+  const glpiLastUpdate =
+    parseGlpiDateTime(input.lastInventoryUpdate) ??
+    parseGlpiDateTime(input.dateMod);
+  const { agentLastSeenAt, statusPatch } = resolveGlpiAvailability(
+    previous,
+    glpiLastUpdate
+  );
+  const lastCheckedAt = laterDate(previous?.lastCheckedAt, glpiLastUpdate);
+  const lastSeenAt = laterDate(previous?.lastSeenAt, glpiLastUpdate);
   const values = {
+    agentLastSeenAt,
+    lastCheckedAt,
+    lastSeenAt,
+    ...statusPatch,
     name: input.name,
     ipAddress: input.ipAddress,
     source: "glpi",
@@ -311,11 +340,14 @@ export async function upsertGlpiComputer(input: ImportedGlpiComputer) {
     glpiNetworkPortsCount: input.networkPortsCount,
     glpiIpAddresses: input.ipAddresses ? JSON.stringify(input.ipAddresses) : null,
     glpiHardwareJson: input.hardware ? JSON.stringify(input.hardware) : null,
+    // Usuários do histórico de inventário do GLPI (fallback do agente)
+    glpiLastUser: input.glpiLastUser,
+    glpiCurrentUser: input.glpiCurrentUser,
   };
 
-  if (current[0]) {
-    await db.update(devices).set(values).where(eq(devices.id, current[0].id));
-    return current[0].id;
+  if (previous) {
+    await db.update(devices).set(values).where(eq(devices.id, previous.id));
+    return previous.id;
   }
   const result = await db.insert(devices).values(values);
   return Number(result.lastInsertRowid);

@@ -185,6 +185,9 @@ export const devices = sqliteTable("devices", {
   glpiNetworkPortsCount: integer("glpiNetworkPortsCount"),
   glpiIpAddresses: text("glpiIpAddresses"), // JSON array de IPs
   glpiHardwareJson: text("glpiHardwareJson"), // JSON do inventário de hardware do GLPI
+  // Usuários do histórico de inventário do GLPI (fallback quando agente não tem)
+  glpiLastUser: text("glpiLastUser"), // último usuário a acessar (id_search_option 7)
+  glpiCurrentUser: text("glpiCurrentUser"), // usuário principal/atual (id_search_option 70)
   createdAt: timestamp("createdAt").default(now).notNull(),
   updatedAt: timestamp("updatedAt")
     .default(now)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseGlpiDateTime } from "../../../domain/deviceAvailability";
 import {
   mapGlpiComputer,
   normalizeGlpiComputerType,
@@ -41,6 +42,26 @@ describe("GLPI computer types", () => {
     expect(normalizeGlpiComputerTypeName("Estação/Especial")).toBe(
       "estacao especial"
     );
+  });
+});
+
+describe("GLPI last update timestamp", () => {
+  it("interpreta a data de atualização do GLPI como horário local", () => {
+    const parsed = parseGlpiDateTime("2027-01-01 18:00:33");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.getFullYear()).toBe(2027);
+    expect(parsed?.getMonth()).toBe(0);
+    expect(parsed?.getDate()).toBe(1);
+    expect(parsed?.getHours()).toBe(18);
+    expect(parsed?.getMinutes()).toBe(0);
+    expect(parsed?.getSeconds()).toBe(33);
+  });
+
+  it("ignora datas vazias ou inválidas", () => {
+    expect(parseGlpiDateTime(null)).toBeNull();
+    expect(parseGlpiDateTime("")).toBeNull();
+    expect(parseGlpiDateTime("0000-00-00 00:00:00")).toBeNull();
+    expect(parseGlpiDateTime("texto inválido")).toBeNull();
   });
 });
 

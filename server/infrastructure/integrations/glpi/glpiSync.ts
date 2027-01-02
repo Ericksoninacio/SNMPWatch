@@ -6,6 +6,7 @@ import {
   listGlpiComputerTypes,
   listGlpiComputers,
   mapGlpiComputer,
+  fetchAllGlpiComputerUserLogs,
 } from "./glpi";
 
 let running = false;
@@ -30,6 +31,17 @@ export async function syncConfiguredGlpi(options: { force?: boolean } = {}) {
     const catalog = new Map(catalogRows.map(type => [type.id, type]));
     let classified = 0;
     let typesCreated = 0;
+    // Busca todos os logs de usuário dos computadores em uma única chamada (mais eficiente)
+    let userLogsByComputer = new Map<number, { glpiLastUser: string | null; glpiCurrentUser: string | null }>();
+    try {
+      userLogsByComputer = await fetchAllGlpiComputerUserLogs({
+        baseUrl: credentials.baseUrl,
+        appToken: credentials.appToken,
+        userToken: credentials.userToken,
+      });
+    } catch {
+      // Ignora erro de logs de usuário; continua sem esse dado
+    }
     for (const row of rows) {
       const computer = mapGlpiComputer(row, catalog);
       if (computer.glpiTypeName) {
@@ -40,6 +52,12 @@ export async function syncConfiguredGlpi(options: { force?: boolean } = {}) {
         });
         if (type.created) typesCreated += 1;
         classified += 1;
+      }
+      // Anexa dados de usuário do histórico GLPI (se houver)
+      const userLogs = userLogsByComputer.get(computer.glpiId);
+      if (userLogs) {
+        computer.glpiLastUser = userLogs.glpiLastUser;
+        computer.glpiCurrentUser = userLogs.glpiCurrentUser;
       }
       await upsertGlpiComputer(computer);
     }
