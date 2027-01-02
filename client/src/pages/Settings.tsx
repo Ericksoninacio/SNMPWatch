@@ -1428,6 +1428,24 @@ export default function Settings() {
   const backupQuery = trpc.backup.export.useQuery(undefined, {
     enabled: false,
   });
+  const cleanupMutation = trpc.backup.cleanup.useMutation({
+    onSuccess: data => {
+      toast.success(
+        `Limpeza concluída: ${data.metricsDeleted} métricas, ${data.alertsDeleted} alertas e ${data.occurrencesDeleted} ocorrências removidos`
+      );
+    },
+    onError: error => {
+      toast.error(`Erro na limpeza: ${error.message}`);
+    },
+  });
+  const vacuumMutation = trpc.backup.vacuum.useMutation({
+    onSuccess: () => {
+      toast.success("Banco de dados compactado com sucesso");
+    },
+    onError: error => {
+      toast.error(`Erro ao compactar: ${error.message}`);
+    },
+  });
   const utils = trpc.useUtils();
   const restoreInputRef = useRef<HTMLInputElement>(null);
   const [host, setHost] = useState("smtp.gmail.com");
@@ -1935,6 +1953,50 @@ export default function Settings() {
                       event.target.value = "";
                     }}
                   />
+                </div>
+                
+                <div className="mt-6 space-y-4">
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900/60 dark:bg-blue-950/30">
+                    <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-blue-900 dark:text-blue-200">
+                      <Database className="h-4 w-4" />
+                      Limpeza e otimização do banco de dados
+                    </h4>
+                    <p className="mb-3 text-xs text-blue-800 dark:text-blue-300">
+                      Remova dados antigos para manter o banco de dados rápido e eficiente.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="rounded-lg"
+                        onClick={() => {
+                          cleanupMutation.mutate({
+                            metricsRetentionDays: 90,
+                            alertsRetentionDays: 30,
+                            occurrencesRetentionDays: 90,
+                          });
+                        }}
+                        disabled={cleanupMutation.isPending}
+                      >
+                        <Trash2 className="mr-2 h-3 w-3" />
+                        {cleanupMutation.isPending ? "Limpando..." : "Limpar dados antigos"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="rounded-lg"
+                        onClick={() => {
+                          vacuumMutation.mutate();
+                        }}
+                        disabled={vacuumMutation.isPending}
+                      >
+                        <Database className="mr-2 h-3 w-3" />
+                        {vacuumMutation.isPending ? "Compactando..." : "Compactar banco"}
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               </CardContent>
             </Card>
