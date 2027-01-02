@@ -1,4 +1,5 @@
 import { getGlpiSettings, markGlpiSync, upsertGlpiComputer, upsertGlpiComputerType } from "../../repositories/glpi";
+import { listActiveNetworkScopes } from "../../repositories/network";
 
 import {
   decryptGlpiSecret,
@@ -21,10 +22,11 @@ export async function syncConfiguredGlpi(options: { force?: boolean } = {}) {
       appToken: decryptGlpiSecret(settings.appTokenEncrypted),
       userToken: decryptGlpiSecret(settings.userTokenEncrypted),
     };
-    const [rows, catalogRows] = await Promise.all([
-      listGlpiComputers(credentials),
+    const [catalogRows, networkScopes] = await Promise.all([
       listGlpiComputerTypes(credentials),
+      listActiveNetworkScopes(),
     ]);
+    const rows = await listGlpiComputers({ ...credentials, networkScopes });
     const catalog = new Map(catalogRows.map(type => [type.id, type]));
     let classified = 0;
     let typesCreated = 0;

@@ -3,6 +3,7 @@ import {
   mapGlpiComputer,
   normalizeGlpiComputerType,
   normalizeGlpiComputerTypeName,
+  pickPrimaryIp,
 } from "./glpi";
 
 describe("GLPI computer types", () => {
@@ -40,5 +41,39 @@ describe("GLPI computer types", () => {
     expect(normalizeGlpiComputerTypeName("Estação/Especial")).toBe(
       "estacao especial"
     );
+  });
+});
+
+describe("GLPI primary IP selection", () => {
+  it("prioriza IP de faixa cadastrada como local", () => {
+    expect(
+      pickPrimaryIp(
+        ["169.254.93.77", "54.232.189.113", "172.15.20.85"],
+        [{ cidr: "172.15.20.0/24", scope: "local" }]
+      )
+    ).toBe("172.15.20.85");
+  });
+
+  it("descarta nomes de rede do IPNetwork e endereços APIPA", () => {
+    expect(
+      pickPrimaryIp([
+        "192.168.100.0/255.255.255.0 - 192.168.100.1",
+        "169.254.1.2",
+        "192.168.100.14",
+      ])
+    ).toBe("192.168.100.14");
+  });
+
+  it("prefere IPv4 privado a IPv4 público quando não há faixa cadastrada", () => {
+    expect(pickPrimaryIp(["54.232.189.113", "10.0.0.5"])).toBe("10.0.0.5");
+  });
+
+  it("retorna vazio quando não há IPv4 válido", () => {
+    expect(
+      pickPrimaryIp([
+        "192.168.100.0/255.255.255.0 - 192.168.100.1",
+        "fe80::1",
+      ])
+    ).toBe("");
   });
 });

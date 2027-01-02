@@ -195,10 +195,89 @@ export async function testGlpiConnection(input: {
   });
 }
 
+export type GlpiIpScopeRange = {
+  cidr: string;
+  scope?: string;
+};
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.trim().split(".");
+  if (parts.length !== 4) return null;
+  let value = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const octet = Number(part);
+    if (octet > 255) return null;
+    value = value * 256 + octet;
+  }
+  return value;
+}
+
+function ipInCidr(ip: string, cidr: string): boolean {
+  const [network, prefixRaw] = (cidr ?? "").trim().split("/");
+  const prefix = Number(prefixRaw);
+  if (!network || !Number.isInteger(prefix) || prefix < 0 || prefix > 32)
+    return false;
+  const ipInt = ipv4ToInt(ip);
+  const networkInt = ipv4ToInt(network);
+  if (ipInt === null || networkInt === null) return false;
+  if (prefix === 0) return true;
+  const mask = (0xffffffff << (32 - prefix)) >>> 0;
+  return (ipInt & mask) === (networkInt & mask);
+}
+
+function isPrivateIpv4(ip: string): boolean {
+  const value = ipv4ToInt(ip);
+  if (value === null) return false;
+  const first = Math.floor(value / 0x1000000);
+  const second = Math.floor(value / 0x10000) % 256;
+  return (
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  );
+}
+
+/**
+ * Escolhe o IPv4 principal do computador. Endereços que pertencem a faixas
+ * cadastradas no SNMPWatch têm prioridade (local antes de remoto), seguidos
+ * de IPs privados e, por último, os demais. APIPA (169.254.x.x) e loopback
+ * são descartados.
+ */
+export function pickPrimaryIp(
+  addresses: readonly string[],
+  ranges: readonly GlpiIpScopeRange[] = []
+): string {
+  const usable = addresses
+    .map(ip => (typeof ip === "string" ? ip.trim() : ""))
+    .filter(ip => {
+      const value = ipv4ToInt(ip);
+      if (value === null) return false;
+      const first = Math.floor(value / 0x1000000);
+      const second = Math.floor(value / 0x10000) % 256;
+      if (first === 0 || first === 127) return false;
+      if (first === 169 && second === 254) return false;
+      return true;
+    });
+  if (usable.length === 0) return "";
+  const rank = (ip: string) => {
+    if (ranges.some(range => range.scope === "local" && ipInCidr(ip, range.cidr)))
+      return 0;
+    if (ranges.some(range => range.scope !== "local" && ipInCidr(ip, range.cidr)))
+      return 1;
+    if (isPrivateIpv4(ip)) return 2;
+    return 3;
+  };
+  return usable
+    .map((ip, index) => ({ ip, index, weight: rank(ip) }))
+    .sort((a, b) => a.weight - b.weight || a.index - b.index)[0].ip;
+}
+
 export async function listGlpiComputers(input: {
   baseUrl: string;
   appToken: string;
   userToken: string;
+  networkScopes?: readonly GlpiIpScopeRange[];
 }) {
   return withGlpiSession(input, async sessionToken => {
     const rows = await glpiRequest<GlpiComputer[] | { data?: GlpiComputer[] }>(
@@ -208,30 +287,56 @@ export async function listGlpiComputers(input: {
       "/Computer?range=0-9999&expand_dropdowns=true"
     );
     const computers = collectionRows(rows);
-    
-    // Busca IPs, SO, Domínio e Usuário em lote para todos os computadores
+
+    // Os IPs reais dos computadores ficam em /IPAddress (mainitems_id aponta
+    // para o computador). O sub-recurso /Computer/{id}/IPNetwork retorna o
+    // catálogo de redes do GLPI (ex.: "192.168.100.0/255.255.255.0 - ..."),
+    // não o IP do equipamento. Buscamos tudo uma única vez e agrupamos.
+    const ipAddressesByComputer = new Map<number, string[]>();
+    try {
+      type IpAddressRow = {
+        name?: string;
+        version?: number;
+        mainitemtype?: string;
+        mainitems_id?: number | string;
+        is_deleted?: number | string;
+      };
+      const ipData = await glpiRequest<
+        IpAddressRow[] | { data?: IpAddressRow[] }
+      >(
+        input.baseUrl,
+        input.appToken,
+        sessionToken,
+        "/IPAddress?range=0-9999"
+      );
+      for (const row of collectionRows(ipData)) {
+        if (String(row.mainitemtype ?? "").toLowerCase() !== "computer")
+          continue;
+        if (Number(row.is_deleted ?? 0) === 1) continue;
+        if (row.version !== undefined && Number(row.version) !== 4) continue;
+        const computerId = Number(row.mainitems_id);
+        const ip = typeof row.name === "string" ? row.name.trim() : "";
+        if (!Number.isInteger(computerId) || !ipv4ToInt(ip)) continue;
+        const list = ipAddressesByComputer.get(computerId) ?? [];
+        if (!list.includes(ip)) list.push(ip);
+        ipAddressesByComputer.set(computerId, list);
+      }
+    } catch {
+      // Ignora erro de IP; computadores seguem sem IP até a próxima sincronização
+    }
+
+    // Busca SO, Domínio e Usuário em lote para todos os computadores
     // GLPI nao retorna esses dados no endpoint Computer principal, precisa de chamadas separadas
     const detailPromises = computers.map(async (computer) => {
       const comp = computer as Record<string, unknown>;
-      
-      // 1. Busca IP (sub-recurso IPNetwork)
-      try {
-        type IpRow = { ipnetworks_id?: string; completename?: string; itemtype?: string; name?: string };
-        const ipData = await glpiRequest<IpRow[] | { data?: IpRow[] }>(
-          input.baseUrl,
-          input.appToken,
-          sessionToken,
-          `/Computer/${computer.id}/IPNetwork?range=0-4`
-        );
-        const ips = collectionRows(ipData);
-        const ip = ips.find((i) => i.itemtype === "IPv4" || !i.itemtype)?.name
-          ?? ips[0]?.name
-          ?? "";
-        if (ip) comp.ipaddress = ip;
-      } catch {
-        // Ignora erro de IP para computadores especificos
+
+      // 1. IPs do computador (já agrupados acima)
+      const addresses = ipAddressesByComputer.get(computer.id) ?? [];
+      if (addresses.length > 0) {
+        comp.ipAddresses = addresses;
+        comp.ipaddress = pickPrimaryIp(addresses, input.networkScopes);
       }
-      
+
       // 2. Busca Sistema Operacional REAL via Item_OperatingSystem
       // O endpoint /Computer/{id}/OperatingSystem retorna o CATÁLOGO de SOs conhecidos,
       // não o SO instalado. O SO real está em Item_OperatingSystem vinculado por items_id.
@@ -344,22 +449,6 @@ export async function listGlpiComputers(input: {
         comp.networkPortsCount = networkPorts.length;
       } catch {
         // Ignora erro de portas de rede
-      }
-
-      // 8. Busca todos os IPs (já buscamos acima, mas guardamos a lista completa)
-      // A lista de IPs já está em comp.ipaddress (string), mas vamos guardar a lista também
-      try {
-        type IpRow = { ipnetworks_id?: string; completename?: string; itemtype?: string; name?: string };
-        const ipData = await glpiRequest<IpRow[] | { data?: IpRow[] }>(
-          input.baseUrl,
-          input.appToken,
-          sessionToken,
-          `/Computer/${computer.id}/IPNetwork?range=0-50`
-        );
-        const ips = collectionRows(ipData);
-        comp.ipAddresses = ips.map(ip => ip.name || ip.completename || "").filter(Boolean);
-      } catch {
-        // Ignora erro de IPs
       }
     });
     
